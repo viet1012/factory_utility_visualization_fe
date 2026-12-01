@@ -41,6 +41,19 @@ class UtilityDashboardTopBar extends StatelessWidget {
   }
 }
 
+/// Hop chon thang dung chung (header MAIN). Tra ve ngay 1 cua thang da chon,
+/// null khi huy.
+Future<DateTime?> showUtilityMonthPicker(
+  BuildContext context,
+  DateTime initial,
+) async {
+  final picked = await showDialog<DateTime>(
+    context: context,
+    builder: (_) => _MonthPickerDialog(initial: initial),
+  );
+  return picked == null ? null : DateTime(picked.year, picked.month, 1);
+}
+
 class _UtilityTopBarStyle {
   static const background = Color(0xFF0A1230);
   static const selectedColor = Color(0xFF00C2FF);

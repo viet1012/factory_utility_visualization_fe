@@ -1,25 +1,41 @@
 import 'dart:async';
 
-import 'package:factory_utility_visualization/utility_dashboard/signal_health/widgets/signal_health_kpi_screen.dart';
-import 'package:factory_utility_visualization/utility_dashboard/utility_dashboard_overview/daily/utility_daily_dashboard_section.dart';
-import 'package:factory_utility_visualization/utility_dashboard/utility_dashboard_overview/map_category/utility_map_with_category_tabs.dart';
-import 'package:factory_utility_visualization/utility_dashboard/utility_dashboard_overview/utility_realtime_tab_panel.dart';
-import 'package:factory_utility_visualization/utility_dashboard/utility_dashboard_overview/utility_dashboard_overview_monthly_summary/utility_dashboard_monthly_summary_screen.dart';
-import 'package:factory_utility_visualization/utility_dashboard/utility_dashboard_overview/utility_dashboard_overview_solar/solar_summary_card.dart';
-import 'package:factory_utility_visualization/utility_dashboard/utility_dashboard_overview/utility_dashboard_overview_widgets/utility_dashboard_top_bar.dart';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
 
+import '../shared/network/request_retry.dart';
+import 'main_layout/executive_summary_strip.dart';
+import 'main_layout/factory_map_panel.dart';
+import 'main_layout/kpi_row.dart';
+import 'main_layout/main_header.dart';
+import 'main_layout/overview_metrics.dart';
+import 'main_layout/overview_series_store.dart';
+import 'main_layout/trend_card.dart';
+import 'main_layout/ucs_tokens.dart';
+import 'providers/monthly_summary_store.dart';
+
+/// Man MAIN (Utility Control System), vua 1440×820 khong cuon:
+///
+/// header | KPI x4 | [ban do (flex 3) | trend + system health (flex 2)]
+///
+/// Nguon state duy nhat: [_utility] (elec | water | air), [_factory]
+/// (A | B | C, mac dinh B), [_range] (minutely | hourly | daily). Ban do va
+/// trend cung doc [_utility]. [_site] (header) la pham vi KPI + trend dien /
+/// khi.
 class UtilityDashboardOverview extends StatefulWidget {
   final bool isActive;
   final String mainImageUrl;
   final String nightImageUrl;
+
+  /// O NG register / badge -> tab ALARMS.
+  final VoidCallback onOpenAlarms;
 
   const UtilityDashboardOverview({
     super.key,
     required this.isActive,
     required this.mainImageUrl,
     required this.nightImageUrl,
+    required this.onOpenAlarms,
   });
 
   @override
@@ -27,220 +43,349 @@ class UtilityDashboardOverview extends StatefulWidget {
       _UtilityDashboardOverviewState();
 }
 
-class _UtilityDashboardOverviewState extends State<UtilityDashboardOverview> {
-  String selectedFac = 'KVH';
-  DateTime selectedMonth = DateTime.now();
+class _UtilityDashboardOverviewState extends State<UtilityDashboardOverview>
+    with SingleTickerProviderStateMixin {
+  /// TV treo tuong: tu chuyen Electricity -> Water -> Air.
+  static const Duration _rotateEvery = Duration(seconds: 20);
 
-  Timer? _monthChangeTimer;
+  /// Co nguoi cham / bam: dung tu chuyen, chay lai sau khoang nay.
+  static const Duration _resumeAfter = Duration(seconds: 60);
 
+  late final AnimationController _rotation =
+      AnimationController(vsync: this, duration: _rotateEvery)
+        ..addStatusListener((status) {
+          if (status == AnimationStatus.completed) _rotateNext();
+        });
+
+  bool _autoPaused = false;
+  Timer? _resumeTimer;
+
+  String _site = SiteOption.kvh.facId;
+  DateTime _month = _currentMonth();
   bool _followCurrentMonth = true;
+
+  UtilityKind _utility = UtilityKind.elec;
+  /// null = KVH (mac dinh): 3 khung nhu nhau, dock hien so toan khu.
+  FactoryId? _factory;
+  /// Mac dinh Daily: cung nhip "theo thang" voi KPI / ban do / dock.
+  TrendRange _range = TrendRange.daily;
+
+  /// Pham vi trend: nha may dang chon tren ban do, chua chon thi site header.
+  String get _trendScope => _factory?.facId ?? _site;
+
+  final ValueNotifier<WeatherSnapshot> _weather = ValueNotifier(
+    (weather: null, unavailable: false),
+  );
+
+  Timer? _monthWatcher;
+
+  late final OverviewSeriesStore _series;
+  late final MonthlySummaryStore _summaries;
+
+  /// Key monthly-summary dang watch (facId|month).
+  Set<(String, String)> _summaryKeys = const {};
+
+  static DateTime _currentMonth() {
+    final now = DateTime.now();
+    return DateTime(now.year, now.month, 1);
+  }
+
+  String get _monthKey => monthKeyOf(_month);
+
+  // ============================================================
+  // LIFECYCLE
+  // ============================================================
 
   @override
   void initState() {
     super.initState();
 
-    final now = DateTime.now();
+    _series = context.read<OverviewSeriesStore>();
+    _summaries = context.read<MonthlySummaryStore>();
 
-    selectedMonth = DateTime(now.year, now.month, 1);
+    _monthWatcher = Timer.periodic(const Duration(minutes: 1), (_) => _followMonth());
 
-    _startMonthWatcher();
-  }
-
-  void _startMonthWatcher() {
-    _monthChangeTimer?.cancel();
-
-    _monthChangeTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-
-      _checkAndUpdateCurrentMonth();
+      _series.setActive(widget.isActive);
+      _syncData();
+      _syncRotation();
     });
-
-    _checkAndUpdateCurrentMonth();
   }
 
-  void _checkAndUpdateCurrentMonth() {
-    if (!mounted) return;
-
-    if (!_followCurrentMonth) {
-      return;
+  @override
+  void didUpdateWidget(covariant UtilityDashboardOverview oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.isActive != widget.isActive) {
+      _series.setActive(widget.isActive);
+      if (widget.isActive) _syncData();
+      _syncRotation();
     }
-
-    final now = DateTime.now();
-
-    final currentMonth = DateTime(now.year, now.month, 1);
-
-    final monthChanged =
-        selectedMonth.year != currentMonth.year ||
-        selectedMonth.month != currentMonth.month;
-
-    if (!monthChanged) {
-      return;
-    }
-
-    setState(() {
-      selectedMonth = currentMonth;
-    });
-
-    debugPrint(
-      '[MONTH WATCHER] Changed to '
-      '${currentMonth.year}-'
-      '${currentMonth.month.toString().padLeft(2, '0')}',
-    );
-  }
-
-  void _handleMonthChanged(DateTime m) {
-    final now = DateTime.now();
-
-    final currentMonth = DateTime(now.year, now.month, 1);
-
-    final newMonth = DateTime(m.year, m.month, 1);
-
-    setState(() {
-      selectedMonth = newMonth;
-
-      _followCurrentMonth =
-          newMonth.year == currentMonth.year &&
-          newMonth.month == currentMonth.month;
-    });
   }
 
   @override
   void dispose() {
-    _monthChangeTimer?.cancel();
-    _monthChangeTimer = null;
-
+    _rotation.dispose();
+    _resumeTimer?.cancel();
+    _monthWatcher?.cancel();
+    for (final (fac, month) in _summaryKeys) {
+      _summaries.unwatch(fac, month);
+    }
+    _weather.dispose();
     super.dispose();
   }
 
-  String toYYYYMM(DateTime d) =>
-      '${d.year}${d.month.toString().padLeft(2, '0')}';
-
-  bool shouldHighlight(String facId) {
-    if (selectedFac == 'KVH') return true;
-    return selectedFac == facId;
+  /// Dang xem thang hien tai: sang thang moi thi tu chuyen.
+  void _followMonth() {
+    if (!mounted || !_followCurrentMonth) return;
+    final current = _currentMonth();
+    if (current == _month) return;
+    _update(() => _month = current);
   }
 
-  // 🔥 HANDLE ALARM (NO POPUP)
+  // ============================================================
+  // AUTO ROTATION (TV)
+  // ============================================================
+
+  /// Chay khi tab MAIN dang hien va khong bi tam dung.
+  void _syncRotation() {
+    if (widget.isActive && !_autoPaused) {
+      if (!_rotation.isAnimating) _rotation.forward(from: 0);
+    } else {
+      _rotation.stop();
+    }
+  }
+
+  void _rotateNext() {
+    if (!mounted || !widget.isActive || _autoPaused) return;
+    const order = UtilityKind.values;
+    _update(() => _utility = order[(order.indexOf(_utility) + 1) % order.length]);
+    _rotation.forward(from: 0);
+  }
+
+  /// Moi lan cham / bam: dung tu chuyen, [_resumeAfter] sau khong thao tac
+  /// thi chay lai.
+  void _onUserInteraction() {
+    _resumeTimer?.cancel();
+    _resumeTimer = Timer(_resumeAfter, () {
+      if (!mounted) return;
+      setState(() => _autoPaused = false);
+      _syncRotation();
+    });
+
+    if (_autoPaused) return;
+    setState(() => _autoPaused = true);
+    _rotation
+      ..stop()
+      ..value = 0;
+  }
+
+  // ============================================================
+  // DATA
+  // ============================================================
+
+  void _update(VoidCallback change) {
+    setState(change);
+    _syncData();
+  }
+
+  /// Khai bao du lieu man hinh dang can (store cache + dedupe, polling map
+  /// lam moi key dang xem).
+  void _syncData() {
+    final month = _monthKey;
+    final prev = prevMonthKey(month);
+
+    // ---- energy-daily / minute / hourly ----
+    final keys = <SeriesKey>{
+      // KPI ?%: cung so ngay thang truoc.
+      SeriesKey.daily(_site, month),
+      SeriesKey.daily(_site, prev),
+      // Dock: water / air now; chip nuoc / khi.
+      const SeriesKey.minute('KVH'),
+      if (_utility == UtilityKind.elec)
+        for (final f in FactoryId.values) ...[
+          SeriesKey.daily(f.facId, month),
+          SeriesKey.daily(f.facId, prev),
+        ],
+      ...trendKeys(utility: _utility, range: _range, site: _trendScope, monthKey: month),
+    };
+    _series.require(keys);
+
+    // ---- monthly-summary: site (KPI), KVH (ty trong), 3 fac (chip + dock) ----
+    final summaryKeys = <(String, String)>{
+      for (final fac in {_site, 'KVH', for (final f in FactoryId.values) f.facId})
+        (fac, month),
+    };
+    for (final key in _summaryKeys.difference(summaryKeys)) {
+      _summaries.unwatch(key.$1, key.$2);
+    }
+    for (final key in summaryKeys.difference(_summaryKeys)) {
+      _summaries.watch(key.$1, key.$2);
+    }
+    _summaryKeys = summaryKeys;
+
+    if (!widget.isActive) return;
+    for (final (fac, m) in summaryKeys) {
+      unawaited(
+        _summaries.get(
+          fac,
+          m,
+          maxAge: MonthlySummaryStore.revalidateAfter,
+          priority: fac == _site ? RequestPriority.high : RequestPriority.normal,
+        ),
+      );
+    }
+  }
+
+  // ============================================================
+  // EVENTS
+  // ============================================================
+
+  void _selectSite(String site) {
+    if (site == _site) return;
+    _update(() {
+      _site = site;
+      // Chon FAC tren header -> ban do chon cung toa nha; KVH -> bo chon.
+      _factory = FactoryId.tryParse(site);
+    });
+  }
+
+  void _selectMonth(DateTime m) {
+    final month = DateTime(m.year, m.month, 1);
+    _update(() {
+      _month = month;
+      _followCurrentMonth = month == _currentMonth();
+    });
+  }
+
+  void _selectUtility(UtilityKind kind) {
+    if (kind == _utility) return;
+    _update(() => _utility = kind);
+  }
+
+  void _selectRange(TrendRange range) {
+    if (range == _range) return;
+    _update(() => _range = range);
+  }
+
+  /// Bam toa nha: chon; bam lai toa dang chon: bo chon (ve KVH, tru khi
+  /// header dang loc dung FAC do).
+  void _selectFactory(FactoryId id) {
+    // _update: trend doi pham vi theo toa nha -> can tai key moi.
+    _update(() {
+      _factory = id == _factory && _site == SiteOption.kvh.facId ? null : id;
+    });
+  }
+
+  /// TODO(assistant): chua co tro ly trong app; nut mascot mo hop thoai
+  /// placeholder, thay bang man hinh tro ly khi co.
+  void _openAssistant() {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: Ucs.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(Ucs.radiusCard),
+          side: const BorderSide(color: Ucs.border),
+        ),
+        title: Text('Assistant', style: Ucs.t18()),
+        content: Text(
+          'The utility assistant is not available yet.',
+          style: Ucs.t13(color: Ucs.muted),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text('Close', style: Ucs.t13()),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ============================================================
+  // BUILD
+  // ============================================================
+
   @override
   Widget build(BuildContext context) {
-    final nowStr = DateFormat('d/M/yyyy').format(DateTime.now());
-    final yStr = DateFormat(
-      'd/M/yyyy',
-    ).format(DateTime.now().subtract(const Duration(days: 1)));
+    final month = _monthKey;
 
-    final monthKey = toYYYYMM(selectedMonth);
-
-    return Column(
-      children: [
-        UtilityDashboardTopBar(
-          selectedFac: selectedFac,
-          selectedMonth: selectedMonth,
-          onFacChanged: (v) => setState(() => selectedFac = v),
-          onMonthChanged: _handleMonthChanged,
+    return Listener(
+      // Bat moi cham / bam (ke ca trong dialog con) de tam dung tu chuyen.
+      onPointerDown: (_) => _onUserInteraction(),
+      child: ColoredBox(
+      color: Ucs.bg,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            MainHeader(
+              isActive: widget.isActive,
+              site: _site,
+              onSiteChanged: _selectSite,
+              month: _month,
+              onMonthChanged: _selectMonth,
+              weather: _weather,
+            ),
+            const SizedBox(height: 10),
+            ExecutiveSummaryStrip(
+              site: _site,
+              monthKey: month,
+              onOpenAlarms: widget.onOpenAlarms,
+            ),
+            const SizedBox(height: 10),
+            KpiRow(
+              isActive: widget.isActive,
+              site: _site,
+              monthKey: month,
+              selected: _utility,
+              onSelected: _selectUtility,
+              autoProgress: _autoPaused ? null : _rotation,
+            ),
+            const SizedBox(height: Ucs.gapLg),
+            Expanded(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: FactoryMapPanel(
+                      isActive: widget.isActive,
+                      mainImageUrl: widget.mainImageUrl,
+                      nightImageUrl: widget.nightImageUrl,
+                      monthKey: month,
+                      utility: _utility,
+                      selectedFactory: _factory,
+                      onFactorySelected: _selectFactory,
+                      onWeatherChanged: (weather, unavailable) =>
+                          _weather.value = (weather: weather, unavailable: unavailable),
+                      onOpenAssistant: _openAssistant,
+                    ),
+                  ),
+                  const SizedBox(width: Ucs.gapLg),
+                  // System health (Facility / Box / Register / NG) da bo khoi
+                  // MAIN: NG nam o dong canh bao + badge thanh ben; trend
+                  // duoc toan bo chieu cao.
+                  Expanded(
+                    flex: 2,
+                    child: TrendCard(
+                      utility: _utility,
+                      range: _range,
+                      onRangeChanged: _selectRange,
+                      site: _trendScope,
+                      monthKey: month,
+                      selectedFactory: _factory,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
-        Expanded(
-          child: LayoutBuilder(
-            builder: (context, c) {
-              return Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.35),
-                      spreadRadius: 2,
-                      blurRadius: 10,
-                      offset: const Offset(0, 5),
-                    ),
-                  ],
-                ),
-
-                child: Column(
-                  children: [
-                    /// ===== TOP =====
-                    Expanded(
-                      flex: 2,
-                      child: Row(
-                        children: [
-                          /// LEFT CHART
-                          Expanded(
-                            child: Padding(
-                              padding: const EdgeInsets.only(right: 4),
-                              child: LayoutBuilder(
-                                builder: (context, _) {
-                                  return Column(
-                                    children: [
-                                      Expanded(
-                                        flex: 270,
-                                        child: MonthlySummaryScreen(
-                                          facId: selectedFac,
-                                          month: monthKey,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 6),
-                                      Expanded(
-                                        flex: 185,
-                                        child: SolarSummaryCard(
-                                          isActive: widget.isActive,
-                                          facId: selectedFac,
-                                          month: monthKey,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 6),
-                                      Expanded(
-                                        flex: 138,
-                                        child: const SignalHealthKpiScreen(),
-                                      ),
-                                    ],
-                                  );
-                                },
-                              ),
-                            ),
-                          ),
-
-                          /// MAP
-                          Expanded(
-                            flex: 2,
-                            child: UtilityMapWithCategoryTabs(
-                              isActive: widget.isActive,
-                              mainImageUrl: widget.mainImageUrl,
-                              monthKey: monthKey,
-                              shouldHighlight: shouldHighlight,
-                              nightImageUrl: widget.nightImageUrl,
-                            ),
-                          ),
-
-                          Expanded(
-                            child: UtilityRealtimeTabPanel(
-                              isActive: widget.isActive,
-                              selectedFac: selectedFac,
-                              nowStr: nowStr,
-                              yStr: yStr,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    /// ===== BOTTOM =====
-                    Expanded(
-                      child: Column(
-                        children: [
-                          Expanded(
-                            child: UtilityDailyDashboardSection(
-                              facId: selectedFac,
-                              month: monthKey,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-        ),
-      ],
+      ),
+      ),
     );
   }
 }

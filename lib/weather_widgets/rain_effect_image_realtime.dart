@@ -26,6 +26,11 @@ class ApiControlledRainImage extends StatefulWidget {
   final WeatherApiService weatherService;
   final bool showWeatherInfo;
 
+  /// Bao thoi tiet moi (hoac API loi -> unavailable) cho widget ngoai ban do
+  /// (vd header MAIN khi [showWeatherInfo] = false).
+  final void Function(WeatherData? weather, bool unavailable)?
+  onWeatherChanged;
+
   /// Lớp cảnh động (vd: xe chạy) vẽ ngay trên ảnh nền, dưới lớp tối + mưa.
   final Widget Function(BuildContext context, bool isDay)? sceneLayerBuilder;
 
@@ -39,6 +44,7 @@ class ApiControlledRainImage extends StatefulWidget {
     this.width,
     this.height,
     this.showWeatherInfo = true,
+    this.onWeatherChanged,
     this.sceneLayerBuilder,
   });
 
@@ -138,6 +144,7 @@ class _ApiControlledRainImageState extends State<ApiControlledRainImage>
         // API lỗi: giữ số liệu cũ (nếu có), báo N/A và thử lại sớm
         // thay vì đợi chu kỳ polling 45 phút.
         setState(() => _weatherUnavailable = true);
+        widget.onWeatherChanged?.call(_currentWeather, true);
         _weatherRetryTimer = Timer(_weatherRetryDelay, _fetchWeather);
         return;
       }
@@ -146,6 +153,7 @@ class _ApiControlledRainImageState extends State<ApiControlledRainImage>
         _weatherUnavailable = false;
         _applyWeather(weather);
       });
+      widget.onWeatherChanged?.call(weather, false);
       _syncRainAnimation();
     } finally {
       _weatherRequestRunning = false;

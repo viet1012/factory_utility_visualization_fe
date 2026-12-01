@@ -18,7 +18,9 @@ import 'package:factory_utility_visualization/utility_dashboard/utility_dashboar
 import 'package:factory_utility_visualization/utility_dashboard/utility_dashboard_overview/providers/monthly_summary_store.dart';
 import 'package:factory_utility_visualization/utility_dashboard/utility_dashboard_overview/providers/utility_monthly_summary_provider.dart';
 import 'package:factory_utility_visualization/utility_dashboard/shared/navigation/fade_indexed_stack.dart';
-import 'package:factory_utility_visualization/utility_dashboard/shared/navigation/industrial_side_tab_bar.dart';
+import 'package:factory_utility_visualization/utility_dashboard/shared/navigation/utility_icon_sidebar.dart';
+import 'package:factory_utility_visualization/utility_dashboard/utility_dashboard_overview/main_layout/overview_series_store.dart';
+import 'package:factory_utility_visualization/utility_dashboard/utility_dashboard_overview/main_layout/ucs_tokens.dart';
 import 'package:factory_utility_visualization/utility_dashboard/shared/polling/dashboard_polling_intervals.dart';
 import 'package:factory_utility_visualization/utility_dashboard/shared/polling/polling_coordinator.dart';
 import 'package:factory_utility_visualization/utility_dashboard/shared/polling/polling_scope.dart';
@@ -73,13 +75,14 @@ class _UtilityDashboardScreenState extends State<UtilityDashboardScreen>
   static const int _alarmsTab = 4;
   static const int _settingTab = 5;
 
-  static const List<IndustrialSideTabItem> _tabs = [
-    IndustrialSideTabItem(icon: Icons.map_outlined, text: 'MAIN'),
-    IndustrialSideTabItem(icon: Icons.show_chart, text: 'CHARTS'),
-    IndustrialSideTabItem(icon: Icons.monitor_outlined, text: 'MONITORING'),
-    IndustrialSideTabItem(icon: Icons.table_view, text: 'SCADA TABLE'),
-    IndustrialSideTabItem(icon: Icons.notifications_active, text: 'ALARMS'),
-    IndustrialSideTabItem(icon: Icons.settings, text: 'SETTING'),
+  /// Icon + tooltip theo thu tu tab; ALARMS co badge NG register.
+  static const List<(IconData, String)> _tabs = [
+    (Icons.map_outlined, 'Main'),
+    (Icons.show_chart, 'Charts'),
+    (Icons.monitor_outlined, 'Monitoring'),
+    (Icons.table_view_outlined, 'SCADA table'),
+    (Icons.notifications_none_rounded, 'Alarms'),
+    (Icons.settings_outlined, 'Setting'),
   ];
 
   final String mainImageUrl = 'assets/images/SPC2_AM.png';
@@ -132,12 +135,14 @@ class _UtilityDashboardScreenState extends State<UtilityDashboardScreen>
   late final MonthlySummaryStore monthlySummaryStore;
   late final UtilityMonthlySummaryProvider monthlySummaryProvider;
 
+  /// MAIN: minute / hourly / energy-daily nhieu key (trend, chip, KPI ?%).
+  late final OverviewSeriesStore overviewSeriesStore;
+
   late final UtilityDailyChartController dailySignalProvider;
   late final UtilityHourlyChartController hourlyChartProvider;
 
   late final TabController _tabController;
 
-  bool _sideExpanded = true;
   int _tabIndex = 0;
 
   /// WATER CHECK › Full screen: an thanh tab chinh + fullscreen trinh duyet.
@@ -293,6 +298,8 @@ class _UtilityDashboardScreenState extends State<UtilityDashboardScreen>
       monthlySummaryStore,
     );
 
+    overviewSeriesStore = OverviewSeriesStore(overviewApi);
+
     pollingCoordinator = PollingCoordinator()
       ..register(
         id: PollingTaskIds.scadaLatestTree,
@@ -348,6 +355,12 @@ class _UtilityDashboardScreenState extends State<UtilityDashboardScreen>
         action: monthlySummaryStore.refreshWatched,
       )
       ..register(
+        id: PollingTaskIds.mapOverviewSeries,
+        scope: PollingScope.map,
+        interval: DashboardPollingIntervals.mapOverviewSeries,
+        action: overviewSeriesStore.refreshWatched,
+      )
+      ..register(
         id: PollingTaskIds.chartsMinuteSeries,
         scope: PollingScope.chartsMinutes,
         interval: DashboardPollingIntervals.chartsMinuteSeries,
@@ -386,6 +399,7 @@ class _UtilityDashboardScreenState extends State<UtilityDashboardScreen>
         runImmediately: true,
       )
       ..start(PollingTaskIds.mapMonthlySummary)
+      ..start(PollingTaskIds.mapOverviewSeries)
       ..start(PollingTaskIds.signalHealthMap)
       ..start(PollingTaskIds.signalHealthAlarms)
       ..start(PollingTaskIds.chartsMinuteSeries)
@@ -588,10 +602,34 @@ class _UtilityDashboardScreenState extends State<UtilityDashboardScreen>
     _tabController.animateTo(_chartsTab);
   }
 
-  void _toggleSideBar() {
-    setState(() {
-      _sideExpanded = !_sideExpanded;
-    });
+  void _openAlarms() {
+    if (_tabController.index != _alarmsTab) _tabController.index = _alarmsTab;
+  }
+
+  Widget _buildSidebar() {
+    return ListenableBuilder(
+      listenable: signalHealthController,
+      builder: (context, _) {
+        final ng = signalHealthController.totalNgRegister;
+        final connected = signalHealthController.error == null;
+
+        return UtilityIconSidebar(
+          controller: _tabController,
+          connected: connected,
+          connectionTooltip: connected ? 'Connected' : 'Connection issue',
+          items: [
+            for (var i = 0; i < _tabs.length; i++)
+              UtilitySidebarItem(
+                icon: _tabs[i].$1,
+                tooltip: i == _alarmsTab && ng > 0
+                    ? '${_tabs[i].$2} · $ng NG register${ng == 1 ? '' : 's'}'
+                    : _tabs[i].$2,
+                badgeCount: i == _alarmsTab ? ng : null,
+              ),
+          ],
+        );
+      },
+    );
   }
 
   // ============================================================
@@ -653,20 +691,19 @@ class _UtilityDashboardScreenState extends State<UtilityDashboardScreen>
         ChangeNotifierProvider<UtilityMonthlySummaryProvider>.value(
           value: monthlySummaryProvider,
         ),
+
+        ChangeNotifierProvider<OverviewSeriesStore>.value(
+          value: overviewSeriesStore,
+        ),
       ],
       child: Scaffold(
+        backgroundColor: Ucs.bg,
         body: Container(
           decoration: _buildBackgroundDecoration(),
           child: SafeArea(
             child: Row(
               children: [
-                if (!_waterFullScreen)
-                  IndustrialSideTabBar(
-                    controller: _tabController,
-                    expanded: _sideExpanded,
-                    onToggle: _toggleSideBar,
-                    tabs: _tabs,
-                  ),
+                if (!_waterFullScreen) _buildSidebar(),
                 Expanded(
                   child: FadeIndexedStack(
                     index: _tabIndex,
@@ -688,22 +725,9 @@ class _UtilityDashboardScreenState extends State<UtilityDashboardScreen>
     );
   }
 
+  /// Nen phang (khong glow / gradient) theo style token cua MAIN.
   BoxDecoration _buildBackgroundDecoration() {
-    return BoxDecoration(
-      gradient: const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [Color(0xFF03111F), Color(0xFF051A2E), Color(0xFF020814)],
-      ),
-      border: Border.all(color: const Color(0xFF00CFFF).withValues(alpha: .35)),
-      boxShadow: [
-        BoxShadow(
-          color: const Color(0xFF00CFFF).withValues(alpha: .10),
-          blurRadius: 18,
-          spreadRadius: 1,
-        ),
-      ],
-    );
+    return const BoxDecoration(color: Ucs.bg);
   }
 
   // ============================================================
@@ -711,13 +735,11 @@ class _UtilityDashboardScreenState extends State<UtilityDashboardScreen>
   // ============================================================
 
   Widget _buildOverviewTab() {
-    return Padding(
-      padding: const EdgeInsets.all(8),
-      child: UtilityDashboardOverview(
-        isActive: _tabIndex == _mapTab,
-        mainImageUrl: mainImageUrl,
-        nightImageUrl: nightImageUrl,
-      ),
+    return UtilityDashboardOverview(
+      isActive: _tabIndex == _mapTab,
+      mainImageUrl: mainImageUrl,
+      nightImageUrl: nightImageUrl,
+      onOpenAlarms: _openAlarms,
     );
   }
 
@@ -821,6 +843,7 @@ class _UtilityDashboardScreenState extends State<UtilityDashboardScreen>
     dailyDashboardProvider.dispose();
     monthlySummaryProvider.dispose();
     monthlySummaryStore.dispose();
+    overviewSeriesStore.dispose();
 
     super.dispose();
   }

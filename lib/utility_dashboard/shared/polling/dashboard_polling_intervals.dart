@@ -9,6 +9,10 @@ abstract final class DashboardPollingIntervals {
 
   /// Panel SUMMARY + 3 o Fac tren MAP (MonthlySummaryStore.refreshWatched).
   static const Duration mapMonthlySummary = Duration(hours: 1);
+
+  /// Nhip kiem tra cua OverviewSeriesStore; moi key chi tai lai khi qua TTL
+  /// rieng (minute 45s, hourly 5', daily 30' / 6h).
+  static const Duration mapOverviewSeries = Duration(seconds: 50);
   static const Duration chartsMinuteSeries = Duration(minutes: 1);
   static const Duration chartsHourlySeries = Duration(minutes: 5);
   static const Duration mapSolarMonthly = Duration(minutes: 10);

@@ -7,6 +7,9 @@ abstract final class PollingTaskIds {
   static const String signalHealthAlarms = 'alarms.signal-health';
   static const String mapDailyDashboard = 'map.daily-dashboard';
   static const String mapMonthlySummary = 'map.monthly-summary';
+
+  /// MAIN: minute / hourly / energy-daily nhieu key (trend, chip, KPI ?%).
+  static const String mapOverviewSeries = 'map.overview-series';
   static const String chartsMinuteSeries = 'charts.minute-series';
   static const String chartsHourlySeries = 'charts.hourly-series';
   static const String mapSolarMonthly = 'map.solar-monthly';
