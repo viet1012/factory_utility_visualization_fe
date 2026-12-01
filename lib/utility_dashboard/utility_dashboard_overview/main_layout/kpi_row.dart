@@ -576,10 +576,52 @@ class _SolarKpiCardState extends State<_SolarKpiCard> {
             ),
           ],
         ),
-        footnote: _Footnote(
-          'CO₂ ${_fixed(data?.todayCo2Ton, 1)} t  ·  '
-          '${formatNumber(data?.todayEquivalentTrees)} trees',
+        footnote: _SolarFootnote(data: data, site: widget.site, monthKey: widget.monthKey),
+      ),
+    );
+  }
+}
+
+/// "≈ 1,850 USD saved · CO₂ 1.7 t · 81 trees": tien tiet kiem nho Solar uoc
+/// tinh = kWh solar × don gia TB thang cua dien luoi (USD / kWh, cung site).
+class _SolarFootnote extends StatelessWidget {
+  final SolarDashboardData? data;
+  final String site;
+  final String monthKey;
+
+  const _SolarFootnote({required this.data, required this.site, required this.monthKey});
+
+  @override
+  Widget build(BuildContext context) {
+    final elec = summaryOf(
+      context.watch<MonthlySummaryStore>().rowsOf(site, monthKey),
+      UtilityKind.elec,
+    );
+    final saved = solarSavingsUsd(solarKwh: data?.solarKwh, elec: elec);
+    final rest =
+        'CO₂ ${_fixed(data?.todayCo2Ton, 1)} t  ·  '
+        '${formatNumber(data?.todayEquivalentTrees)} trees';
+
+    if (saved == null) return _Footnote(rest);
+
+    final price = elec!.usdCost! / elec.value!;
+
+    return Tooltip(
+      message: 'Estimate: ${formatNumber(data!.solarKwh)} kWh solar × '
+          '${price.toStringAsFixed(3)} USD/kWh (avg grid price this month)'
+          '${elec.priceMissing ? ' · some hours have no price' : ''}',
+      child: Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(
+              text: '≈ ${formatNumber(saved)} USD saved',
+              style: Ucs.t13(color: Ucs.solar, w: FontWeight.w600),
+            ),
+            TextSpan(text: '  ·  $rest', style: Ucs.t13(color: Ucs.muted)),
+          ],
         ),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
       ),
     );
   }

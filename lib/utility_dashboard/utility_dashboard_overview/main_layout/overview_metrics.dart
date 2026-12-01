@@ -125,6 +125,45 @@ List<TrendPoint> hourlyEnergySeries(List<HourlyEnergyPoint> rows) =>
 List<TrendPoint> hourlySensorSeries(List<HourlySensorPoint> rows) =>
     _hourly(rows.map((r) => (r.scaleHour, r.today)));
 
+/// So HOM QUA dat len truc gio cua hom nay (de ve chong len so sanh).
+List<TrendPoint> hourlyEnergyYesterday(List<HourlyEnergyPoint> rows) =>
+    _hourly(rows.map((r) => (r.scaleHour, r.yesterday)));
+
+List<TrendPoint> hourlySensorYesterday(List<HourlySensorPoint> rows) =>
+    _hourly(rows.map((r) => (r.scaleHour, r.yesterday)));
+
+/// Hom nay so voi hom qua tren CUNG CAC GIO da co so hom nay.
+/// [sum] = true: tong (kWh); false: trung binh (kg/cm²).
+SameDaysComparison? todayVsYesterday(
+  List<TrendPoint> today,
+  List<TrendPoint> yesterday, {
+  required bool sum,
+}) {
+  final hours = {for (final p in today) p.x.hour};
+  final y = [for (final p in yesterday) if (hours.contains(p.x.hour)) p.y];
+  final t = [for (final p in today) p.y];
+  if (t.isEmpty || y.isEmpty) return null;
+
+  double agg(List<double> v) {
+    final total = v.reduce((a, b) => a + b);
+    return sum ? total : total / v.length;
+  }
+
+  // days = so gio dang so sanh.
+  return SameDaysComparison(current: agg(t), previous: agg(y), days: hours.length);
+}
+
+/// Uoc tinh tien tiet kiem nho Solar = kWh solar × don gia TB thang (USD /
+/// kWh luoi). Null khi thieu gia / kWh.
+double? solarSavingsUsd({required double? solarKwh, required EnergyMonthlySummary? elec}) {
+  final kwh = elec?.value;
+  final usd = elec?.usdCost;
+  if (solarKwh == null || kwh == null || usd == null || kwh <= 0 || solarKwh <= 0) {
+    return null;
+  }
+  return solarKwh * (usd / kwh);
+}
+
 List<TrendPoint> _hourly(Iterable<(int, double?)> rows) {
   final now = DateTime.now();
   final points = [

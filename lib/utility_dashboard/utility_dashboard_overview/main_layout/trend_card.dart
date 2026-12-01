@@ -95,6 +95,10 @@ class TrendCard extends StatelessWidget {
   /// Dien / khi tung phut: 1 duong duy nhat + tom tat Now / Avg / Max.
   bool get _minuteStats => range == TrendRange.minutely && utility != UtilityKind.water;
 
+  /// Dien / khi theo gio: Hom nay (dam) + Hom qua (xam) chong len nhau.
+  /// Nuoc da co 3 duong FAC A/B/C nen khong them hom qua.
+  bool get _hourlyCompare => range == TrendRange.hourly && utility != UtilityKind.water;
+
   List<TrendSeries> _series(OverviewSeriesStore store) {
     final name = site == 'KVH' ? 'KVH' : site.replaceAll('_', ' ').toUpperCase();
 
@@ -127,6 +131,27 @@ class TrendCard extends StatelessWidget {
     }
 
     final elec = utility == UtilityKind.elec;
+
+    if (_hourlyCompare) {
+      final h = store.hourly(site);
+      final today = elec
+          ? hourlyEnergySeries(h?.electricity ?? const [])
+          : hourlySensorSeries(h?.air ?? const []);
+      final yesterday = elec
+          ? hourlyEnergyYesterday(h?.electricity ?? const [])
+          : hourlySensorYesterday(h?.air ?? const []);
+      // Thu tu quan trong: [0] = hom nay, [1] = hom qua.
+      return [
+        TrendSeries(name: 'Today', color: utility.color, points: today),
+        TrendSeries(
+          name: 'Yesterday',
+          color: Ucs.muted.withValues(alpha: .75),
+          points: yesterday,
+          emphasized: false,
+        ),
+      ];
+    }
+
     final points = switch (range) {
       TrendRange.minutely => minuteSeries(
         (elec ? store.minute(site)?.electricity : store.minute(site)?.air) ?? const [],
@@ -147,7 +172,8 @@ class TrendCard extends StatelessWidget {
   String get _subtitle {
     final period = switch (range) {
       TrendRange.minutely => 'Last 60 minutes',
-      TrendRange.hourly => 'Today, by hour',
+      TrendRange.hourly =>
+        utility == UtilityKind.water ? 'Today, by hour' : 'Today vs yesterday, by hour',
       TrendRange.daily => '${monthShortLabel(monthKey)}, by day',
     };
     final what = switch (utility) {
@@ -194,9 +220,16 @@ class TrendCard extends StatelessWidget {
                   style: Ucs.t18(),
                 ),
               ),
-              _minuteStats
-                  ? _NowAvgMax(points: series.first.points, utility: utility)
-                  : _MaxLabel(series: series, range: range, utility: utility, stacked: _stacked),
+              if (_minuteStats)
+                _NowAvgMax(points: series.first.points, utility: utility)
+              else if (_hourlyCompare)
+                _TodayVsYesterday(
+                  today: series[0].points,
+                  yesterday: series[1].points,
+                  utility: utility,
+                )
+              else
+                _MaxLabel(series: series, range: range, utility: utility, stacked: _stacked),
             ],
           ),
           const SizedBox(height: 2),
@@ -364,6 +397,56 @@ class _NowAvgMax extends StatelessWidget {
           style: Ucs.t11(),
         ),
       ],
+    );
+  }
+}
+
+/// Hourly: "Today 21,450 kWh · ▲ 4.2% vs yesterday (same 11 h)" - mot cau tra
+/// loi "hom nay co bat thuong khong?". Dien: tong; khi: trung binh.
+class _TodayVsYesterday extends StatelessWidget {
+  final List<TrendPoint> today;
+  final List<TrendPoint> yesterday;
+  final UtilityKind utility;
+
+  const _TodayVsYesterday({
+    required this.today,
+    required this.yesterday,
+    required this.utility,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final elec = utility == UtilityKind.elec;
+    final cmp = todayVsYesterday(today, yesterday, sum: elec);
+    if (cmp == null) return Text('—', style: Ucs.t13(color: Ucs.muted));
+
+    final pct = cmp.percent;
+    // Dien tang = cam, giam = xanh; khi: trung tinh.
+    final color = pct == null || !elec ? Ucs.text : (pct > 0 ? Ucs.warn : Ucs.good);
+
+    return Tooltip(
+      message: 'Same ${cmp.days} hours: today ${_value(cmp.current, utility)} '
+          'vs yesterday ${_value(cmp.previous, utility)} ${utility.unit}',
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
+        children: [
+          Text(elec ? 'Today ' : 'Today avg ', style: Ucs.t11()),
+          Text(
+            '${_value(cmp.current, utility)} ${utility.unit}',
+            style: Ucs.t13(color: utility.color, w: FontWeight.w600),
+          ),
+          if (pct != null) ...[
+            const SizedBox(width: 10),
+            Text(
+              '${pct >= 0 ? '▲' : '▼'} ${pct.abs().toStringAsFixed(1)}%',
+              style: Ucs.t13(color: color, w: FontWeight.w600),
+            ),
+            Text(' vs yesterday', style: Ucs.t11()),
+          ],
+        ],
+      ),
     );
   }
 }
