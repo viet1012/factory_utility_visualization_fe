@@ -20,6 +20,12 @@ class MonitoringMascot extends StatefulWidget {
   final double groundY; // ground line inside the widget
   final ui.Image? misumiLogo;
 
+  /// Mau den / man hinh theo tung [mood]; doi mood -> mau chuyen dan.
+  final MascotMood mood;
+  final Color accentColor;
+  final Color alertColor;
+  final Color offlineColor;
+
   const MonitoringMascot({
     super.key,
     this.size = 260,
@@ -30,6 +36,10 @@ class MonitoringMascot extends StatefulWidget {
     this.walkPhase = 0.0,
     this.groundY = 0.0,
     this.misumiLogo,
+    this.mood = MascotMood.normal,
+    this.accentColor = const Color(0xFF3FB950),
+    this.alertColor = const Color(0xFFF08A3C),
+    this.offlineColor = const Color(0xFF8B949E),
   });
 
   @override
@@ -58,10 +68,18 @@ class _MonitoringMascotState extends State<MonitoringMascot>
   ];
   static const double _blinkDuration = 0.18;
 
-  static const Color _accentColor = Color(0xFF3FB950);
+  /// Alert: vay tay goi chu y moi [_alertWavePeriod] giay.
+  static const double _alertWavePeriod = 7.0;
+  static const double _alertWaveLength = 2.6;
+
+  static const Duration _moodDuration = Duration(milliseconds: 650);
 
   late final AnimationController _lifeCtrl;
   late final AnimationController _hoverCtrl;
+
+  /// 0..1: muc do "alert" / "offline" -> blend dong tac va mau, khong giat.
+  late final AnimationController _alertCtrl;
+  late final AnimationController _offlineCtrl;
   late final Listenable _animation;
 
   @override
@@ -78,14 +96,50 @@ class _MonitoringMascotState extends State<MonitoringMascot>
       duration: const Duration(milliseconds: 280),
     );
 
-    _animation = Listenable.merge([_lifeCtrl, _hoverCtrl]);
+    _alertCtrl = AnimationController(
+      vsync: this,
+      duration: _moodDuration,
+      value: widget.mood == MascotMood.alert ? 1 : 0,
+    );
+    _offlineCtrl = AnimationController(
+      vsync: this,
+      duration: _moodDuration,
+      value: widget.mood == MascotMood.offline ? 1 : 0,
+    );
+
+    _animation = Listenable.merge([
+      _lifeCtrl,
+      _hoverCtrl,
+      _alertCtrl,
+      _offlineCtrl,
+    ]);
+  }
+
+  @override
+  void didUpdateWidget(covariant MonitoringMascot oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.mood == widget.mood) return;
+
+    void drive(AnimationController c, bool on) =>
+        on ? c.forward() : c.reverse();
+    drive(_alertCtrl, widget.mood == MascotMood.alert);
+    drive(_offlineCtrl, widget.mood == MascotMood.offline);
   }
 
   @override
   void dispose() {
     _lifeCtrl.dispose();
     _hoverCtrl.dispose();
+    _alertCtrl.dispose();
+    _offlineCtrl.dispose();
     super.dispose();
+  }
+
+  Color get _currentAccent {
+    final alert = Curves.easeInOut.transform(_alertCtrl.value);
+    final offline = Curves.easeInOut.transform(_offlineCtrl.value);
+    final base = Color.lerp(widget.accentColor, widget.alertColor, alert)!;
+    return Color.lerp(base, widget.offlineColor, offline)!;
   }
 
   // ───────────────────────── timing helpers ─────────────────────────
@@ -137,6 +191,11 @@ class _MonitoringMascotState extends State<MonitoringMascot>
     final ws = widget.isWalking ? widget.walkStrength.clamp(0.0, 1.0) : 0.0;
     final idle = 1.0 - ws;
 
+    // ── mood blend: alert / offline tat dan cac dong tac "vui" ──
+    final alert = Curves.easeInOut.transform(_alertCtrl.value);
+    final offline = Curves.easeInOut.transform(_offlineCtrl.value);
+    final lively = (1 - alert) * (1 - offline);
+
     // ── idle: breathing ──
     final breath = math.sin(2 * math.pi * t / (_loopSeconds / 12));
     final armIdle = breath * 0.05;
@@ -150,10 +209,23 @@ class _MonitoringMascotState extends State<MonitoringMascot>
     var liftL = 0.0, liftR = 0.0;
     var headTilt = 0.0, bodyTilt = 0.0;
 
-    // ── wave (scheduled or on hover) ──
+    // ── wave (scheduled, alert call-out or on hover) ──
     final hover = Curves.easeOut.transform(_hoverCtrl.value);
-    final waving = math.max(_window(t, _wave, 0.35), hover);
-    final wiggle = math.sin(t * 2 * math.pi * 1.8) * 0.38 * waving;
+    final alertWave =
+        _window(t % _alertWavePeriod, (0.0, _alertWaveLength), 0.3) * alert;
+    final waving = math.max(
+      math.max(_window(t, _wave, 0.35) * (1 - offline), alertWave),
+      hover,
+    );
+    // alert: vay nhanh hon (goi chu y)
+    final wiggleHz = 1.8 + 0.9 * alert;
+    final wiggle = math.sin(t * 2 * math.pi * wiggleHz) * 0.38 * waving;
+
+    // ── alert: antenna rung nhanh; offline: cui dau, nhin xuong ──
+    antenna += math.sin(t * 2 * math.pi * 1.6) * 1.8 * u * alert;
+    antenna -= 2.0 * u * offline;
+    headTilt += 0.10 * offline;
+    eyeY += 1.4 * u * offline;
 
     // ── curious head tilt ──
     final curious = _window(t, _curious, 0.35);
@@ -163,7 +235,7 @@ class _MonitoringMascotState extends State<MonitoringMascot>
     antenna += 3.0 * u * curious;
 
     // ── dance: step in place, sway, swing arms ──
-    final dance = _window(t, _dance, 0.4);
+    final dance = _window(t, _dance, 0.4) * lively;
     if (dance > 0) {
       final p = (t - _dance.$1) * 2 * math.pi * 1.25;
       final s = math.sin(p);
@@ -183,15 +255,16 @@ class _MonitoringMascotState extends State<MonitoringMascot>
     var hopLift = 0.0, crouch = 0.0;
     for (final t0 in _hops) {
       final (l, c) = _hopAt(t, t0);
-      hopLift += l;
-      crouch = math.max(crouch, c);
+      hopLift += l * lively;
+      crouch = math.max(crouch, c * lively);
     }
-    final cheer = _window(t, (_hops.first + 0.15, _hops.last + 0.95), 0.15) * 0.9;
+    final cheer =
+        _window(t, (_hops.first + 0.15, _hops.last + 0.95), 0.15) * 0.9 * lively;
     bob += crouch * 5.0 * u;
     hair += (crouch * 1.5 - hopLift * 2.5) * u;
 
     // ── stretch: both arms up, eyes squint ──
-    final stretch = _window(t, _stretch, 0.7);
+    final stretch = _window(t, _stretch, 0.7) * lively;
 
     final raiseR = math.max(math.max(waving, cheer), stretch);
     final raiseL = math.max(cheer, stretch);
@@ -223,7 +296,8 @@ class _MonitoringMascotState extends State<MonitoringMascot>
     }
 
     final blink = _blinkAmount(t);
-    final squint = 1 - 0.7 * stretch * idle;
+    // offline: mat lim dim (buon ngu / mat tin hieu)
+    final squint = (1 - 0.7 * stretch * idle) * (1 - 0.5 * offline);
 
     final pose = _MascotPose(
       facing: widget.facing,
@@ -269,6 +343,7 @@ class _MonitoringMascotState extends State<MonitoringMascot>
         animation: _animation,
         builder: (_, __) {
           final frame = _buildFrame();
+          final accent = _currentAccent;
           final pose = frame.pose;
 
           final groundBaseOffset = widget.groundY - (widget.size * 0.90);
@@ -292,7 +367,7 @@ class _MonitoringMascotState extends State<MonitoringMascot>
                       height: widget.size,
                       child: CustomPaint(
                         painter: _RobotPainter(
-                          accentColor: _accentColor,
+                          accentColor: accent,
                           pose: pose,
                           eyeTrackX: frame.eyeX,
                           eyeTrackY: frame.eyeY,
@@ -310,7 +385,7 @@ class _MonitoringMascotState extends State<MonitoringMascot>
                         angle: widget.lean,
                         child: CustomPaint(
                           painter: _BadgePainter(
-                            accentColor: _accentColor,
+                            accentColor: accent,
                             logoImage: widget.misumiLogo,
                             bodyBob: frame.bob - pose.hop,
                             // mirrored space flips the rotation direction

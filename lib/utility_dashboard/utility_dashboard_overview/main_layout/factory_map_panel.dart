@@ -13,6 +13,7 @@ import '../models/utility_daily_dashboard_response.dart';
 import '../providers/monthly_summary_store.dart';
 import '../utility_dashboard_overview_widgets/factory_map_with_rain.dart';
 import 'factory_zones.dart';
+import 'map_mascot.dart';
 import 'overview_metrics.dart';
 import 'overview_series_store.dart';
 import 'ucs_tokens.dart';
@@ -53,6 +54,9 @@ class FactoryMapPanel extends StatefulWidget {
   final void Function(WeatherData? weather, bool unavailable) onWeatherChanged;
   final VoidCallback onOpenAssistant;
 
+  /// Mascot: bam khi co NG register -> mo tab ALARMS.
+  final VoidCallback? onOpenAlarms;
+
   const FactoryMapPanel({
     super.key,
     required this.isActive,
@@ -64,6 +68,7 @@ class FactoryMapPanel extends StatefulWidget {
     required this.onFactorySelected,
     required this.onWeatherChanged,
     required this.onOpenAssistant,
+    this.onOpenAlarms,
   });
 
   @override
@@ -192,6 +197,17 @@ class _FactoryMapPanelState extends State<FactoryMapPanel> {
     final ngByFac = ngRegistersByFactory(ngRows);
     final dockNg = selected == null ? ngTotal : ngByFac?[selected];
 
+    final healthOffline = context.select<SignalHealthMatrixController, bool>(
+      (c) => c.error != null,
+    );
+    final mascotStatus = _mascotStatus(
+      offline: healthOffline,
+      selected: selected,
+      ngTotal: ngTotal,
+      ngByFac: ngByFac,
+      waterNow: {for (final f in FactoryId.values) f: lastOf(waterByFac[f])},
+    );
+
     return ClipRRect(
       borderRadius: BorderRadius.circular(Ucs.radiusCard),
       child: DecoratedBox(
@@ -205,6 +221,7 @@ class _FactoryMapPanelState extends State<FactoryMapPanel> {
             final box = Size(c.maxWidth, c.maxHeight);
             final imageRect = coverRect(box, _imageSize);
             final labelBox = _commonLabelBox(imageRect);
+            final mascotSize = (box.height * .24).clamp(96.0, 150.0);
 
             return Stack(
               fit: StackFit.expand,
@@ -268,7 +285,7 @@ class _FactoryMapPanelState extends State<FactoryMapPanel> {
                   _positionedRoofLabel(
                     f,
                     readings[f]!,
-                    zonePath(f, imageRect).getBounds(),
+                    roofLabelCenter(f, imageRect),
                     labelBox,
                     ngByFac?[f],
                   ),
@@ -342,11 +359,109 @@ class _FactoryMapPanelState extends State<FactoryMapPanel> {
                       onOpenAssistant: widget.onOpenAssistant,
                     ),
                   ),
+
+                // Mascot dung tren mep footer / dock, di toi canh toa dang chon.
+                MapMascot.positioned(
+                  groundBottom: selected != null ? _kDockHeight : _kFooterHeight,
+                  mascot: MapMascot(
+                    isActive: widget.isActive,
+                    size: mascotSize,
+                    targetX: selected == null
+                        ? null
+                        : _mascotStandX(
+                            zonePath(selected, imageRect).getBounds(),
+                            box.width,
+                            mascotSize * .7,
+                          ),
+                    mood: mascotStatus.mood,
+                    message: mascotStatus.message,
+                    pinMessage: mascotStatus.mood != MascotMood.normal,
+                    tooltip: mascotStatus.tapHint,
+                    onTap: mascotStatus.onTap,
+                  ),
+                ),
               ],
             );
           },
         ),
       ),
+    );
+  }
+
+  /// Tam x de mascot dung CANH toa nha (khong che nhan so tren mai): ben
+  /// phai toa, het cho thi ben trai.
+  static double _mascotStandX(Rect roof, double width, double robotW) {
+    final right = roof.right + robotW * .15;
+    if (right + robotW / 2 <= width) return right;
+    return roof.left - robotW * .15;
+  }
+
+  /// Tam trang + loi thoai cua mascot, uu tien: mat ket noi > NG > nuoc gan
+  /// nguong > binh thuong.
+  ({MascotMood mood, String message, String tapHint, VoidCallback? onTap})
+  _mascotStatus({
+    required bool offline,
+    required FactoryId? selected,
+    required int? ngTotal,
+    required Map<FactoryId, int>? ngByFac,
+    required Map<FactoryId, double?> waterNow,
+  }) {
+    String regs(int n) => '$n NG register${n == 1 ? '' : 's'}';
+
+    if (offline) {
+      return (
+        mood: MascotMood.offline,
+        message: 'I lost the signal-health feed. Figures may be out of date.',
+        tapHint: 'Signal-health feed unavailable',
+        onTap: null,
+      );
+    }
+
+    final total = ngTotal ?? 0;
+    if (total > 0) {
+      final atSelected = selected == null ? null : ngByFac?[selected];
+      final message = switch ((selected, atSelected)) {
+        (final FactoryId f, final int n) when n > 0 =>
+          '${f.label}: ${regs(n)}. Tap me to open Alarms.',
+        (final FactoryId f, _) =>
+          '${f.label} looks fine, but ${regs(total)} need attention elsewhere.',
+        _ => '${regs(total)} need attention. Tap me to open Alarms.',
+      };
+      return (
+        mood: MascotMood.alert,
+        message: message,
+        tapHint: 'Open Alarms',
+        onTap: widget.onOpenAlarms,
+      );
+    }
+
+    // Nuoc lam mat gan nguong (cung nguong voi footer / dock).
+    const nearFrom = UtilityLimits.waterTemp - UtilityLimits.waterNearBand;
+    final hot = [
+      for (final f in FactoryId.values)
+        if ((waterNow[f] ?? double.negativeInfinity) >= nearFrom) f,
+    ];
+    if (hot.isNotEmpty) {
+      final f = selected != null && hot.contains(selected) ? selected : hot.first;
+      return (
+        mood: MascotMood.alert,
+        message:
+            'Cooling water at ${f.label} is ${waterNow[f]!.toStringAsFixed(1)} °C '
+            '(limit ${UtilityLimits.waterTemp.toStringAsFixed(0)} °C).',
+        tapHint: 'Show ${f.label}',
+        onTap: f == selected ? null : () => widget.onFactorySelected(f),
+      );
+    }
+
+    return (
+      mood: MascotMood.normal,
+      message: switch ((selected, ngTotal)) {
+        (_, null) => 'Checking signals…',
+        (final FactoryId f, _) => '${f.label}: all signals OK.',
+        _ => 'All systems normal. Tap a building for details.',
+      },
+      tapHint: 'Status',
+      onTap: null,
     );
   }
 
@@ -364,16 +479,17 @@ class _FactoryMapPanelState extends State<FactoryMapPanel> {
     return Size(w.isFinite ? w : 0, h.isFinite ? h : 0);
   }
 
-  /// Nhan so lieu dat GIUA mai, kich thuoc chung [box] cho ca 3 nha may.
+  /// Nhan so lieu dat GIUA mai (+ do lech rieng, xem [kRoofLabelShift]),
+  /// kich thuoc chung [box] cho ca 3 nha may.
   Widget _positionedRoofLabel(
     FactoryId f,
     ZoneReading reading,
-    Rect roof,
+    Offset center,
     Size box,
     int? ngCount,
   ) {
     return Positioned.fromRect(
-      rect: Rect.fromCenter(center: roof.center, width: box.width, height: box.height),
+      rect: Rect.fromCenter(center: center, width: box.width, height: box.height),
       child: _RoofLabel(
         factory: f,
         utility: widget.utility,

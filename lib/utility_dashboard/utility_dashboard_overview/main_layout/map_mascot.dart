@@ -1,0 +1,295 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../../shared/theme/theme_filter_exempt.dart';
+import '../utility_dashboard_overview_widgets/monitoring_mascot.dart';
+import 'ucs_tokens.dart';
+
+export '../utility_dashboard_overview_widgets/monitoring_mascot.dart'
+    show MascotMood;
+
+/// Mascot tren ban do MAIN (nang cap tu mascot nhanh main):
+/// - Dung tren mep footer / dock, di bo toi canh toa nha dang chon.
+/// - Doi tam trang + mau theo trang thai he thong ([mood]).
+/// - Bong thoai tom tat trang thai: tu an sau vai giay khi binh thuong,
+///   giu nguyen khi co canh bao ([pinMessage]).
+///
+/// Dat trong `Stack` cua ban do bang [MapMascot.positioned].
+class MapMascot extends StatefulWidget {
+  const MapMascot({
+    super.key,
+    required this.isActive,
+    required this.size,
+    required this.targetX,
+    required this.mood,
+    required this.message,
+    required this.pinMessage,
+    required this.onTap,
+    required this.tooltip,
+  });
+
+  final bool isActive;
+  final double size;
+
+  /// Tam x (px, trong khung ban do) muon dung; null = vi tri nha (goc phai).
+  final double? targetX;
+
+  final MascotMood mood;
+  final String message;
+
+  /// true: bong thoai hien lien tuc (canh bao / mat ket noi).
+  final bool pinMessage;
+
+  /// null = bam chi de hien lai bong thoai.
+  final VoidCallback? onTap;
+  final String tooltip;
+
+  /// Mascot dung tren duong [groundBottom] (px tu day ban do), truot muot
+  /// khi footer (KVH) doi sang dock (fac) va nguoc lai.
+  static Widget positioned({
+    Key? key,
+    required double groundBottom,
+    required MapMascot mascot,
+  }) {
+    return AnimatedPositioned(
+      key: key,
+      duration: const Duration(milliseconds: 280),
+      curve: Curves.easeOutCubic,
+      left: 0,
+      right: 0,
+      // chan robot o 90% chieu cao -> ha 10% xuong de dung dung tren mep.
+      bottom: groundBottom - mascot.size * .10 + 1,
+      height: mascot.size,
+      child: mascot,
+    );
+  }
+
+  @override
+  State<MapMascot> createState() => _MapMascotState();
+}
+
+class _MapMascotState extends State<MapMascot> {
+  static const Duration _showFor = Duration(seconds: 7);
+  static const Duration _firstShowDelay = Duration(milliseconds: 1200);
+
+  /// Vi tri "nha": sat mep phai, phia tren nut tro ly cua footer.
+  static const double _homeX = .97;
+
+  bool _bubbleVisible = false;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer(_firstShowDelay, _showBubble);
+  }
+
+  @override
+  void didUpdateWidget(covariant MapMascot oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.message != widget.message ||
+        oldWidget.pinMessage != widget.pinMessage) {
+      _showBubble();
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  void _showBubble() {
+    _timer?.cancel();
+    if (!mounted) return;
+    setState(() => _bubbleVisible = true);
+    if (!widget.pinMessage) {
+      _timer = Timer(_showFor, () {
+        if (mounted && !widget.pinMessage) {
+          setState(() => _bubbleVisible = false);
+        }
+      });
+    }
+  }
+
+  void _handleTap() {
+    final onTap = widget.onTap;
+    if (onTap != null) {
+      onTap();
+    } else {
+      _showBubble();
+    }
+  }
+
+  Color get _moodColor => switch (widget.mood) {
+    MascotMood.normal => Ucs.good,
+    MascotMood.alert => Ucs.warn,
+    MascotMood.offline => Ucs.muted,
+  };
+
+  /// Doi tam x (px) -> Alignment.x cua robot trong khung rong [width].
+  Alignment _alignmentFor(double width) {
+    final robotW = widget.size * .7;
+    final free = width - robotW;
+    final target = widget.targetX;
+    if (target == null || free <= 0) return const Alignment(_homeX, 1);
+    final x = ((target - robotW / 2) / free) * 2 - 1;
+    return Alignment(x.clamp(-_homeX, _homeX), 1);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TickerMode(
+      // Tab MAIN an: dung vong hoat hinh 40s cua mascot.
+      enabled: widget.isActive,
+      child: LayoutBuilder(
+        builder: (context, c) => MovingMascot(
+          size: widget.size,
+          idleAlignment: _alignmentFor(c.maxWidth),
+          mood: widget.mood,
+          accentColor: Ucs.good,
+          alertColor: Ucs.warn,
+          offlineColor: Ucs.muted,
+          tooltip: widget.tooltip,
+          onTap: _handleTap,
+          // Robot giu mau goc nhu anh flycam o che do sang; bong thoai theo
+          // theme cua app.
+          wrapRobot: (robot) => ThemeFilterExempt(child: robot),
+          bubbleBuilder: (context, anchorRight) => _SpeechBubble(
+            visible: _bubbleVisible,
+            text: widget.message,
+            color: _moodColor,
+            anchorRight: anchorRight,
+            // mui ten chi vao dau robot (giua chieu rong robot)
+            tailInset: widget.size * .35 - _SpeechBubble.tailHalf,
+            icon: switch (widget.mood) {
+              MascotMood.normal => Icons.check_circle_outline_rounded,
+              MascotMood.alert => Icons.warning_amber_rounded,
+              MascotMood.offline => Icons.cloud_off_rounded,
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SpeechBubble extends StatelessWidget {
+  const _SpeechBubble({
+    required this.visible,
+    required this.text,
+    required this.color,
+    required this.anchorRight,
+    required this.tailInset,
+    required this.icon,
+  });
+
+  static const double tailHalf = 7;
+  static const double _tailHeight = 7;
+
+  final bool visible;
+  final String text;
+  final Color color;
+  final bool anchorRight;
+  final double tailInset;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final alignment = anchorRight ? Alignment.bottomRight : Alignment.bottomLeft;
+
+    return AnimatedOpacity(
+      opacity: visible ? 1 : 0,
+      duration: const Duration(milliseconds: 220),
+      child: AnimatedScale(
+        scale: visible ? 1 : .85,
+        alignment: alignment,
+        duration: const Duration(milliseconds: 260),
+        curve: visible ? Curves.easeOutBack : Curves.easeIn,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: anchorRight
+              ? CrossAxisAlignment.end
+              : CrossAxisAlignment.start,
+          children: [
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 250),
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(10, 8, 12, 8),
+                decoration: BoxDecoration(
+                  color: Ucs.surface.withValues(alpha: .96),
+                  borderRadius: BorderRadius.circular(Ucs.radiusControl + 2),
+                  border: Border.all(color: color.withValues(alpha: .7)),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: .35),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: 1),
+                      child: Icon(icon, size: 16, color: color),
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(text, style: Ucs.t13(color: Ucs.text)),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Padding(
+              padding: EdgeInsets.only(
+                left: anchorRight ? 0 : tailInset.clamp(8.0, 200.0),
+                right: anchorRight ? tailInset.clamp(8.0, 200.0) : 0,
+              ),
+              child: CustomPaint(
+                size: const Size(tailHalf * 2, _tailHeight),
+                painter: _TailPainter(color: color),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TailPainter extends CustomPainter {
+  const _TailPainter({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()
+      ..moveTo(0, -1)
+      ..lineTo(size.width, -1)
+      ..lineTo(size.width / 2, size.height)
+      ..close();
+    canvas.drawPath(
+      path,
+      Paint()..color = Ucs.surface.withValues(alpha: .96),
+    );
+    canvas.drawPath(
+      Path()
+        ..moveTo(0, 0)
+        ..lineTo(size.width / 2, size.height)
+        ..lineTo(size.width, 0),
+      Paint()
+        ..color = color.withValues(alpha: .7)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _TailPainter old) => old.color != color;
+}

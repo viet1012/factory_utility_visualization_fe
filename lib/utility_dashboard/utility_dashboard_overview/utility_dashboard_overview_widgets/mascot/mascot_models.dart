@@ -1,5 +1,11 @@
 part of '../monitoring_mascot.dart';
 
+/// Tam trang mascot theo trang thai he thong.
+/// - [normal]: song dong (vay tay, nhay mua, bat nhay).
+/// - [alert]: co NG register -> mau canh bao, vay tay goi chu y, khong nhay mua.
+/// - [offline]: mat ket noi -> mau xam, mat lim dim, cui dau, dung yen.
+enum MascotMood { normal, alert, offline }
+
 @immutable
 class _MascotPose {
   final double facing;

@@ -8,14 +8,45 @@ part 'mascot/mascot_models.dart';
 part 'mascot/mascot_character.dart';
 part 'mascot/mascot_painter.dart';
 
+/// Bong thoai tren dau mascot. [anchorRight] = mascot dang o nua phai ->
+/// bong thoai keo sang trai (canh phai voi robot) de khong tran khung.
+typedef MascotBubbleBuilder =
+    Widget Function(BuildContext context, bool anchorRight);
+
 class MovingMascot extends StatefulWidget {
   final double size;
+
+  /// Vi tri dung; doi gia tri -> mascot di bo toi vi tri moi.
   final Alignment idleAlignment;
+
+  final MascotMood mood;
+  final Color accentColor;
+  final Color alertColor;
+  final Color offlineColor;
+
+  /// Bam vao robot.
+  final VoidCallback? onTap;
+  final String? tooltip;
+
+  /// Bong thoai (null = an). Khong nhan thao tac (IgnorePointer).
+  final MascotBubbleBuilder? bubbleBuilder;
+
+  /// Boc rieng phan robot (vd. giu mau goc o che do sang), khong boc bong
+  /// thoai.
+  final Widget Function(Widget robot)? wrapRobot;
 
   const MovingMascot({
     super.key,
     this.size = 180,
     this.idleAlignment = const Alignment(-0.60, 0.80),
+    this.mood = MascotMood.normal,
+    this.accentColor = const Color(0xFF3FB950),
+    this.alertColor = const Color(0xFFF08A3C),
+    this.offlineColor = const Color(0xFF8B949E),
+    this.onTap,
+    this.tooltip,
+    this.bubbleBuilder,
+    this.wrapRobot,
   });
 
   @override
@@ -256,19 +287,62 @@ class _MovingMascotState extends State<MovingMascot>
         builder: (context, child) {
           final frame = _calculateMoveFrame();
 
-          return Align(
-            alignment: frame.alignment,
-            child: MonitoringMascot(
-              size: widget.size,
-              facing: frame.facing,
-              lean: frame.lean,
-              walkStrength: frame.walkStrength,
-              isWalking: frame.isWalking,
-              walkPhase: frame.walkPhase,
-              groundY: widget.size * 0.90,
-              misumiLogo: _misumiLogo,
-            ),
+          Widget robot = MonitoringMascot(
+            size: widget.size,
+            facing: frame.facing,
+            lean: frame.lean,
+            walkStrength: frame.walkStrength,
+            isWalking: frame.isWalking,
+            walkPhase: frame.walkPhase,
+            groundY: widget.size * 0.90,
+            misumiLogo: _misumiLogo,
+            mood: widget.mood,
+            accentColor: widget.accentColor,
+            alertColor: widget.alertColor,
+            offlineColor: widget.offlineColor,
           );
+
+          final wrap = widget.wrapRobot;
+          if (wrap != null) robot = wrap(robot);
+
+          final onTap = widget.onTap;
+          if (onTap != null) {
+            robot = MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: GestureDetector(onTap: onTap, child: robot),
+            );
+          }
+
+          final tooltip = widget.tooltip;
+          if (tooltip != null) {
+            robot = Tooltip(
+              message: tooltip,
+              waitDuration: const Duration(milliseconds: 500),
+              child: robot,
+            );
+          }
+
+          final bubbleBuilder = widget.bubbleBuilder;
+          if (bubbleBuilder != null) {
+            final anchorRight = frame.alignment.x > 0;
+            robot = Stack(
+              clipBehavior: Clip.none,
+              children: [
+                robot,
+                Positioned(
+                  // dinh anten ~ 8% chieu cao robot
+                  bottom: widget.size * 0.93,
+                  left: anchorRight ? null : 0,
+                  right: anchorRight ? 0 : null,
+                  child: IgnorePointer(
+                    child: bubbleBuilder(context, anchorRight),
+                  ),
+                ),
+              ],
+            );
+          }
+
+          return Align(alignment: frame.alignment, child: robot);
         },
       ),
     );

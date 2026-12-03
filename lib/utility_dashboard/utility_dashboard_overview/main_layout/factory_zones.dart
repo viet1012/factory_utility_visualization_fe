@@ -42,6 +42,19 @@ const Map<FactoryId, List<Offset>> kFactoryZonePolygons = {
   ],
 };
 
+/// Doi nhan so lieu khoi tam mai (ty le theo anh, am = len tren).
+/// FAC C: mai cao, tam mai sat footer / mascot -> day nhan len mot chut.
+const Map<FactoryId, Offset> kRoofLabelShift = {
+  FactoryId.c: Offset(0, -0.05),
+};
+
+/// Tam nhan so lieu cua [id]: tam khung mai + [kRoofLabelShift].
+Offset roofLabelCenter(FactoryId id, Rect imageRect) {
+  final shift = kRoofLabelShift[id] ?? Offset.zero;
+  return zonePath(id, imageRect).getBounds().center +
+      Offset(shift.dx * imageRect.width, shift.dy * imageRect.height);
+}
+
 /// Kich thuoc anh khi chua doc duoc (anh goc 16:9).
 const Size kMapImageFallbackSize = Size(1672, 941);
 

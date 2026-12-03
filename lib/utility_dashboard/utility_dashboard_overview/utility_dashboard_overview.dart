@@ -365,6 +365,7 @@ class _UtilityDashboardOverviewState extends State<UtilityDashboardOverview>
                       onWeatherChanged: (weather, unavailable) =>
                           _weather.value = (weather: weather, unavailable: unavailable),
                       onOpenAssistant: _openAssistant,
+                      onOpenAlarms: widget.onOpenAlarms,
                     ),
                   ),
                   const SizedBox(width: Ucs.gapLg),
