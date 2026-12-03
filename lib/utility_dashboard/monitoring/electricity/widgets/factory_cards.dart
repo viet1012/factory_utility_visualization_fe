@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../../utility_dashboard_overview/main_layout/ucs_tokens.dart';
 import '../model/power_usage.dart';
 import '../model/purpose_catalog.dart';
 import 'electricity_style.dart';
@@ -33,10 +34,16 @@ class _Segment {
 class PeriodCompareCard extends StatelessWidget {
   final PowerUsageResponse data;
 
-  const PeriodCompareCard({super.key, required this.data});
+  /// true: chart cao theo phan con lai cua card (bo cuc 1 trang).
+  final bool expand;
 
-  /// Ca cot (nhan tong + thanh + caption); thanh tu co theo phan con lai.
-  static const double _chartHeight = 186;
+  const PeriodCompareCard({super.key, required this.data, this.expand = false});
+
+  /// Ca cot (nhan tong + thanh + caption) khi khong [expand].
+  static const double _chartHeight = 200;
+
+  /// Cot hep, dat giua -> gon, khong thanh "khoi mau" lon.
+  static const double _columnMaxWidth = 76;
 
   List<_Segment> _segments(bool byPurpose) {
     if (byPurpose) {
@@ -74,77 +81,53 @@ class PeriodCompareCard extends StatelessWidget {
     final curTotal = segments.fold<double>(0, (s, e) => s + e.current);
     final maxTotal = math.max(prevTotal, curTotal);
 
-    return ElectricityCard(
-      title: 'Period vs period',
-      trailing: Text(
-        byPurpose ? 'by purpose' : 'by factory',
-        style: const TextStyle(
-          color: ElectricityColors.textFaint,
-          fontSize: 11,
+    Widget column(String caption, double total, bool previous) => Expanded(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: _columnMaxWidth),
+          child: _StackedColumn(
+            caption: caption,
+            total: total,
+            maxTotal: maxTotal,
+            values: [
+              for (final s in segments)
+                (s.color, previous ? s.previous : s.current),
+            ],
+            dimmed: previous,
+          ),
         ),
       ),
+    );
+
+    final chart = Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        column('Previous', prevTotal, true),
+        column('Current', curTotal, false),
+      ],
+    );
+
+    return ElectricityCard(
+      title: 'Period vs period',
+      subtitle: byPurpose ? 'by purpose' : 'by factory',
+      accent: Ucs.chartFacB,
+      expand: expand,
+      trailing: ChangeBadge(changePct: data.total.changePct),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(
-            height: _chartHeight,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Expanded(
-                  child: _StackedColumn(
-                    caption: 'Previous',
-                    total: prevTotal,
-                    maxTotal: maxTotal,
-                    values: [for (final s in segments) (s.color, s.previous)],
-                    dimmed: true,
-                  ),
-                ),
-                const SizedBox(width: 18),
-                Expanded(
-                  child: _StackedColumn(
-                    caption: 'Current',
-                    total: curTotal,
-                    maxTotal: maxTotal,
-                    values: [for (final s in segments) (s.color, s.current)],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Text(
-                'Current ',
-                style: TextStyle(
-                  color: ElectricityColors.textDim,
-                  fontSize: 12,
-                ),
-              ),
-              Text(
-                fmtSignedPct(data.total.changePct),
-                style: TextStyle(
-                  color: (data.total.changePct ?? 0) > 0
-                      ? ElectricityColors.up
-                      : (data.total.changePct ?? 0) < 0
-                      ? ElectricityColors.down
-                      : ElectricityColors.textDim,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
+          if (expand)
+            Expanded(child: chart)
+          else
+            SizedBox(height: _chartHeight, child: chart),
+          const SizedBox(height: 12),
           Wrap(
-            spacing: 10,
-            runSpacing: 4,
+            spacing: 14,
+            runSpacing: 6,
             alignment: WrapAlignment.center,
             children: [
               for (final s in segments)
-                _LegendDot(color: s.color, label: s.label),
+                LegendDot(color: s.color, label: s.label),
             ],
           ),
         ],
@@ -168,6 +151,8 @@ class _StackedColumn extends StatelessWidget {
     this.dimmed = false,
   });
 
+  static const double _segmentGap = 2;
+
   @override
   Widget build(BuildContext context) {
     final parts = values.where((v) => v.$2 > 0).toList();
@@ -180,46 +165,51 @@ class _StackedColumn extends StatelessWidget {
         Expanded(
           child: LayoutBuilder(
             builder: (context, box) {
+              // Qua thap (man rat nho): chi ve thanh, bo nhan tong.
+              if (box.maxHeight < 40) {
+                final h = maxTotal > 0 ? box.maxHeight * total / maxTotal : 0.0;
+                return Align(
+                  alignment: Alignment.bottomCenter,
+                  child: _bar(parts, h),
+                );
+              }
               final barHeight = maxTotal > 0
-                  ? math.max(0.0, box.maxHeight - 20) * total / maxTotal
+                  ? (box.maxHeight - 24) * total / maxTotal
                   : 0.0;
               return Column(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  _totalLabel(),
-                  const SizedBox(height: 4),
+                  SizedBox(
+                    height: 18,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text.rich(
+                        TextSpan(
+                          children: [
+                            TextSpan(
+                              text: fmtKwh(total),
+                              style: Ucs.t13(
+                                color: dimmed ? Ucs.muted : Ucs.text,
+                                w: FontWeight.w600,
+                              ),
+                            ),
+                            TextSpan(text: ' kWh', style: Ucs.t11()),
+                          ],
+                        ),
+                        maxLines: 1,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
                   _bar(parts, barHeight),
                 ],
               );
             },
           ),
         ),
-        const SizedBox(height: 4),
-        Text(
-          caption,
-          maxLines: 1,
-          style: const TextStyle(
-            color: ElectricityColors.textDim,
-            fontSize: 11,
-          ),
-        ),
+        const SizedBox(height: 8),
+        Text(caption.toUpperCase(), maxLines: 1, style: electricityCaps()),
       ],
-    );
-  }
-
-  Widget _totalLabel() {
-    return SizedBox(
-      height: 16,
-      child: Text(
-        '${fmtKwh(total)} kWh',
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: const TextStyle(
-          color: ElectricityColors.text,
-          fontSize: 11.5,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
     );
   }
 
@@ -227,64 +217,46 @@ class _StackedColumn extends StatelessWidget {
     return SizedBox(
       height: barHeight,
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(6),
+          bottom: Radius.circular(2),
+        ),
         child: Column(
           children: [
             // Phan tu dau tien nam tren cung.
-            for (final part in parts.reversed)
+            for (final (i, part) in parts.reversed.indexed)
               Expanded(
                 flex: math.max(1, (part.$2 * 1000 / total).round()),
-                child: Container(
-                  width: double.infinity,
-                  color: part.$1.withValues(alpha: dimmed ? .55 : .95),
-                  alignment: Alignment.center,
-                  child: LayoutBuilder(
-                    builder: (context, box) {
-                      if (box.maxHeight < 14) return const SizedBox();
-                      return Text(
-                        fmtPct(part.$2 / total * 100),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      );
-                    },
+                child: Padding(
+                  // Khe mong giua cac doan -> doc ro tung khoi.
+                  padding: EdgeInsets.only(
+                    bottom: i == parts.length - 1 ? 0 : _segmentGap,
+                  ),
+                  child: Container(
+                    width: double.infinity,
+                    color: part.$1.withValues(alpha: dimmed ? .45 : .9),
+                    alignment: Alignment.center,
+                    child: LayoutBuilder(
+                      builder: (context, box) {
+                        if (box.maxHeight < 16) return const SizedBox();
+                        return Text(
+                          fmtPct(part.$2 / total * 100),
+                          maxLines: 1,
+                          style: Ucs.t11(
+                            color: Colors.white.withValues(
+                              alpha: dimmed ? .75 : .95,
+                            ),
+                            w: FontWeight.w600,
+                          ),
+                        );
+                      },
+                    ),
                   ),
                 ),
               ),
           ],
         ),
       ),
-    );
-  }
-}
-
-class _LegendDot extends StatelessWidget {
-  final Color color;
-  final String label;
-
-  const _LegendDot({required this.color, required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 8,
-          height: 8,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-        ),
-        const SizedBox(width: 4),
-        Text(
-          label,
-          style: const TextStyle(
-            color: ElectricityColors.textDim,
-            fontSize: 11,
-          ),
-        ),
-      ],
     );
   }
 }
@@ -310,83 +282,138 @@ class FactoryDonutCard extends StatelessWidget {
 
     return ElectricityCard(
       title: 'By factory',
-      child: Row(
-        children: [
-          SizedBox(
-            width: 104,
-            height: 104,
-            child: CustomPaint(
-              painter: _DonutPainter([
-                for (final f in factories)
-                  (ElectricityColors.factory(f.facId), f.sharePct ?? 0),
-              ]),
-              child: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
+      subtitle: 'share of total',
+      accent: Ucs.chartFacA,
+      // Donut co theo chieu rong card (72–112) -> phan danh sach luon du cho.
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final donut = (box.maxWidth * .3).clamp(72.0, 112.0);
+          return _body(factories, largest, donut);
+        },
+      ),
+    );
+  }
+
+  Widget _body(
+    List<PowerFactoryUsage> factories,
+    PowerFactoryUsage? largest,
+    double donut,
+  ) {
+    return Row(
+      children: [
+        SizedBox(
+          width: donut,
+          height: donut,
+          child: CustomPaint(
+            painter: _DonutPainter([
+              for (final f in factories)
+                (ElectricityColors.factory(f.facId), f.sharePct ?? 0),
+            ]),
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    fmtPct(largest?.sharePct),
+                    style: donut < 96 ? Ucs.t15() : Ucs.t18(),
+                  ),
+                  if (largest != null) ...[
+                    const SizedBox(height: 2),
                     Text(
-                      fmtPct(largest?.sharePct),
-                      style: const TextStyle(
-                        color: ElectricityColors.text,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w800,
+                      largest.facId,
+                      style: Ucs.t11(
+                        color: ElectricityColors.factory(largest.facId),
+                        w: FontWeight.w600,
                       ),
                     ),
-                    if (largest != null)
-                      Text(
-                        largest.facId,
-                        style: TextStyle(
-                          color: ElectricityColors.factory(largest.facId),
-                          fontSize: 10.5,
-                        ),
-                      ),
                   ],
-                ),
+                ],
               ),
             ),
           ),
-          const SizedBox(width: 14),
+        ),
+        const SizedBox(width: 16),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (i, f) in factories.indexed) ...[
+                if (i > 0)
+                  const Divider(height: 1, color: ElectricityColors.cardBorder),
+                _FactoryRow(factory: f),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// ```
+/// ■ Fac_A            45.2%   ↑3.1%
+///   12,345 kWh
+/// ```
+/// Ten + kWh co gian (ellipsis); % va badge co dinh, badge tu thu nho.
+class _FactoryRow extends StatelessWidget {
+  final PowerFactoryUsage factory;
+
+  const _FactoryRow({required this.factory});
+
+  @override
+  Widget build(BuildContext context) {
+    final f = factory;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 7),
+      child: Row(
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(
+              color: ElectricityColors.factory(f.facId),
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          const SizedBox(width: 8),
           Expanded(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                for (final f in factories)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 9,
-                          height: 9,
-                          decoration: BoxDecoration(
-                            color: ElectricityColors.factory(f.facId),
-                            borderRadius: BorderRadius.circular(2),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            f.facId,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: ElectricityColors.text,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ),
-                        Text(
-                          fmtPct(f.sharePct),
-                          style: const TextStyle(
-                            color: ElectricityColors.textDim,
-                            fontSize: 12,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        ChangeBadge(changePct: f.changePct, fontSize: 10.5),
-                      ],
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        f.facId,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Ucs.t13(w: FontWeight.w600),
+                      ),
                     ),
-                  ),
+                    const SizedBox(width: 6),
+                    Text(
+                      fmtPct(f.sharePct),
+                      style: Ucs.t13(w: FontWeight.w600),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${fmtKwh(f.kwh)} kWh',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Ucs.t11(),
+                ),
               ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          SizedBox(
+            width: 72,
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: ChangeBadge(changePct: f.changePct, fontSize: 11),
             ),
           ),
         ],
@@ -402,7 +429,7 @@ class _DonutPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    const stroke = 14.0;
+    const stroke = 12.0;
     final rect = Rect.fromCircle(
       center: size.center(Offset.zero),
       radius: size.shortestSide / 2 - stroke / 2,
@@ -423,7 +450,7 @@ class _DonutPainter extends CustomPainter {
     if (sum <= 0) return;
 
     var start = -math.pi / 2;
-    const gap = 0.03;
+    const gap = 0.04;
     for (final (color, value) in slices) {
       if (value <= 0) continue;
       final sweep = value / sum * math.pi * 2;

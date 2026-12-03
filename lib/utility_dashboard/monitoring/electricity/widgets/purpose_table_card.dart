@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../../utility_dashboard_overview/main_layout/ucs_tokens.dart';
 import '../model/power_usage.dart';
 import '../model/purpose_catalog.dart';
 import 'electricity_style.dart';
@@ -12,25 +13,37 @@ typedef OpenMeterCallback = void Function(String facId, String boxDeviceId);
 
 enum _CompareMode { volume, change }
 
-/// Dong co changePct > nguong nay duoc to cam.
+/// Dong co changePct > nguong nay duoc danh dau cam.
 const double _highlightPct = 5;
 
 const int _flexPurpose = 24;
-const int _flexValues = 17;
-const int _flexBars = 27;
+const int _flexValues = 18;
+const int _flexBars = 26;
 const int _flexLast7 = 16;
 const int _flexChange = 12;
+
+/// Padding ngang chung cho header + moi dong -> cot thang hang tuyet doi.
+const double _padLeft = 12;
+const double _padRight = 12;
+
+/// Vach trai (danh dau dong tang manh) luon chiem cho, chi doi mau.
+const double _markerWidth = 2;
 
 class PurposeTableCard extends StatefulWidget {
   final PowerUsageResponse data;
   final PowerPeriod period;
   final OpenMeterCallback? onOpenMeter;
 
+  /// true (bo cuc 1 trang): card lap day chieu cao cha, cac dong gian deu;
+  /// neu mo chi tiet Compressed air ma khong du cho thi chi bang cuon.
+  final bool expand;
+
   const PurposeTableCard({
     super.key,
     required this.data,
     required this.period,
     this.onOpenMeter,
+    this.expand = false,
   });
 
   @override
@@ -39,7 +52,15 @@ class PurposeTableCard extends StatefulWidget {
 
 class _PurposeTableCardState extends State<PurposeTableCard> {
   _CompareMode _mode = _CompareMode.volume;
-  bool _compressedExpanded = true;
+
+  /// Mac dinh dong: trang tong quan gon trong 1 man; bam dong de xem tu.
+  bool _compressedExpanded = false;
+
+  String get _subtitle => switch (widget.period) {
+    PowerPeriod.day => 'today vs yesterday',
+    PowerPeriod.week => 'this week vs last week',
+    PowerPeriod.month => 'this month vs last month',
+  };
 
   String get _valuesHeader => switch (widget.period) {
     PowerPeriod.day => 'Today / yest.',
@@ -60,8 +81,39 @@ class _PurposeTableCardState extends State<PurposeTableCard> {
       maxChange = math.max(maxChange, (p.changePct ?? 0).abs());
     }
 
+    final expand = widget.expand;
+    final body = <Widget>[
+      for (final row in rows) ...[
+        () {
+          final purposeRow = _PurposeRow(
+            row: row,
+            mode: _mode,
+            maxVolume: maxVolume,
+            maxChange: maxChange,
+            expandable: row.slot == PurposeSlot.compressedAir && row.mapped,
+            expanded: _compressedExpanded,
+            onToggle: () =>
+                setState(() => _compressedExpanded = !_compressedExpanded),
+          );
+          // Che do 1 trang: cac dong chia deu phan cao con lai.
+          return expand ? Expanded(child: purposeRow) : purposeRow;
+        }(),
+        if (row.slot == PurposeSlot.compressedAir &&
+            row.mapped &&
+            _compressedExpanded)
+          _CompressedAirDetail(
+            purpose: row.purpose!,
+            factories: widget.data.byFactory,
+            maxVolume: maxVolume,
+            onOpenMeter: widget.onOpenMeter,
+          ),
+      ],
+    ];
+
     return ElectricityCard(
       title: 'Change by purpose',
+      subtitle: _subtitle,
+      expand: expand,
       trailing: SegmentToggle<_CompareMode>(
         values: _CompareMode.values,
         selected: _mode,
@@ -72,40 +124,59 @@ class _PurposeTableCardState extends State<PurposeTableCard> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (!widget.data.purposeConfigured)
-            const Padding(
-              padding: EdgeInsets.only(bottom: 8),
-              child: Text(
-                'Purposes are not configured yet',
-                style: TextStyle(
-                  color: ElectricityColors.textFaint,
-                  fontSize: 11.5,
-                  fontStyle: FontStyle.italic,
-                ),
-              ),
-            ),
+            const _Notice(text: 'Purposes are not configured yet'),
           _HeaderRow(valuesHeader: _valuesHeader, mode: _mode),
-          const Divider(height: 1, color: ElectricityColors.cardBorder),
-          for (final row in rows) ...[
-            _PurposeRow(
-              row: row,
-              mode: _mode,
-              maxVolume: maxVolume,
-              maxChange: maxChange,
-              expandable: row.slot == PurposeSlot.compressedAir && row.mapped,
-              expanded: _compressedExpanded,
-              onToggle: () =>
-                  setState(() => _compressedExpanded = !_compressedExpanded),
+          if (expand)
+            Expanded(child: _FillOrScroll(children: body))
+          else
+            ...body,
+          const SizedBox(height: 10),
+          _Footer(mode: _mode),
+        ],
+      ),
+    );
+  }
+}
+
+/// Du cho: cac con Expanded gian ra lap day; khong du (vd mo chi tiet tren
+/// man thap): giu chieu cao tu nhien va chi vung nay cuon.
+class _FillOrScroll extends StatelessWidget {
+  final List<Widget> children;
+
+  const _FillOrScroll({required this.children});
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, box) => SingleChildScrollView(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: box.maxHeight),
+          child: IntrinsicHeight(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: children,
             ),
-            if (row.slot == PurposeSlot.compressedAir &&
-                row.mapped &&
-                _compressedExpanded)
-              _CompressedAirDetail(
-                purpose: row.purpose!,
-                factories: widget.data.byFactory,
-                maxVolume: maxVolume,
-                onOpenMeter: widget.onOpenMeter,
-              ),
-          ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Notice extends StatelessWidget {
+  final String text;
+
+  const _Notice({required this.text});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        children: [
+          const Icon(Icons.info_outline_rounded, size: 14, color: Ucs.muted),
+          const SizedBox(width: 6),
+          Text(text, style: Ucs.t13(color: Ucs.muted)),
         ],
       ),
     );
@@ -124,24 +195,31 @@ class _HeaderRow extends StatelessWidget {
       return Expanded(
         flex: flex,
         child: Text(
-          text,
+          text.toUpperCase(),
           textAlign: align,
+          maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            color: ElectricityColors.textFaint,
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
-          ),
+          style: electricityCaps(),
         ),
       );
     }
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 0, 8, 6),
+    // Dai nen toi hon card: tach header khoi du lieu ma khong can ke vien.
+    return Container(
+      padding: const EdgeInsets.fromLTRB(
+        _padLeft + _markerWidth,
+        9,
+        _padRight,
+        9,
+      ),
+      decoration: BoxDecoration(
+        color: Ucs.bg,
+        borderRadius: BorderRadius.circular(Ucs.radiusControl),
+      ),
       child: Row(
         children: [
           cell('Purpose', _flexPurpose),
-          cell(valuesHeader, _flexValues),
+          cell('$valuesHeader kWh', _flexValues),
           cell(
             mode == _CompareMode.volume ? 'Volume compared' : 'Change compared',
             _flexBars,
@@ -151,6 +229,47 @@ class _HeaderRow extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// Nen sang nhe khi re chuot -> mat bam dung dong dang doc.
+class _Hoverable extends StatefulWidget {
+  final Widget Function(bool hover) builder;
+  final VoidCallback? onTap;
+  final String? tooltip;
+
+  const _Hoverable({required this.builder, this.onTap, this.tooltip});
+
+  @override
+  State<_Hoverable> createState() => _HoverableState();
+}
+
+class _HoverableState extends State<_Hoverable> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget child = MouseRegion(
+      cursor: widget.onTap == null
+          ? MouseCursor.defer
+          : SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: widget.builder(_hover),
+      ),
+    );
+    final tip = widget.tooltip;
+    if (tip != null) {
+      child = Tooltip(
+        message: tip,
+        waitDuration: const Duration(milliseconds: 400),
+        child: child,
+      );
+    }
+    return child;
   }
 }
 
@@ -181,13 +300,13 @@ class _PurposeRow extends StatelessWidget {
 
     Widget compare;
     if (p == null) {
-      compare = const Text(
+      compare = Text(
         'No meter mapped yet',
-        style: TextStyle(
-          color: ElectricityColors.textDim,
-          fontSize: 11.5,
-          fontStyle: FontStyle.italic,
-        ),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: Ucs.t11(
+          color: Ucs.chartRef,
+        ).copyWith(fontStyle: FontStyle.italic),
       );
     } else if (mode == _CompareMode.volume) {
       compare = CompareBars(
@@ -200,97 +319,106 @@ class _PurposeRow extends StatelessWidget {
       compare = _DivergingBar(value: p.changePct, max: maxChange);
     }
 
-    final content = Container(
-      padding: const EdgeInsets.fromLTRB(9, 9, 8, 9),
-      decoration: BoxDecoration(
-        border: Border(
-          left: BorderSide(
-            color: highlight ? ElectricityColors.up : Colors.transparent,
-            width: 3,
+    Widget content(bool hover) {
+      final base = highlight
+          ? ElectricityColors.up.withValues(alpha: .06)
+          : Colors.transparent;
+      return AnimatedContainer(
+        duration: const Duration(milliseconds: 140),
+        padding: const EdgeInsets.fromLTRB(_padLeft, 8, _padRight, 8),
+        decoration: BoxDecoration(
+          color: hover
+              ? Color.alphaBlend(Ucs.text.withValues(alpha: .035), base)
+              : base,
+          border: Border(
+            left: BorderSide(
+              color: highlight ? ElectricityColors.up : Colors.transparent,
+              width: _markerWidth,
+            ),
+            bottom: const BorderSide(color: ElectricityColors.cardBorder),
           ),
-          bottom: const BorderSide(color: ElectricityColors.cardBorder),
         ),
-        gradient: highlight
-            ? LinearGradient(
-                colors: [
-                  ElectricityColors.up.withValues(alpha: .14),
-                  ElectricityColors.up.withValues(alpha: 0),
-                ],
-              )
-            : null,
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            flex: _flexPurpose,
-            child: Row(
-              children: [
-                Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: color,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(
-                    row.slot.label,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: ElectricityColors.text,
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
+        child: Row(
+          children: [
+            Expanded(
+              flex: _flexPurpose,
+              child: Row(
+                children: [
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: color,
+                      shape: BoxShape.circle,
                     ),
                   ),
-                ),
-                if (expandable)
-                  Icon(
-                    expanded ? Icons.expand_less : Icons.expand_more,
-                    size: 16,
-                    color: ElectricityColors.textDim,
+                  const SizedBox(width: 10),
+                  Flexible(
+                    child: Text(
+                      row.slot.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Ucs.t13(w: FontWeight.w600),
+                    ),
                   ),
-              ],
+                  if (expandable) ...[
+                    const SizedBox(width: 4),
+                    AnimatedRotation(
+                      turns: expanded ? .5 : 0,
+                      duration: const Duration(milliseconds: 200),
+                      child: Icon(
+                        Icons.expand_more_rounded,
+                        size: 18,
+                        color: hover ? Ucs.text : Ucs.muted,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ),
-          ),
-          Expanded(
-            flex: _flexValues,
-            child: _ValuesText(current: p?.kwh, previous: p?.prevKwh),
-          ),
-          Expanded(
-            flex: _flexBars,
-            child: Padding(
-              padding: const EdgeInsets.only(right: 14),
-              child: compare,
+            Expanded(
+              flex: _flexValues,
+              child: _ValuesText(current: p?.kwh, previous: p?.prevKwh),
             ),
-          ),
-          Expanded(
-            flex: _flexLast7,
-            child: Padding(
-              padding: const EdgeInsets.only(right: 12),
-              child: p == null || p.last7.isEmpty
-                  ? const Text(
-                      '—',
-                      style: TextStyle(color: ElectricityColors.textDim),
-                    )
-                  : Sparkline(values: p.last7, color: color),
+            Expanded(
+              flex: _flexBars,
+              child: Padding(
+                padding: const EdgeInsets.only(right: 20),
+                child: compare,
+              ),
             ),
-          ),
-          Expanded(
-            flex: _flexChange,
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: ChangeBadge(changePct: p?.changePct),
+            Expanded(
+              flex: _flexLast7,
+              child: Padding(
+                padding: const EdgeInsets.only(right: 16),
+                child: p == null || p.last7.isEmpty
+                    ? Text('—', style: Ucs.t13(color: Ucs.chartRef))
+                    // SizedBox: IntrinsicHeight cua bang can chieu cao that.
+                    : SizedBox(
+                        height: 24,
+                        child: Sparkline(values: p.last7, color: color),
+                      ),
+              ),
             ),
-          ),
-        ],
-      ),
-    );
+            Expanded(
+              flex: _flexChange,
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: ChangeBadge(changePct: p?.changePct),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
 
-    final body = expandable
-        ? InkWell(onTap: onToggle, child: content)
-        : content;
+    final body = _Hoverable(
+      onTap: expandable ? onToggle : null,
+      tooltip: expandable
+          ? (expanded ? 'Hide breakdown' : 'Show breakdown by factory')
+          : null,
+      builder: content,
+    );
 
     return row.mapped ? body : Opacity(opacity: .45, child: body);
   }
@@ -299,8 +427,13 @@ class _PurposeRow extends StatelessWidget {
 class _ValuesText extends StatelessWidget {
   final double? current;
   final double? previous;
+  final bool strong;
 
-  const _ValuesText({required this.current, required this.previous});
+  const _ValuesText({
+    required this.current,
+    required this.previous,
+    this.strong = true,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -309,20 +442,16 @@ class _ValuesText extends StatelessWidget {
         children: [
           TextSpan(
             text: fmtKwh(current),
-            style: const TextStyle(
-              color: ElectricityColors.text,
-              fontWeight: FontWeight.w700,
-            ),
+            style: Ucs.t13(w: strong ? FontWeight.w600 : FontWeight.w500),
           ),
           TextSpan(
-            text: ' / ${fmtKwh(previous)}',
-            style: const TextStyle(color: ElectricityColors.textDim),
+            text: '  /  ${fmtKwh(previous)}',
+            style: Ucs.t13(color: Ucs.muted),
           ),
         ],
       ),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: const TextStyle(fontSize: 12),
     );
   }
 }
@@ -340,27 +469,123 @@ class _DivergingBar extends StatelessWidget {
     final fraction = max <= 0 ? 0.0 : (v.abs() / max).clamp(0.0, 1.0);
     final color = v >= 0 ? ElectricityColors.up : ElectricityColors.down;
 
-    Widget half(bool active) => Expanded(
-      child: Align(
-        alignment: v >= 0 ? Alignment.centerLeft : Alignment.centerRight,
+    Widget half(bool active, bool right) => Expanded(
+      child: Container(
+        height: 6,
+        decoration: BoxDecoration(
+          color: ElectricityColors.track,
+          borderRadius: BorderRadius.horizontal(
+            left: right ? Radius.zero : const Radius.circular(3),
+            right: right ? const Radius.circular(3) : Radius.zero,
+          ),
+        ),
+        alignment: right ? Alignment.centerLeft : Alignment.centerRight,
         child: active
             ? FractionallySizedBox(
                 widthFactor: fraction,
-                child: Container(height: 8, color: color),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: color,
+                    borderRadius: BorderRadius.horizontal(
+                      left: right ? Radius.zero : const Radius.circular(3),
+                      right: right ? const Radius.circular(3) : Radius.zero,
+                    ),
+                  ),
+                ),
               )
-            : const SizedBox(height: 8),
+            : null,
       ),
     );
 
     return SizedBox(
-      height: 12,
+      height: 14,
       child: Row(
         children: [
-          half(v < 0),
-          Container(width: 1, color: ElectricityColors.textFaint),
-          half(v > 0),
+          half(v < 0, false),
+          Container(width: 1, height: 14, color: Ucs.chartRef),
+          half(v > 0, true),
         ],
       ),
+    );
+  }
+}
+
+/// Chu giai duoi bang: doc thanh the nao + nguong danh dau.
+class _Footer extends StatelessWidget {
+  final _CompareMode mode;
+
+  const _Footer({required this.mode});
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 18,
+      runSpacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        if (mode == _CompareMode.volume) ...[
+          const _BarKey(label: 'Current', height: 6, color: Ucs.muted),
+          const _BarKey(
+            label: 'Previous',
+            height: 3,
+            color: ElectricityColors.prevBar,
+          ),
+        ] else ...[
+          const LegendDot(
+            color: ElectricityColors.up,
+            label: 'Increase',
+            square: true,
+          ),
+          const LegendDot(
+            color: ElectricityColors.down,
+            label: 'Decrease',
+            square: true,
+          ),
+        ],
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(width: 2, height: 12, color: ElectricityColors.up),
+            const SizedBox(width: 6),
+            Text(
+              'Up more than ${_highlightPct.toStringAsFixed(0)}%',
+              style: Ucs.t11(),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// Mau thanh nho trong chu giai (thanh day = hien tai, mong = ky truoc).
+class _BarKey extends StatelessWidget {
+  final String label;
+  final double height;
+  final Color color;
+
+  const _BarKey({
+    required this.label,
+    required this.height,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 16,
+          height: height,
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(height / 2),
+          ),
+        ),
+        const SizedBox(width: 6),
+        Text(label, style: Ucs.t11()),
+      ],
     );
   }
 }
@@ -390,14 +615,18 @@ class _CompressedAirDetail extends StatelessWidget {
         if (!factories.any((f) => _sameFac(f.facId, pf.facId))) pf.facId,
     ];
 
+    // Cung padding ngang voi dong chinh -> cot thang hang; vach tim ben trai
+    // noi khoi chi tiet voi dong Compressed air.
     return Container(
-      margin: const EdgeInsets.fromLTRB(6, 4, 0, 8),
-      padding: const EdgeInsets.fromLTRB(10, 6, 8, 6),
+      padding: const EdgeInsets.only(top: 4, bottom: 6),
       decoration: BoxDecoration(
-        color: ElectricityColors.compressedAir.withValues(alpha: .08),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-          color: ElectricityColors.compressedAir.withValues(alpha: .25),
+        color: Ucs.bg.withValues(alpha: .55),
+        border: Border(
+          left: BorderSide(
+            color: ElectricityColors.compressedAir.withValues(alpha: .7),
+            width: _markerWidth,
+          ),
+          bottom: const BorderSide(color: ElectricityColors.cardBorder),
         ),
       ),
       child: Column(
@@ -422,25 +651,23 @@ class _CompressedAirDetail extends StatelessWidget {
     if (pf == null || pf.meters.isEmpty) {
       return [
         Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
+          padding: const EdgeInsets.fromLTRB(_padLeft + 18, 8, _padRight, 8),
           child: Row(
             children: [
               Container(
-                width: 8,
-                height: 8,
+                width: 7,
+                height: 7,
                 decoration: BoxDecoration(
                   color: facColor.withValues(alpha: .5),
                   shape: BoxShape.circle,
                 ),
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 8),
               Text(
                 '$facId has no compressor meter',
-                style: const TextStyle(
-                  color: ElectricityColors.textDim,
-                  fontSize: 11.5,
-                  fontStyle: FontStyle.italic,
-                ),
+                style: Ucs.t11(
+                  color: Ucs.chartRef,
+                ).copyWith(fontStyle: FontStyle.italic),
               ),
             ],
           ),
@@ -455,10 +682,10 @@ class _CompressedAirDetail extends StatelessWidget {
 
     return [
       _DetailRow(
-        indent: 0,
+        indent: 18,
         dotColor: facColor,
         title: facId,
-        subtitle: '${fmtPct(shareOfFac)} of Fac total',
+        subtitle: '${fmtPct(shareOfFac)} of fac total',
         current: pf.kwh,
         previous: pf.prevKwh,
         changePct: pf.changePct,
@@ -468,10 +695,10 @@ class _CompressedAirDetail extends StatelessWidget {
       ),
       for (final meter in pf.meters)
         _DetailRow(
-          indent: 16,
+          indent: 36,
           dotColor: ElectricityColors.compressedAir,
           title: meter.label.isEmpty ? meter.boxDeviceId : meter.label,
-          subtitle: meter.boxDeviceId,
+          subtitle: meter.label == meter.boxDeviceId ? null : meter.boxDeviceId,
           current: meter.kwh,
           previous: meter.prevKwh,
           changePct: meter.changePct,
@@ -492,7 +719,7 @@ class _DetailRow extends StatelessWidget {
   final double indent;
   final Color dotColor;
   final String title;
-  final String subtitle;
+  final String? subtitle;
   final double? current;
   final double? previous;
   final double? changePct;
@@ -505,20 +732,22 @@ class _DetailRow extends StatelessWidget {
     required this.indent,
     required this.dotColor,
     required this.title,
-    required this.subtitle,
     required this.current,
     required this.previous,
     required this.changePct,
     required this.maxVolume,
     required this.barColor,
+    this.subtitle,
     this.bold = false,
     this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final row = Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
+    Widget content(bool hover) => AnimatedContainer(
+      duration: const Duration(milliseconds: 140),
+      color: hover ? Ucs.text.withValues(alpha: .035) : Colors.transparent,
+      padding: const EdgeInsets.fromLTRB(_padLeft, 7, _padRight, 7),
       child: Row(
         children: [
           Expanded(
@@ -535,46 +764,59 @@ class _DetailRow extends StatelessWidget {
                       shape: BoxShape.circle,
                     ),
                   ),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: 8),
                   Flexible(
                     child: Text.rich(
                       TextSpan(
                         children: [
                           TextSpan(
                             text: title,
-                            style: TextStyle(
-                              color: ElectricityColors.text,
-                              fontWeight: bold
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
+                            style: Ucs.t13(
+                              color: bold
+                                  ? Ucs.text
+                                  : Ucs.text.withValues(alpha: .9),
+                              w: bold ? FontWeight.w600 : FontWeight.w500,
                             ),
                           ),
-                          TextSpan(
-                            text: '  $subtitle',
-                            style: const TextStyle(
-                              color: ElectricityColors.textFaint,
-                              fontSize: 10.5,
+                          if (subtitle != null)
+                            TextSpan(
+                              text: '  $subtitle',
+                              style: Ucs.t11(color: Ucs.chartRef),
                             ),
-                          ),
                         ],
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 12),
                     ),
                   ),
+                  if (onTap != null) ...[
+                    const SizedBox(width: 6),
+                    AnimatedOpacity(
+                      duration: const Duration(milliseconds: 140),
+                      opacity: hover ? 1 : 0,
+                      child: const Icon(
+                        Icons.open_in_new_rounded,
+                        size: 13,
+                        color: Ucs.muted,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
           ),
           Expanded(
             flex: _flexValues,
-            child: _ValuesText(current: current, previous: previous),
+            child: _ValuesText(
+              current: current,
+              previous: previous,
+              strong: bold,
+            ),
           ),
           Expanded(
             flex: _flexBars,
             child: Padding(
-              padding: const EdgeInsets.only(right: 14),
+              padding: const EdgeInsets.only(right: 20),
               child: CompareBars(
                 current: current,
                 previous: previous,
@@ -588,18 +830,17 @@ class _DetailRow extends StatelessWidget {
             flex: _flexChange,
             child: Align(
               alignment: Alignment.centerRight,
-              child: ChangeBadge(changePct: changePct, fontSize: 10.5),
+              child: ChangeBadge(changePct: changePct, fontSize: 11),
             ),
           ),
         ],
       ),
     );
 
-    if (onTap == null) return row;
-    return InkWell(
+    return _Hoverable(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(6),
-      child: Tooltip(message: 'Open in CHARTS › Hourly', child: row),
+      tooltip: onTap == null ? null : 'Open in CHARTS › Hourly',
+      builder: content,
     );
   }
 }

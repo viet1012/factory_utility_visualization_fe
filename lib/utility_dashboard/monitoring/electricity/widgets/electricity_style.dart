@@ -167,18 +167,31 @@ String formatPlantRange(String from, String to) {
 // WIDGETS
 // ============================================================
 
+/// Khung section kieu bao cao Overview: nen surface, vien manh, tieu de =
+/// vach mau nho + chu t15 trang + phu de t13 xam (`Title  ·  subtitle`).
 class ElectricityCard extends StatelessWidget {
   final String title;
+  final String? subtitle;
+
+  /// Mau vach nhan ben trai tieu de.
+  final Color accent;
   final Widget? trailing;
   final Widget child;
   final EdgeInsetsGeometry padding;
+
+  /// true: card lap day chieu cao cha (bo cuc 1 trang), [child] nam trong
+  /// Expanded; false: cao theo noi dung.
+  final bool expand;
 
   const ElectricityCard({
     super.key,
     required this.title,
     required this.child,
+    this.subtitle,
+    this.accent = Ucs.elec,
     this.trailing,
-    this.padding = const EdgeInsets.fromLTRB(14, 12, 14, 14),
+    this.expand = false,
+    this.padding = const EdgeInsets.fromLTRB(16, 10, 16, 14),
   });
 
   @override
@@ -188,28 +201,89 @@ class ElectricityCard extends StatelessWidget {
       decoration: Ucs.card(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  title.toUpperCase(),
-                  style: Ucs.t11(color: Ucs.muted, w: FontWeight.w600).copyWith(letterSpacing: .8),
+          SizedBox(
+            height: 30,
+            child: Row(
+              children: [
+                Container(
+                  width: 3,
+                  height: 16,
+                  decoration: BoxDecoration(
+                    color: accent,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
                 ),
-              ),
-              if (trailing != null) trailing!,
-            ],
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(text: title, style: Ucs.t15()),
+                        if (subtitle != null)
+                          TextSpan(
+                            text: '  ·  $subtitle',
+                            style: Ucs.t13(color: Ucs.muted),
+                          ),
+                      ],
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                if (trailing != null) ...[
+                  const SizedBox(width: 10),
+                  // Trailing dai (vd tom tat gia) tu thu nho, khong tran.
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 420),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: trailing,
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
           const SizedBox(height: 10),
-          child,
+          if (expand) Expanded(child: child) else child,
         ],
       ),
     );
   }
 }
 
-/// ▲ / ▼ + %: tang mau cam, giam mau xanh, null -> `—`.
+/// Nhan cot / nhan nho chu hoa (giong nhan KPI Overview).
+TextStyle electricityCaps({Color color = Ucs.muted}) =>
+    Ucs.t11(color: color, w: FontWeight.w600).copyWith(letterSpacing: .8);
+
+/// Dong ghi chu: chu xam, SO LIEU trang dam (giong footnote KPI Overview)
+/// -> mat bat ngay vao gia tri, phan chu chi la ngu canh.
+List<InlineSpan> emphasizeNumbers(String text, {double size = 13}) {
+  final label = Ucs.t13(color: Ucs.muted).copyWith(fontSize: size);
+  final value = Ucs.t13(w: FontWeight.w600).copyWith(fontSize: size);
+  final out = <InlineSpan>[];
+  var i = 0;
+  for (final m in _numberPattern.allMatches(text)) {
+    if (m.start > i) {
+      out.add(TextSpan(text: text.substring(i, m.start), style: label));
+    }
+    out.add(TextSpan(text: m.group(0), style: value));
+    i = m.end;
+  }
+  if (i < text.length) out.add(TextSpan(text: text.substring(i), style: label));
+  return out;
+}
+
+/// `$1,234.56`, `+1,111`, `0.0812`, `12.5%`... (bo qua so ngay le nhu `Dec 3`).
+final RegExp _numberPattern = RegExp(
+  r'[+\-−]?\$?\d{1,3}(?:,\d{3})+(?:\.\d+)?%?|[+\-−]?\$?\d+\.\d+%?|[+\-−]?\$?\d{3,}%?',
+);
+
+/// Pill ↑ / ↓ + % (cung kieu UcsDeltaPill cua Overview): tang = cam,
+/// giam = xanh, null -> `—`.
 class ChangeBadge extends StatelessWidget {
   final double? changePct;
   final String? suffix;
@@ -219,7 +293,7 @@ class ChangeBadge extends StatelessWidget {
     super.key,
     required this.changePct,
     this.suffix,
-    this.fontSize = 11,
+    this.fontSize = 12,
   });
 
   @override
@@ -228,7 +302,7 @@ class ChangeBadge extends StatelessWidget {
     if (pct == null || !pct.isFinite) {
       return Text(
         kMissingValue,
-        style: TextStyle(color: ElectricityColors.textDim, fontSize: fontSize),
+        style: Ucs.t13(color: Ucs.chartRef).copyWith(fontSize: fontSize),
       );
     }
 
@@ -236,24 +310,45 @@ class ChangeBadge extends StatelessWidget {
         ? ElectricityColors.up
         : pct < 0
         ? ElectricityColors.down
-        : ElectricityColors.textDim;
-    final arrow = pct > 0 ? '▲' : (pct < 0 ? '▼' : '•');
+        : Ucs.muted;
+    final icon = pct > 0
+        ? Icons.arrow_upward_rounded
+        : pct < 0
+        ? Icons.arrow_downward_rounded
+        : Icons.remove_rounded;
 
+    // FittedBox: o cha hep hon badge thi badge thu nho, khong bao gio tran
+    // (khong gioi han thi giu nguyen kich thuoc).
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerRight,
+      child: _badge(color, icon, pct),
+    );
+  }
+
+  Widget _badge(Color color, IconData icon, double pct) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      padding: EdgeInsets.symmetric(horizontal: fontSize * .6, vertical: 2),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: .14),
-        borderRadius: BorderRadius.circular(4),
+        color: color.withValues(alpha: .12),
+        borderRadius: BorderRadius.circular(999),
       ),
-      child: Text(
-        '$arrow ${fmtPct(pct.abs())}${suffix == null ? '' : ' $suffix'}',
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          color: color,
-          fontSize: fontSize,
-          fontWeight: FontWeight.w700,
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: fontSize + 1, color: color),
+          const SizedBox(width: 2),
+          // Khong boc Flexible: badge hay nam trong FittedBox / Row khong gioi
+          // han chieu rong (Flexible se assert).
+          Text(
+            '${fmtPct(pct.abs())}${suffix == null ? '' : ' $suffix'}',
+            maxLines: 1,
+            style: Ucs.t13(
+              color: color,
+              w: FontWeight.w600,
+            ).copyWith(fontSize: fontSize),
+          ),
+        ],
       ),
     );
   }
@@ -290,7 +385,12 @@ class HBar extends StatelessWidget {
             FractionallySizedBox(
               alignment: Alignment.centerLeft,
               widthFactor: fraction.toDouble(),
-              child: ColoredBox(color: color),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: color,
+                  borderRadius: BorderRadius.circular(height / 2),
+                ),
+              ),
             ),
           ],
         ),
@@ -299,7 +399,8 @@ class HBar extends StatelessWidget {
   }
 }
 
-/// Hai thanh: hien tai (mau) / ky truoc (xam).
+/// Hai thanh: hien tai (mau, day) / ky truoc (xam, mong) -> mat doc thanh
+/// hien tai truoc, thanh ky truoc chi la moc tham chieu.
 class CompareBars extends StatelessWidget {
   final double? current;
   final double? previous;
@@ -321,7 +422,46 @@ class CompareBars extends StatelessWidget {
       children: [
         HBar(value: current, max: max, color: color),
         const SizedBox(height: 3),
-        HBar(value: previous, max: max, color: ElectricityColors.prevBar),
+        HBar(
+          value: previous,
+          max: max,
+          color: ElectricityColors.prevBar,
+          height: 3,
+        ),
+      ],
+    );
+  }
+}
+
+/// Cham mau + nhan (legend).
+class LegendDot extends StatelessWidget {
+  final Color color;
+  final String label;
+  final bool square;
+
+  const LegendDot({
+    super.key,
+    required this.color,
+    required this.label,
+    this.square = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(
+            color: color,
+            shape: square ? BoxShape.rectangle : BoxShape.circle,
+            borderRadius: square ? BorderRadius.circular(2) : null,
+          ),
+        ),
+        const SizedBox(width: 6),
+        Text(label, style: Ucs.t11()),
       ],
     );
   }
@@ -362,7 +502,7 @@ class Sparkline extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return CustomPaint(
-      size: const Size(double.infinity, 22),
+      size: const Size(double.infinity, 24),
       painter: _SparklinePainter(values, color),
     );
   }
@@ -386,21 +526,40 @@ class _SparklinePainter extends CustomPainter {
 
     final path = Path();
     var started = false;
+    Offset? first;
     Offset? last;
     for (var i = 0; i < values.length; i++) {
       final v = values[i];
       if (v == null) continue;
       final p = Offset(
         i * stepX,
-        size.height - 2 - (v - minV) / span * (size.height - 4),
+        size.height - 3 - (v - minV) / span * (size.height - 6),
       );
       if (started) {
         path.lineTo(p.dx, p.dy);
       } else {
         path.moveTo(p.dx, p.dy);
         started = true;
+        first = p;
       }
       last = p;
+    }
+
+    // Vung mo duoi duong: nhin "co khoi" ma khong lan at duong chinh.
+    if (first != null && last != null) {
+      final area = Path.from(path)
+        ..lineTo(last.dx, size.height)
+        ..lineTo(first.dx, size.height)
+        ..close();
+      canvas.drawPath(
+        area,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [color.withValues(alpha: .22), color.withValues(alpha: 0)],
+          ).createShader(Offset.zero & size),
+      );
     }
 
     canvas.drawPath(
@@ -408,10 +567,14 @@ class _SparklinePainter extends CustomPainter {
       Paint()
         ..color = color
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.5
-        ..strokeJoin = StrokeJoin.round,
+        ..strokeWidth = 1.6
+        ..strokeJoin = StrokeJoin.round
+        ..strokeCap = StrokeCap.round,
     );
-    if (last != null) canvas.drawCircle(last, 2.2, Paint()..color = color);
+    if (last != null) {
+      canvas.drawCircle(last, 3.2, Paint()..color = Ucs.surface);
+      canvas.drawCircle(last, 2.2, Paint()..color = color);
+    }
   }
 
   @override
