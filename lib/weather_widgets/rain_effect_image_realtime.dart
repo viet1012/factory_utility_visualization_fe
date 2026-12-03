@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:factory_utility_visualization/utility_dashboard/shared/theme/theme_filter_exempt.dart';
 import 'package:factory_utility_visualization/weather_widgets/clock/map_clock_weather_badge.dart';
 import 'package:factory_utility_visualization/weather_widgets/day_night/solar_day_night.dart';
 import 'package:factory_utility_visualization/weather_widgets/weather/api/weather_api_service.dart';
@@ -247,11 +248,23 @@ class _ApiControlledRainImageState extends State<ApiControlledRainImage>
       child: Stack(
         fit: StackFit.expand,
         children: [
-          _buildBackgroundImage(),
-          if (widget.sceneLayerBuilder != null)
-            Positioned.fill(child: widget.sceneLayerBuilder!(context, _isDay)),
-          _buildWeatherOverlay(),
-          if (_isRaining) _buildRainLayer(),
+          // Canh (anh flycam, xe, lop toi, mua) giu mau goc o che do sang.
+          Positioned.fill(
+            child: ThemeFilterExempt(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  _buildBackgroundImage(),
+                  if (widget.sceneLayerBuilder != null)
+                    Positioned.fill(
+                      child: widget.sceneLayerBuilder!(context, _isDay),
+                    ),
+                  _buildWeatherOverlay(),
+                  if (_isRaining) _buildRainLayer(),
+                ],
+              ),
+            ),
+          ),
           if (widget.showWeatherInfo)
             Positioned(
               right: 10,

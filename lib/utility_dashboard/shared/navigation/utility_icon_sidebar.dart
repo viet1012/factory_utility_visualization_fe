@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../utility_dashboard_overview/main_layout/ucs_tokens.dart';
+import '../theme/theme_toggle_button.dart';
 
 class UtilitySidebarItem {
   final IconData icon;
@@ -68,6 +69,7 @@ class UtilityIconSidebar extends StatelessWidget {
               ),
             ),
           ),
+          const ThemeToggleButton(),
           Tooltip(
             message: connectionTooltip,
             child: Padding(
