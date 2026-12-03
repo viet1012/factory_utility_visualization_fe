@@ -69,6 +69,12 @@ class _ConsumptionDetailTableState extends State<ConsumptionDetailTable> {
   static const double _rowHeight = 34;
   static const double _headHeight = 22;
 
+  /// Nen vung tieu de bang (dai header toi hon than bang) - kieu bao cao.
+  static const Color _headBg = Color(0xFF0F141A);
+
+  static Color _onHead(Color? bg) =>
+      bg == null ? _headBg : Color.alphaBlend(bg, _headBg);
+
   static final NumberFormat _price = NumberFormat('0.0000');
 
   final ScrollController _hScroll = ScrollController();
@@ -308,7 +314,7 @@ class _ConsumptionDetailTableState extends State<ConsumptionDetailTable> {
         padding: EdgeInsets.symmetric(vertical: 8),
         child: Text(
           r'Amount [K$]: tariff not available for this bill period.',
-          style: TextStyle(color: ConsumptionColors.subtle, fontSize: 12),
+          style: TextStyle(color: ConsumptionColors.subtle, fontSize: 13),
         ),
       );
     }
@@ -327,8 +333,8 @@ class _ConsumptionDetailTableState extends State<ConsumptionDetailTable> {
               _isMwh ? 'Consumption [MWh]' : r'Amount [K$]',
               style: const TextStyle(
                 color: ElectricityColors.text,
-                fontSize: 14,
-                fontWeight: FontWeight.w800,
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
               ),
             ),
             const Spacer(),
@@ -351,7 +357,7 @@ class _ConsumptionDetailTableState extends State<ConsumptionDetailTable> {
         Container(
           decoration: BoxDecoration(
             border: Border.all(color: ElectricityColors.cardBorder),
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(8),
           ),
           clipBehavior: Clip.antiAlias,
           child: Row(
@@ -402,7 +408,7 @@ class _ConsumptionDetailTableState extends State<ConsumptionDetailTable> {
               _incompleteNote(),
               style: const TextStyle(
                 color: ConsumptionColors.muted,
-                fontSize: 11.5,
+                fontSize: 13,
                 fontStyle: FontStyle.italic,
               ),
             ),
@@ -445,11 +451,12 @@ class _ConsumptionDetailTableState extends State<ConsumptionDetailTable> {
             width: _sumWidth * 2,
             height: _headHeight,
             alignment: Alignment.center,
+            color: _headBg,
             child: const Text(
               'This period',
               style: TextStyle(
                 color: ConsumptionColors.subtle,
-                fontSize: 12,
+                fontSize: 13,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -502,9 +509,10 @@ class _ConsumptionDetailTableState extends State<ConsumptionDetailTable> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _headerCell('', _descWidth, _headHeight),
-          SizedBox(
+          Container(
             width: _descWidth,
             height: _headHeight * 2,
+            color: _headBg,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8),
               child: Row(
@@ -514,7 +522,7 @@ class _ConsumptionDetailTableState extends State<ConsumptionDetailTable> {
                       'Description',
                       style: TextStyle(
                         color: ConsumptionColors.subtle,
-                        fontSize: 12,
+                        fontSize: 13,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -524,7 +532,7 @@ class _ConsumptionDetailTableState extends State<ConsumptionDetailTable> {
                       r'$/kWh',
                       style: TextStyle(
                         color: ConsumptionColors.muted,
-                        fontSize: 12,
+                        fontSize: 13,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -591,7 +599,7 @@ class _ConsumptionDetailTableState extends State<ConsumptionDetailTable> {
                 bottom: 0,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: bg,
+                    color: _onHead(bg),
                     border: start == 0
                         ? null
                         : const Border(
@@ -622,7 +630,7 @@ class _ConsumptionDetailTableState extends State<ConsumptionDetailTable> {
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           color: ConsumptionColors.subtle,
-                          fontSize: 12,
+                          fontSize: 13,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -794,6 +802,7 @@ class _ConsumptionDetailTableState extends State<ConsumptionDetailTable> {
     return Container(
       width: width,
       height: height,
+      color: _headBg,
       alignment: Alignment.centerLeft,
       padding: const EdgeInsets.symmetric(horizontal: 8),
       child: Text(
@@ -802,7 +811,7 @@ class _ConsumptionDetailTableState extends State<ConsumptionDetailTable> {
         overflow: TextOverflow.ellipsis,
         style: const TextStyle(
           color: ConsumptionColors.subtle,
-          fontSize: 12,
+          fontSize: 13,
           fontWeight: FontWeight.w700,
         ),
       ),
@@ -833,8 +842,8 @@ class _ConsumptionDetailTableState extends State<ConsumptionDetailTable> {
       width: width,
       height: _headHeight * 2,
       decoration: BoxDecoration(
-        color: bg,
-        // Cot noi bat (hom nay): vach cyan tren dau cot.
+        color: _onHead(bg),
+        // Cot noi bat (hom nay): vach amber tren dau cot.
         border: accent
             ? const Border(
                 top: BorderSide(color: ConsumptionColors.titleAccent, width: 2),
@@ -850,7 +859,7 @@ class _ConsumptionDetailTableState extends State<ConsumptionDetailTable> {
             top,
             TextStyle(
               color: base,
-              fontSize: 13.5,
+              fontSize: 13,
               fontWeight: FontWeight.w700,
               fontStyle: italic ? FontStyle.italic : FontStyle.normal,
             ),
@@ -862,7 +871,7 @@ class _ConsumptionDetailTableState extends State<ConsumptionDetailTable> {
                   ? const TextStyle(
                       color: ConsumptionColors.titleAccent,
                       fontSize: 11,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w600,
                     )
                   : TextStyle(
                       color: color ?? ConsumptionColors.muted,
@@ -902,8 +911,8 @@ class _ConsumptionDetailTableState extends State<ConsumptionDetailTable> {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: ElectricityColors.text,
-                  fontSize: 13.5,
-                  fontWeight: row.emphasis ? FontWeight.w800 : FontWeight.w500,
+                  fontSize: 13,
+                  fontWeight: row.emphasis ? FontWeight.w600 : FontWeight.w500,
                 ),
               ),
             ),
@@ -914,7 +923,7 @@ class _ConsumptionDetailTableState extends State<ConsumptionDetailTable> {
                 row.unitText,
                 style: const TextStyle(
                   color: ConsumptionColors.muted,
-                  fontSize: 12,
+                  fontSize: 13,
                   fontFeatures: [FontFeature.tabularFigures()],
                 ),
               ),
@@ -944,8 +953,8 @@ class _ConsumptionDetailTableState extends State<ConsumptionDetailTable> {
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
             color: color ?? ElectricityColors.text,
-            fontSize: 12,
-            fontWeight: bold ? FontWeight.w800 : FontWeight.w500,
+            fontSize: 13,
+            fontWeight: bold ? FontWeight.w600 : FontWeight.w500,
             fontStyle: italic ? FontStyle.italic : FontStyle.normal,
           ),
         ),
@@ -967,22 +976,27 @@ class _ConsumptionDetailTableState extends State<ConsumptionDetailTable> {
       color: bg,
       alignment: Alignment.centerRight,
       padding: const EdgeInsets.symmetric(horizontal: 8),
-      child: Text(
-        ConsumptionFormat.fixed(
-          value,
-          decimals ?? ConsumptionFormat.value(unit),
-        ),
-        maxLines: 1,
-        style: TextStyle(
-          color: missing
-              ? ConsumptionColors.muted
-              : partial
-              ? ConsumptionColors.partial
-              : ElectricityColors.text,
-          fontSize: 14,
-          fontWeight: bold ? FontWeight.w800 : FontWeight.w500,
-          fontStyle: partial ? FontStyle.italic : FontStyle.normal,
-          fontFeatures: const [FontFeature.tabularFigures()],
+      // So dai (1,172.0) trong o hep: thu nho thay vi bi cat.
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerRight,
+        child: Text(
+          ConsumptionFormat.fixed(
+            value,
+            decimals ?? ConsumptionFormat.value(unit),
+          ),
+          maxLines: 1,
+          style: TextStyle(
+            color: missing
+                ? ConsumptionColors.muted
+                : partial
+                ? ConsumptionColors.partial
+                : ElectricityColors.text,
+            fontSize: 15,
+            fontWeight: bold ? FontWeight.w600 : FontWeight.w500,
+            fontStyle: partial ? FontStyle.italic : FontStyle.normal,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
         ),
       ),
     );
@@ -1004,7 +1018,7 @@ class _ConsumptionDetailTableState extends State<ConsumptionDetailTable> {
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
           color: warn ? ConsumptionColors.warning : ConsumptionColors.muted,
-          fontSize: 11.5,
+          fontSize: 13,
           fontStyle: FontStyle.italic,
         ),
       ),
@@ -1083,7 +1097,7 @@ class _ScrollButtons extends StatelessWidget {
                   visualDensity: VisualDensity.compact,
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                   textStyle: const TextStyle(
-                    fontSize: 12,
+                    fontSize: 13,
                     fontWeight: FontWeight.w700,
                   ),
                 ),

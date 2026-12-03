@@ -81,14 +81,14 @@ class ConsumptionChartTile extends StatelessWidget {
                         text: '$title  ·  ',
                         style: const TextStyle(
                           color: ConsumptionColors.titleAccent,
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     TextSpan(
                       text: _unitTitle(unit),
                       style: const TextStyle(
                         color: ElectricityColors.text,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                     TextSpan(
@@ -102,7 +102,7 @@ class ConsumptionChartTile extends StatelessWidget {
                 ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 14),
+                style: const TextStyle(fontSize: 15),
               ),
             ),
             IconButton(
@@ -206,7 +206,7 @@ class _ChartDialogState extends State<_ChartDialog> {
                       style: const TextStyle(
                         color: ElectricityColors.text,
                         fontSize: 18,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -214,7 +214,7 @@ class _ChartDialogState extends State<_ChartDialog> {
                       'Bill period ${billLabelOf(data)}',
                       style: const TextStyle(
                         color: ConsumptionColors.subtle,
-                        fontSize: 12,
+                        fontSize: 13,
                       ),
                     ),
                   ],

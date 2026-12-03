@@ -10,6 +10,7 @@ import 'main_layout/kpi_row.dart';
 import 'main_layout/main_header.dart';
 import 'main_layout/overview_metrics.dart';
 import 'main_layout/overview_series_store.dart';
+import 'main_layout/today_card.dart';
 import 'main_layout/trend_card.dart';
 import 'main_layout/ucs_tokens.dart';
 import 'providers/monthly_summary_store.dart';
@@ -208,6 +209,8 @@ class _UtilityDashboardOverviewState extends State<UtilityDashboardOverview>
           SeriesKey.daily(f.facId, prev),
         ],
       ...trendKeys(utility: _utility, range: _range, site: _trendScope, monthKey: month),
+      if (showTodayCard(_utility, _range))
+        ...todayKeys(utility: _utility, site: _trendScope),
     };
     _series.require(keys);
 
@@ -370,13 +373,30 @@ class _UtilityDashboardOverviewState extends State<UtilityDashboardOverview>
                   // duoc toan bo chieu cao.
                   Expanded(
                     flex: 2,
-                    child: TrendCard(
-                      utility: _utility,
-                      range: _range,
-                      onRangeChanged: _selectRange,
-                      site: _trendScope,
-                      monthKey: month,
-                      selectedFactory: _factory,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          child: TrendCard(
+                            utility: _utility,
+                            range: _range,
+                            onRangeChanged: _selectRange,
+                            site: _trendScope,
+                            monthKey: month,
+                            selectedFactory: _factory,
+                          ),
+                        ),
+                        // TODAY: bo sung cho trend (dien theo gio / nuoc-khi
+                        // theo nha may), an khi trend da la dien Hourly.
+                        if (showTodayCard(_utility, _range)) ...[
+                          const SizedBox(height: Ucs.gap),
+                          TodayCard(
+                            utility: _utility,
+                            site: _trendScope,
+                            selectedFactory: _factory,
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                 ],

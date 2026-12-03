@@ -51,6 +51,146 @@ class UcsFadeText extends StatelessWidget {
   }
 }
 
+/// Ap font chu cua Overview (Inter -> Roboto, so tabular) cho ca 1 man ma
+/// khong phai sua tung TextStyle: moi Text / chart label ben duoi ke thua.
+class UcsTypography extends StatelessWidget {
+  final Widget child;
+
+  const UcsTypography({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Theme(
+      data: theme.copyWith(
+        textTheme: theme.textTheme.apply(
+          fontFamily: Ucs.fontFamily,
+          fontFamilyFallback: const ['Roboto'],
+        ),
+      ),
+      child: DefaultTextStyle.merge(
+        style: const TextStyle(
+          fontFamily: Ucs.fontFamily,
+          fontFamilyFallback: ['Roboto'],
+          fontFeatures: [FontFeature.tabularFigures()],
+          color: Ucs.text,
+        ),
+        child: child,
+      ),
+    );
+  }
+}
+
+// ============================================================
+// SKELETON / SHIMMER (trang thai dang tai)
+// ============================================================
+
+/// Lop "anh sang quet" cheo qua cac khoi skeleton ben trong (1 controller
+/// cho ca vung, cac khoi quet dong bo nhu 1 tam - nhin chuyen nghiep hon moi
+/// khoi nhap nhay rieng).
+class UcsShimmer extends StatefulWidget {
+  final Widget child;
+
+  const UcsShimmer({super.key, required this.child});
+
+  @override
+  State<UcsShimmer> createState() => _UcsShimmerState();
+}
+
+class _UcsShimmerState extends State<UcsShimmer> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1600),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: _c,
+        child: widget.child,
+        builder: (context, child) => ShaderMask(
+          blendMode: BlendMode.srcATop,
+          shaderCallback: (rect) {
+            // Dai sang rong ~40% vung, chay tu trai sang phai, nghieng nhe.
+            final t = Curves.easeInOut.transform(_c.value) * 2.4 - 1.2;
+            return LinearGradient(
+              begin: Alignment(t - 1, -.3),
+              end: Alignment(t + 1, .3),
+              colors: [
+                Ucs.border,
+                Ucs.border.withValues(alpha: 1),
+                const Color(0xFF34404D),
+                Ucs.border,
+                Ucs.border,
+              ],
+              stops: const [0, .35, .5, .65, 1],
+            ).createShader(rect);
+          },
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+/// Khoi xam bo goc (dat trong [UcsShimmer]).
+class UcsSkeleton extends StatelessWidget {
+  final double? width;
+  final double height;
+  final double radius;
+
+  const UcsSkeleton({super.key, this.width, required this.height, this.radius = 6});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        color: Ucs.border,
+        borderRadius: BorderRadius.circular(radius),
+      ),
+    );
+  }
+}
+
+/// Cross-fade mem giua skeleton va noi dung that (khong "nhay" khi co data).
+class UcsLoadSwitcher extends StatelessWidget {
+  final bool loading;
+  final Widget skeleton;
+  final Widget child;
+
+  const UcsLoadSwitcher({
+    super.key,
+    required this.loading,
+    required this.skeleton,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 400),
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeIn,
+      layoutBuilder: (current, previous) => Stack(
+        alignment: Alignment.bottomLeft,
+        children: [...previous, ?current],
+      ),
+      child: loading
+          ? KeyedSubtree(key: const ValueKey('skeleton'), child: UcsShimmer(child: skeleton))
+          : KeyedSubtree(key: const ValueKey('content'), child: child),
+    );
+  }
+}
+
 /// Pill ?% nen nhat cung mau. [upIsBad]: tang = cam, giam = xanh; null =
 /// trung tinh.
 class UcsDeltaPill extends StatelessWidget {

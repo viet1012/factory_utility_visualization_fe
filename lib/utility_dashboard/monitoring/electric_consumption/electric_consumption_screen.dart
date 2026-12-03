@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../shared/charts/value_format.dart';
 import '../../shared/formatters/period_basis_formatter.dart';
 import '../../shared/widgets/period_basis_note.dart';
+import '../../utility_dashboard_overview/main_layout/ucs_tokens.dart';
+import '../../utility_dashboard_overview/main_layout/ucs_widgets.dart';
 import '../electricity/widgets/electricity_style.dart';
 import '../electricity/widgets/power_usage_header.dart' show SegmentToggle;
 import 'controller/electric_consumption_controller.dart';
@@ -27,6 +29,11 @@ class ElectricConsumptionScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Cung font / so tabular voi man Overview.
+    return UcsTypography(child: _content());
+  }
+
+  Widget _content() {
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
@@ -201,24 +208,22 @@ class _Header extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text(
-              'Electric consumption daily monitoring',
-              style: TextStyle(
-                color: ElectricityColors.text,
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-              ),
+            // Tieu de bao cao: cung co / dam voi tieu de man Overview.
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(UtilityKind.elec.icon, size: 20, color: Ucs.elec),
+                const SizedBox(width: 8),
+                Text('Electric consumption · Daily monitoring', style: Ucs.t24()),
+              ],
             ),
-            const SizedBox(height: 2),
+            const SizedBox(height: 4),
             // Subtitle giu nguyen + icon ⓘ: ky hoa don khac thang duong lich
             // cua SUMMARY / Solar.
             PeriodBasisNote(
               text: _subtitle(),
               tooltip: PeriodBasisFormatter.billPeriodScreenHint(month),
-              style: const TextStyle(
-                color: ConsumptionColors.subtle,
-                fontSize: 12,
-              ),
+              style: Ucs.t13(color: Ucs.muted),
             ),
           ],
         ),
@@ -243,7 +248,7 @@ class _Header extends StatelessWidget {
               const SizedBox(width: 4),
             const Text(
               'History',
-              style: TextStyle(color: ConsumptionColors.subtle, fontSize: 12),
+              style: TextStyle(color: ConsumptionColors.subtle, fontSize: 13),
             ),
             const SizedBox(width: 6),
             SegmentToggle<int>(
@@ -283,14 +288,16 @@ class _DetailToggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = selected ? ElectricityColors.text : ConsumptionColors.subtle;
+    final color = selected ? Ucs.elec : ConsumptionColors.subtle;
     return Tooltip(
       message: selected ? 'Hide detail tables' : 'Show detail tables',
       child: Material(
-        color: selected ? const Color(0xFF1F4E79) : ElectricityColors.track,
+        color: selected ? Ucs.elec.withValues(alpha: .12) : ElectricityColors.track,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(7),
-          side: const BorderSide(color: ElectricityColors.cardBorder),
+          borderRadius: BorderRadius.circular(8),
+          side: BorderSide(
+            color: selected ? Ucs.elec.withValues(alpha: .5) : ElectricityColors.cardBorder,
+          ),
         ),
         child: InkWell(
           borderRadius: BorderRadius.circular(7),
@@ -306,7 +313,7 @@ class _DetailToggle extends StatelessWidget {
                   'Detail',
                   style: TextStyle(
                     color: color,
-                    fontSize: 12,
+                    fontSize: 13,
                     fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                   ),
                 ),
@@ -362,7 +369,7 @@ class _MonthNavigator extends StatelessWidget {
               textAlign: TextAlign.center,
               style: const TextStyle(
                 color: ElectricityColors.text,
-                fontSize: 12,
+                fontSize: 13,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -403,7 +410,7 @@ class _TariffBar extends StatelessWidget {
               child: Text(
                 'Tariff (F2_Utility_Cost_Master) not available for this bill '
                 'period: time-of-use split and K\$ are hidden, totals only.',
-                style: TextStyle(color: ElectricityColors.up, fontSize: 12),
+                style: TextStyle(color: ElectricityColors.up, fontSize: 13),
               ),
             ),
           ],
@@ -412,28 +419,27 @@ class _TariffBar extends StatelessWidget {
     }
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: ElectricityColors.cardBg,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: ElectricityColors.cardBorder),
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: Ucs.card(),
       child: Wrap(
-        spacing: 18,
-        runSpacing: 6,
+        spacing: 24,
+        runSpacing: 8,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          Text(
-            switch (PlantTime.tryParse(prices.effectiveFrom)) {
-              final from? =>
-                'Unit price [\$/kWh] · from '
-                    '${PlantTime.formatDate(from.date)}, ${from.year}',
-              null => 'Unit price [\$/kWh]',
-            },
-            style: const TextStyle(
-              color: ConsumptionColors.subtle,
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
+          // Nhan kieu bao cao: chu hoa nho + ngay hieu luc.
+          Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: 'UNIT PRICE  \$/kWh',
+                  style: Ucs.t11(color: Ucs.muted, w: FontWeight.w600).copyWith(letterSpacing: .8),
+                ),
+                if (PlantTime.tryParse(prices.effectiveFrom) case final from?)
+                  TextSpan(
+                    text: '   from ${PlantTime.formatDate(from.date)}, ${from.year}',
+                    style: Ucs.t13(color: Ucs.muted),
+                  ),
+              ],
             ),
           ),
           _PriceGroup(
@@ -473,23 +479,14 @@ class _PriceGroup extends StatelessWidget {
       return Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(width: 8, height: 8, color: color),
-          const SizedBox(width: 5),
-          Text(
-            '$label ',
-            style: const TextStyle(
-              color: ConsumptionColors.subtle,
-              fontSize: 12,
-            ),
+          Container(
+            width: 10,
+            height: 10,
+            decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(2)),
           ),
-          Text(
-            formatValue(value, decimals: 4),
-            style: const TextStyle(
-              color: ElectricityColors.text,
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
+          const SizedBox(width: 6),
+          Text('$label ', style: Ucs.t13(color: Ucs.muted)),
+          Text(formatValue(value, decimals: 4), style: Ucs.t13(w: FontWeight.w600)),
         ],
       );
     }
@@ -497,15 +494,8 @@ class _PriceGroup extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          '$title:',
-          style: const TextStyle(
-            color: ElectricityColors.text,
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        const SizedBox(width: 8),
+        Text(title, style: Ucs.t13(w: FontWeight.w600)),
+        const SizedBox(width: 10),
         item('Normal', ConsumptionColors.normal, normal),
         const SizedBox(width: 12),
         item('High-peak', ConsumptionColors.highPeak, highPeak),
@@ -724,12 +714,8 @@ class _ScopeSection extends StatelessWidget {
     final kusd = _chart(ConsumptionUnit.kusd);
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-      decoration: BoxDecoration(
-        color: ElectricityColors.cardBg,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: ElectricityColors.cardBorder),
-      ),
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+      decoration: Ucs.card(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -738,28 +724,20 @@ class _ScopeSection extends StatelessWidget {
             runSpacing: 6,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              // Ten scope: chu cyan dam, de nhan ra tung khoi KVH / Fac.
+              // Tieu de muc bao cao: vach amber + ten scope chu trang (18).
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Container(
                     width: 4,
-                    height: 18,
-                    margin: const EdgeInsets.only(right: 8),
+                    height: 20,
+                    margin: const EdgeInsets.only(right: 10),
                     decoration: BoxDecoration(
                       color: ConsumptionColors.titleAccent,
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
-                  Text(
-                    scope.name,
-                    style: const TextStyle(
-                      color: ConsumptionColors.titleAccent,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: .2,
-                    ),
-                  ),
+                  Text(scope.name, style: Ucs.t18()),
                 ],
               ),
               _Pill(text: _progressText()),
@@ -781,7 +759,7 @@ class _ScopeSection extends StatelessWidget {
                     'gap${_minorCount == 1 ? '' : 's'}',
                     style: const TextStyle(
                       color: ConsumptionColors.muted,
-                      fontSize: 11.5,
+                      fontSize: 13,
                       decoration: TextDecoration.underline,
                       decorationStyle: TextDecorationStyle.dotted,
                       decorationColor: ConsumptionColors.muted,
@@ -848,20 +826,10 @@ class _PanelTitle extends StatelessWidget {
     return Text.rich(
       TextSpan(
         children: [
-          TextSpan(
-            text: title,
-            style: const TextStyle(
-              color: ElectricityColors.text,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          TextSpan(
-            text: '  ·  $subtitle',
-            style: const TextStyle(color: ConsumptionColors.subtle),
-          ),
+          TextSpan(text: title, style: Ucs.t15()),
+          TextSpan(text: '   $subtitle', style: Ucs.t13(color: Ucs.muted)),
         ],
       ),
-      style: const TextStyle(fontSize: 14),
     );
   }
 }
@@ -1114,7 +1082,7 @@ class _KpiRow extends StatelessWidget {
     Widget? delta(double? now, double? before) {
       final pct = _changePct(now, before);
       if (pct == null || vsText == null) return null;
-      return ChangeBadge(changePct: pct, suffix: vsText, fontSize: 11.5);
+      return ChangeBadge(changePct: pct, suffix: vsText, fontSize: 13);
     }
 
     final highPeakShare = _share(
@@ -1282,8 +1250,8 @@ class _KpiTile extends StatelessWidget {
   });
 
   static const TextStyle footerStyle = TextStyle(
-    color: ConsumptionColors.subtle,
-    fontSize: 12,
+    color: Ucs.muted,
+    fontSize: 13,
   );
 
   @override
@@ -1291,12 +1259,14 @@ class _KpiTile extends StatelessWidget {
     final parts = [?tooltip, if (note != null) ?noteTooltip];
     final message = parts.isEmpty ? null : parts.join('\n\n');
 
+    // Giong the KPI Overview: nen toi hon card, nhan chu hoa nho, so lon
+    // net mảnh (w500) - doc nhu bang tong hop bao cao.
     final tile = Container(
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
       decoration: BoxDecoration(
-        color: ElectricityColors.track.withValues(alpha: .6),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: ElectricityColors.cardBorder),
+        color: Ucs.bg,
+        borderRadius: BorderRadius.circular(Ucs.radiusCard - 2),
+        border: Border.all(color: Ucs.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1308,26 +1278,18 @@ class _KpiTile extends StatelessWidget {
               Expanded(
                 child: Text.rich(
                   TextSpan(
-                    text: label,
+                    text: label.toUpperCase(),
                     children: [
                       if (labelSuffix != null)
                         TextSpan(
                           text: '  $labelSuffix',
-                          style: const TextStyle(
-                            color: ConsumptionColors.muted,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w500,
-                          ),
+                          style: Ucs.t11(color: Ucs.chartRef).copyWith(letterSpacing: 0),
                         ),
                     ],
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: ConsumptionColors.subtle,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: Ucs.t11(color: Ucs.muted, w: FontWeight.w600).copyWith(letterSpacing: .8),
                 ),
               ),
               if (message != null)
@@ -1338,7 +1300,7 @@ class _KpiTile extends StatelessWidget {
                 ),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
@@ -1347,22 +1309,9 @@ class _KpiTile extends StatelessWidget {
                   children: [
                     TextSpan(
                       text: value,
-                      style: const TextStyle(
-                        color: ElectricityColors.text,
-                        fontSize: 24,
-                        height: 1.1,
-                        fontWeight: FontWeight.w800,
-                        fontFeatures: [FontFeature.tabularFigures()],
-                      ),
+                      style: Ucs.t36().copyWith(fontSize: 30, height: 1.05),
                     ),
-                    TextSpan(
-                      text: ' $unit',
-                      style: const TextStyle(
-                        color: ConsumptionColors.subtle,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
+                    TextSpan(text: '  $unit', style: Ucs.t13(color: Ucs.muted)),
                   ],
                 ),
                 maxLines: 1,
@@ -1390,20 +1339,20 @@ class _KpiTile extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 color: ConsumptionColors.muted,
-                fontSize: 11.5,
+                fontSize: 13,
                 fontStyle: FontStyle.italic,
               ),
             ),
           ],
           if (share != null) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             ClipRRect(
               borderRadius: BorderRadius.circular(3),
               child: LinearProgressIndicator(
                 value: (share! / 100).clamp(0.0, 1.0),
-                minHeight: 4,
+                minHeight: 6,
                 color: shareColor ?? ConsumptionColors.titleAccent,
-                backgroundColor: Colors.white.withValues(alpha: .08),
+                backgroundColor: Ucs.border,
               ),
             ),
           ],
@@ -1501,7 +1450,7 @@ class _InlineError extends StatelessWidget {
               message,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: ElectricityColors.up, fontSize: 12),
+              style: const TextStyle(color: ElectricityColors.up, fontSize: 13),
             ),
           ),
           TextButton(onPressed: onRetry, child: const Text('Retry')),

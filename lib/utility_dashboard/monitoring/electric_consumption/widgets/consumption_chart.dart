@@ -8,18 +8,20 @@ import 'package:intl/intl.dart' hide TextDirection;
 import 'package:syncfusion_flutter_charts/charts.dart';
 
 import '../../../shared/charts/value_format.dart';
+import '../../../utility_dashboard_overview/main_layout/ucs_tokens.dart';
 import '../../electricity/widgets/electricity_style.dart';
 import '../model/electric_consumption.dart';
 
-/// Mau chart: 4 slot categorical da kiem tra (dataviz validate_palette, nen
-/// card #0A1A2C, dark): lightness band, chroma, CVD ke nhau (>= 8.4), normal
-/// vision (>= 19.8), contrast >= 3:1. Thu tu chong cot Normal → High-peak →
-/// Low-peak → Solar giu dung thu tu da kiem tra.
+/// Mau chart - dung chung token [Ucs] cua man Overview:
+/// - Normal / High-peak / Low-peak = 3 mau series da validate all-pairs
+///   (blue / orange / aqua, ke ca mu mau) cua Overview.
+/// - Solar = lime giong Overview (KPI, bang Energy mix, cot Solar).
+/// Thu tu chong cot Normal → High-peak → Low-peak → Solar.
 abstract final class ConsumptionColors {
-  static const Color normal = Color(0xFF3987E5);
-  static const Color highPeak = Color(0xFFD95926);
-  static const Color lowPeak = Color(0xFF199E70);
-  static const Color solar = Color(0xFFC98500);
+  static const Color normal = Ucs.chartFacA;
+  static const Color highPeak = Ucs.chartFacC;
+  static const Color lowPeak = Ucs.chartFacB;
+  static const Color solar = Ucs.solar;
 
   /// Dien luoi khi khong co bang gia (khong tach khung gio).
   static const Color grid = normal;
@@ -34,8 +36,8 @@ abstract final class ConsumptionColors {
   static const Color monthBand = Color(0x0FFFFFFF);
   static const Color sundayBand = Color(0x0AFFFFFF);
 
-  /// Nen cot "hom nay" trong bang (cyan rat nhat).
-  static const Color todayBand = Color(0x165CD6FF);
+  /// Nen cot "hom nay" trong bang (amber dien rat nhat).
+  static const Color todayBand = Color(0x14F5B544);
 
   /// Chu cua ngay chua du du lieu (muc chu phu, nghieng + `*`).
   static const Color partial = ElectricityColors.textDim;
@@ -43,23 +45,24 @@ abstract final class ConsumptionColors {
 
   /// Mau trang thai (dataviz status palette, tach biet voi mau series),
   /// luon di kem icon + chu, khong dung mau don le de bao nghia.
-  static const Color statusGood = Color(0xFF0CA30C);
-  static const Color statusWarning = Color(0xFFFAB219);
-  static const Color statusSerious = Color(0xFFEC835A);
+  static const Color statusGood = Ucs.good;
+  static const Color statusWarning = Ucs.warn;
+  static const Color statusSerious = Ucs.limit;
 
   /// Trang thai thieu du lieu (coverage thap).
   static const Color warning = statusWarning;
 
-  /// Chu tren nen card #0A1A2C (WCAG contrast):
-  /// - [titleAccent] 10.5:1: ten scope / tieu de chart (diem nhan cyan)
-  /// - [subtle] 11.2:1: chu phu doc duoc (don vi, nhan KPI, legend)
-  /// - [muted] 7.0:1: ghi chu (thay textFaint 3.4:1 bi chim)
-  static const Color titleAccent = Color(0xFF5CD6FF);
-  static const Color subtle = Color(0xFFC3D0DE);
-  static const Color muted = Color(0xFF93A6BC);
+  /// Chu tren nen card (Ucs.surface):
+  /// - [titleAccent]: diem nhan nhom Dien (amber) - vach doc truoc tieu de,
+  ///   thanh ty trong; tieu de chu van mau [Ucs.text].
+  /// - [subtle]: chu phu doc duoc (don vi, nhan KPI, legend)
+  /// - [muted]: ghi chu
+  static const Color titleAccent = Ucs.elec;
+  static const Color subtle = Color(0xFFC5CDD6);
+  static const Color muted = Ucs.muted;
 
-  static const Color gridLine = Color(0x10FFFFFF);
-  static const Color axisLine = Color(0x33FFFFFF);
+  static const Color gridLine = Color(0x14FFFFFF);
+  static const Color axisLine = Ucs.border;
 }
 
 /// Quy tac lam tron hien thi (so goc giu nguyen trong model va khi copy
@@ -576,7 +579,7 @@ class _ConsumptionChartState extends State<ConsumptionChart> {
         text: TextSpan(
           text: _axisLabel(p, false),
           style: TextStyle(
-            fontSize: 10,
+            fontSize: 11,
             fontWeight: FontWeight.w500,
             fontStyle: _isFaded(p) ? FontStyle.italic : FontStyle.normal,
           ),
@@ -601,7 +604,7 @@ class _ConsumptionChartState extends State<ConsumptionChart> {
   Widget _legend() {
     const textStyle = TextStyle(
       color: ConsumptionColors.subtle,
-      fontSize: 11.5,
+      fontSize: 13,
     );
 
     Widget item(String name, Widget icon) {
@@ -747,7 +750,7 @@ class _ConsumptionChartState extends State<ConsumptionChart> {
                 '* incomplete',
                 style: TextStyle(
                   color: ConsumptionColors.muted,
-                  fontSize: 11.5,
+                  fontSize: 13,
                   fontStyle: FontStyle.italic,
                 ),
               ),
@@ -781,7 +784,7 @@ class _ConsumptionChartState extends State<ConsumptionChart> {
 
     const labelStyle = TextStyle(
       color: ElectricityColors.textDim,
-      fontSize: 10,
+      fontSize: 11,
       fontWeight: FontWeight.w500,
     );
 
@@ -831,7 +834,7 @@ class _ConsumptionChartState extends State<ConsumptionChart> {
           borderWidth: 1,
           textStyle: TextStyle(
             color: ConsumptionColors.subtle,
-            fontSize: 10,
+            fontSize: 11,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -928,7 +931,7 @@ class _ConsumptionChartState extends State<ConsumptionChart> {
                   ConsumptionFormat.fixed(value, decimals),
                   style: const TextStyle(
                     color: Colors.white,
-                    fontSize: 9,
+                    fontSize: 11,
                     fontWeight: FontWeight.w600,
                   ),
                 );
@@ -972,7 +975,7 @@ class _ConsumptionChartState extends State<ConsumptionChart> {
                   color: _isFaded(p)
                       ? ConsumptionColors.muted
                       : ElectricityColors.text,
-                  fontSize: 10,
+                  fontSize: 11,
                   fontWeight: FontWeight.w600,
                 ),
               );
@@ -1088,9 +1091,9 @@ class _ConsumptionTooltip extends StatelessWidget {
     required this.notes,
   });
 
-  static const Color _bg = Color(0xFF0B1728);
-  static const Color _border = Color(0xFF2A4566);
-  static const Color _label = Color(0xFFAFC0D3);
+  static const Color _bg = Ucs.bg;
+  static const Color _border = Color(0xFF2E3742);
+  static const Color _label = ConsumptionColors.subtle;
   static const TextStyle _num = TextStyle(
     color: Colors.white,
     fontSize: 13,
@@ -1155,8 +1158,8 @@ class _ConsumptionTooltip extends StatelessWidget {
           title,
           style: const TextStyle(
             color: Colors.white,
-            fontSize: 14,
-            fontWeight: FontWeight.w800,
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
           ),
         ),
         if (status != null) ...[
@@ -1194,7 +1197,7 @@ class _ConsumptionTooltip extends StatelessWidget {
 
     final showShare = rows.any((r) => r.share != null);
     TableRow row(_TipRow r) {
-      final valueStyle = r.emphasis ? _num.copyWith(fontSize: 14) : _num;
+      final valueStyle = r.emphasis ? _num.copyWith(fontSize: 15) : _num;
       final pad = EdgeInsets.only(top: r.divider ? 7 : 3, bottom: 1);
       return TableRow(
         decoration: r.divider
@@ -1223,7 +1226,7 @@ class _ConsumptionTooltip extends StatelessWidget {
               style: TextStyle(
                 color: r.emphasis ? Colors.white : _label,
                 fontSize: 13,
-                fontWeight: r.emphasis ? FontWeight.w800 : FontWeight.w600,
+                fontWeight: r.emphasis ? FontWeight.w600 : FontWeight.w600,
               ),
             ),
           ),
@@ -1239,7 +1242,7 @@ class _ConsumptionTooltip extends StatelessWidget {
                 textAlign: TextAlign.right,
                 style: const TextStyle(
                   color: ConsumptionColors.muted,
-                  fontSize: 12,
+                  fontSize: 13,
                   fontFeatures: [FontFeature.tabularFigures()],
                 ),
               ),
@@ -1265,8 +1268,8 @@ class _ConsumptionTooltip extends StatelessWidget {
             'DATA',
             style: TextStyle(
               color: ConsumptionColors.muted,
-              fontSize: 10.5,
-              fontWeight: FontWeight.w800,
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
               letterSpacing: .8,
             ),
           ),
@@ -1290,7 +1293,7 @@ class _ConsumptionTooltip extends StatelessWidget {
                     ),
                   ],
                 ),
-                style: const TextStyle(fontSize: 12.5),
+                style: const TextStyle(fontSize: 13),
               ),
             ),
         ],
@@ -1307,7 +1310,7 @@ class _ConsumptionTooltip extends StatelessWidget {
                     text,
                     style: TextStyle(
                       color: ElectricityColors.up.withValues(alpha: .85),
-                      fontSize: 11.5,
+                      fontSize: 13,
                       height: 1.35,
                     ),
                   )
@@ -1332,7 +1335,7 @@ class _ConsumptionTooltip extends StatelessWidget {
                             color: kind == _NoteKind.warning
                                 ? ElectricityColors.up
                                 : _label,
-                            fontSize: 12.5,
+                            fontSize: 13,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
@@ -1420,7 +1423,7 @@ class _ChartMessage extends StatelessWidget {
             textAlign: TextAlign.center,
             style: const TextStyle(
               color: ElectricityColors.textDim,
-              fontSize: 12,
+              fontSize: 13,
             ),
           ),
         ],

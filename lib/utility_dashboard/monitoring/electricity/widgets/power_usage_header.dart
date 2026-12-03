@@ -99,7 +99,7 @@ class SegmentToggle<T> extends StatelessWidget {
       padding: const EdgeInsets.all(2),
       decoration: BoxDecoration(
         color: ElectricityColors.track,
-        borderRadius: BorderRadius.circular(7),
+        borderRadius: BorderRadius.circular(8),
         border: Border.all(color: ElectricityColors.cardBorder),
       ),
       child: Row(
@@ -130,22 +130,29 @@ class _Segment extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Giong UcsSegmented cua Overview: o chon = nen surface + vien mảnh.
     return Material(
-      color: selected ? const Color(0xFF1F4E79) : Colors.transparent,
-      borderRadius: BorderRadius.circular(5),
+      color: selected ? ElectricityColors.cardBg : Colors.transparent,
+      borderRadius: BorderRadius.circular(6),
       child: InkWell(
-        borderRadius: BorderRadius.circular(5),
+        borderRadius: BorderRadius.circular(6),
         onTap: selected ? null : onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: selected
+              ? BoxDecoration(
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: ElectricityColors.cardBorder),
+                )
+              : null,
           child: Text(
             label,
             style: TextStyle(
               color: selected
                   ? ElectricityColors.text
                   : ElectricityColors.textDim,
-              fontSize: 12,
-              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              fontSize: 13,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
             ),
           ),
         ),

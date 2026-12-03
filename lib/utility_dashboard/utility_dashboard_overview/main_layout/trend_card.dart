@@ -11,11 +11,19 @@ import 'overview_series_store.dart';
 import 'ucs_tokens.dart';
 import 'ucs_widgets.dart';
 
-/// Mau 3 series nuoc (FAC A/B/C): cung sac do nuoc, khac do sang.
+/// Mau 3 series nuoc (FAC A/B/C): 3 sac khac nhau (da validate all-pairs,
+/// ke ca mu mau). Truoc day la 3 bac cung mau xanh - A/B gan nhu trung nhau.
 const Map<FactoryId, Color> kWaterSeriesColors = {
-  FactoryId.a: Color(0xFF9ADCFB),
-  FactoryId.b: Ucs.water,
-  FactoryId.c: Color(0xFF1B86C2),
+  FactoryId.a: Ucs.chartFacA,
+  FactoryId.b: Ucs.chartFacB,
+  FactoryId.c: Ucs.chartFacC,
+};
+
+/// Mau series theo utility cho bieu do (bac dam hon mau utility goc).
+Color chartColorOf(UtilityKind kind) => switch (kind) {
+  UtilityKind.elec => Ucs.chartElec,
+  UtilityKind.water => Ucs.chartFacA,
+  UtilityKind.air => Ucs.chartAir,
 };
 
 class TrendSeries {
@@ -24,11 +32,15 @@ class TrendSeries {
   final List<TrendPoint> points;
   final bool emphasized;
 
+  /// Duong tham chieu (Hom qua): net dut - dau hieu phu ngoai mau.
+  final bool dashed;
+
   const TrendSeries({
     required this.name,
     required this.color,
     required this.points,
     this.emphasized = true,
+    this.dashed = false,
   });
 }
 
@@ -63,9 +75,11 @@ String _value(double v, UtilityKind utility) => switch (utility) {
 };
 
 /// Trend card: tieu de = utility + range, segmented Minutely/Hourly/Daily,
-/// Max + thoi diem ben phai. Line (minutely/hourly), cot (daily). Duong
-/// nguong do net dut co nhan. Nuoc: 3 series FAC A/B/C + legend. Dien
-/// daily: cot chong Grid + Solar (nhu chart DAILY cu).
+/// Max + thoi diem ben phai. Duong nguong do net dut co nhan. Dien daily:
+/// cot chong Grid + Solar (nhu chart DAILY cu); con lai la duong.
+/// Nuoc / khi: duong + vung nen theo nguong (cam = gan nguong, do = vuot),
+/// 1 duong chinh thi to gradient; nuoc 3 series FAC A/B/C + legend kem gia
+/// tri moi nhat.
 class TrendCard extends StatelessWidget {
   final UtilityKind utility;
   final TrendRange range;
@@ -125,8 +139,8 @@ class TrendCard extends StatelessWidget {
     if (_stacked) {
       final rows = store.daily(site, monthKey)?.electricity ?? const [];
       return [
-        TrendSeries(name: 'Grid', color: Ucs.elec, points: dailyGridSeries(rows)),
-        TrendSeries(name: 'Solar', color: Ucs.solar, points: dailySolarSeries(rows)),
+        TrendSeries(name: 'Grid', color: Ucs.chartElec, points: dailyGridSeries(rows)),
+        TrendSeries(name: 'Solar', color: Ucs.chartSolar, points: dailySolarSeries(rows)),
       ];
     }
 
@@ -142,12 +156,13 @@ class TrendCard extends StatelessWidget {
           : hourlySensorYesterday(h?.air ?? const []);
       // Thu tu quan trong: [0] = hom nay, [1] = hom qua.
       return [
-        TrendSeries(name: 'Today', color: utility.color, points: today),
+        TrendSeries(name: 'Today', color: chartColorOf(utility), points: today),
         TrendSeries(
           name: 'Yesterday',
-          color: Ucs.muted.withValues(alpha: .75),
+          color: Ucs.chartRef,
           points: yesterday,
           emphasized: false,
+          dashed: true,
         ),
       ];
     }
@@ -161,7 +176,7 @@ class TrendCard extends StatelessWidget {
           : hourlySensorSeries(store.hourly(site)?.air ?? const []),
       TrendRange.daily => dailySensorSeries(store.daily(site, monthKey)?.air ?? const []),
     };
-    return [TrendSeries(name: name, color: utility.color, points: points)];
+    return [TrendSeries(name: name, color: chartColorOf(utility), points: points)];
   }
 
   /// "KVH" / "FAC B" - pham vi dang ve (theo toa nha dang chon tren ban do).
@@ -237,7 +252,7 @@ class TrendCard extends StatelessWidget {
             _subtitle,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: Ucs.t11(),
+            style: Ucs.t13(color: Ucs.muted),
           ),
           const SizedBox(height: 10),
           Row(
@@ -248,34 +263,61 @@ class TrendCard extends StatelessWidget {
                 onChanged: onRangeChanged,
               ),
               const Spacer(),
-              if (series.length > 1) _Legend(series: series),
+              if (series.length > 1)
+                _Legend(
+                  series: series,
+                  utility: utility,
+                  // Nuoc: legend kem gia tri moi nhat tung fac (doc khong can hover).
+                  showLast: utility == UtilityKind.water,
+                ),
             ],
           ),
           const SizedBox(height: 8),
           Expanded(
-            child: hasPoints
+            // Skeleton -> chart: cross-fade 400 ms (khong nhay khung trong).
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 400),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeIn,
+              child: hasPoints
                 ? RepaintBoundary(
+                    key: ValueKey('chart-$utility-$range'),
                     child: _TrendChart(
                       series: series,
                       range: range,
                       utility: utility,
                       limit: limit,
                       stacked: _stacked,
-                      zeroBased: utility == UtilityKind.elec || range == TrendRange.daily,
+                      // Nhiet do / ap suat khong bat dau tu 0 (cot 0..30 °C
+                      // cao nhu nhau, khong doc duoc chenh lech).
+                      zeroBased: utility == UtilityKind.elec,
                       month: monthOfKey(monthKey),
                     ),
                   )
-                : Center(
-                    child: loading
-                        ? const SizedBox.square(
-                            dimension: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2, color: Ucs.muted),
-                          )
-                        : Text(
-                            failed ? 'Cannot load data' : 'No data for this range',
-                            style: Ucs.t13(color: Ucs.muted),
-                          ),
-                  ),
+                : loading
+                    ? UcsShimmer(
+                        key: ValueKey('skeleton-$range'),
+                        child: _ChartSkeleton(columns: range == TrendRange.daily),
+                      )
+                    : Center(
+                        key: const ValueKey('empty'),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              failed ? Icons.cloud_off_rounded : Icons.insights_rounded,
+                              size: 28,
+                              color: Ucs.muted.withValues(alpha: .6),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              failed ? 'Cannot load data' : 'No data for this range',
+                              style: Ucs.t13(color: Ucs.muted),
+                            ),
+                          ],
+                        ),
+                      ),
+            ),
           ),
         ],
       ),
@@ -377,7 +419,7 @@ class _NowAvgMax extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.baseline,
       textBaseline: TextBaseline.alphabetic,
       children: [
-        Text('$label ', style: Ucs.t11()),
+        Text('$label ', style: Ucs.t13(color: Ucs.muted)),
         Text(value, style: Ucs.t13(color: color, w: FontWeight.w600)),
       ],
     );
@@ -394,7 +436,7 @@ class _NowAvgMax extends StatelessWidget {
         stat('Max', _value(max.y, utility)),
         Text(
           ' ${DateFormat('HH:mm').format(max.x)}  ${utility.unit}',
-          style: Ucs.t11(),
+          style: Ucs.t13(color: Ucs.muted),
         ),
       ],
     );
@@ -432,7 +474,7 @@ class _TodayVsYesterday extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.baseline,
         textBaseline: TextBaseline.alphabetic,
         children: [
-          Text(elec ? 'Today ' : 'Today avg ', style: Ucs.t11()),
+          Text(elec ? 'Today ' : 'Today avg ', style: Ucs.t13(color: Ucs.muted)),
           Text(
             '${_value(cmp.current, utility)} ${utility.unit}',
             style: Ucs.t13(color: utility.color, w: FontWeight.w600),
@@ -443,7 +485,7 @@ class _TodayVsYesterday extends StatelessWidget {
               '${pct >= 0 ? '▲' : '▼'} ${pct.abs().toStringAsFixed(1)}%',
               style: Ucs.t13(color: color, w: FontWeight.w600),
             ),
-            Text(' vs yesterday', style: Ucs.t11()),
+            Text(' vs yesterday', style: Ucs.t13(color: Ucs.muted)),
           ],
         ],
       ),
@@ -453,8 +495,12 @@ class _TodayVsYesterday extends StatelessWidget {
 
 class _Legend extends StatelessWidget {
   final List<TrendSeries> series;
+  final UtilityKind utility;
 
-  const _Legend({required this.series});
+  /// Hien gia tri diem cuoi cung canh ten series ("FAC A 29.1").
+  final bool showLast;
+
+  const _Legend({required this.series, required this.utility, this.showLast = false});
 
   @override
   Widget build(BuildContext context) {
@@ -462,15 +508,34 @@ class _Legend extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         for (final s in series) ...[
-          Container(width: 10, height: 2, color: s.color),
+          // Mau: net dut cho duong tham chieu (Hom qua), gach lien cho con lai.
+          if (s.dashed)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(width: 4, height: 2, color: s.color),
+                const SizedBox(width: 2),
+                Container(width: 4, height: 2, color: s.color),
+              ],
+            )
+          else
+            Container(width: 10, height: 2, color: s.color),
           const SizedBox(width: 6),
           Text(
             s.name,
-            style: Ucs.t11(
+            style: Ucs.t13(
               color: s.emphasized ? Ucs.text : Ucs.muted,
               w: s.emphasized ? FontWeight.w600 : FontWeight.w500,
             ),
           ),
+          if (showLast && s.points.isNotEmpty)
+            Text(
+              ' ${_value(s.points.last.y, utility)}',
+              style: Ucs.t13(
+                color: s.emphasized ? s.color : Ucs.muted,
+                w: FontWeight.w600,
+              ),
+            ),
           const SizedBox(width: 12),
         ],
       ],
@@ -498,6 +563,16 @@ class _TrendChart extends StatelessWidget {
     required this.zeroBased,
     required this.month,
   });
+
+  /// Gradient doc cho cot chong: Solar lime -> emerald (nhu chart cu),
+  /// Grid amber sang -> amber mo.
+  static LinearGradient _columnGradient(Color c) => LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: c == Ucs.chartSolar
+        ? [Ucs.chartSolar.withValues(alpha: .9), Ucs.chartSolarDeep.withValues(alpha: .45)]
+        : [c, c.withValues(alpha: .4)],
+  );
 
   /// Buoc "dep" 1/2/2.5/5 × 10^n (vd 10, 20, 250...).
   static double _niceStep(double raw) {
@@ -538,10 +613,12 @@ class _TrendChart extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final y = _niceRange();
-    final axisLabel = Ucs.t11();
+    final axisLabel = Ucs.t13(color: Ucs.muted);
     final grid = MajorGridLines(width: 1, color: Ucs.border.withValues(alpha: .6));
     final l = limit;
     final unit = utility.unit;
+    final sensor = utility != UtilityKind.elec;
+    final daily = range == TrendRange.daily;
 
     // Truc dien gon (12K, 1.5M); nuoc / khi giu so le.
     String axisText(num v) => utility == UtilityKind.elec
@@ -558,6 +635,19 @@ class _TrendChart extends StatelessWidget {
       majorTickLines: const MajorTickLines(size: 0),
       majorGridLines: grid,
       plotBands: [
+        // Nuoc / khi: to vung nen theo nguong - nhin mau la biet dang o dau,
+        // khong can doc so. Ve duoi series.
+        if (l != null && sensor) ...[
+          if (utility == UtilityKind.water && l - UtilityLimits.waterNearBand < y.max)
+            PlotBand(
+              start: math.max(y.min, l - UtilityLimits.waterNearBand),
+              end: math.min(l, y.max),
+              color: Ucs.warn,
+              opacity: .07,
+            ),
+          if (l < y.max)
+            PlotBand(start: l, end: y.max, color: Ucs.limit, opacity: .09),
+        ],
         if (l != null)
           PlotBand(
             start: l,
@@ -567,7 +657,7 @@ class _TrendChart extends StatelessWidget {
             dashArray: const <double>[6, 4],
             shouldRenderAboveSeries: true,
             text: 'Limit ${_value(l, utility)} $unit',
-            textStyle: Ucs.t11(color: Ucs.limit, w: FontWeight.w600),
+            textStyle: Ucs.t13(color: Ucs.limit, w: FontWeight.w600),
             horizontalTextAlignment: TextAnchor.end,
             verticalTextAlignment: TextAnchor.end,
           ),
@@ -585,28 +675,40 @@ class _TrendChart extends StatelessWidget {
         UtilityKind.water => 1,
         UtilityKind.air => 2,
       },
-      textStyle: Ucs.t11(color: Ucs.text),
+      textStyle: Ucs.t13(color: Ucs.text),
       format: series.length > 1
           ? 'series.name  point.x : point.y $unit'
           : 'point.x : point.y $unit',
     );
 
-    if (range == TrendRange.daily) {
-      final xAxis = DateTimeAxis(
-        // Luon hien du ca thang (ngay 1 .. ngay cuoi) nhu chart DAILY cu,
-        // ke ca ngay chua co du lieu.
-        minimum: DateTime(month.year, month.month, 1).subtract(const Duration(hours: 12)),
-        maximum: DateTime(month.year, month.month + 1, 0).add(const Duration(hours: 12)),
-        intervalType: DateTimeIntervalType.days,
-        interval: 1,
-        dateFormat: DateFormat('d'),
-        labelStyle: axisLabel,
-        majorGridLines: const MajorGridLines(width: 0),
-        majorTickLines: const MajorTickLines(size: 0),
-        axisLine: const AxisLine(color: Ucs.border),
-        labelIntersectAction: AxisLabelIntersectAction.hide,
-      );
+    final xAxis = daily
+        ? DateTimeAxis(
+            // Luon hien du ca thang (ngay 1 .. ngay cuoi) nhu chart DAILY cu,
+            // ke ca ngay chua co du lieu.
+            minimum: DateTime(month.year, month.month, 1).subtract(const Duration(hours: 12)),
+            maximum: DateTime(month.year, month.month + 1, 0).add(const Duration(hours: 12)),
+            intervalType: DateTimeIntervalType.days,
+            interval: 1,
+            dateFormat: DateFormat('d'),
+            labelStyle: axisLabel,
+            majorGridLines: const MajorGridLines(width: 0),
+            majorTickLines: const MajorTickLines(size: 0),
+            axisLine: const AxisLine(color: Ucs.border),
+            labelIntersectAction: AxisLabelIntersectAction.hide,
+          )
+        : DateTimeAxis(
+            dateFormat: DateFormat(range == TrendRange.hourly ? 'HH' : 'HH:mm'),
+            intervalType: range == TrendRange.hourly
+                ? DateTimeIntervalType.hours
+                : DateTimeIntervalType.minutes,
+            labelStyle: axisLabel,
+            majorGridLines: const MajorGridLines(width: 0),
+            majorTickLines: const MajorTickLines(size: 0),
+            axisLine: const AxisLine(color: Ucs.border),
+          );
 
+    // Dien daily: cot chong Grid + Solar.
+    if (stacked) {
       return SfCartesianChart(
         margin: EdgeInsets.zero,
         plotAreaBorderWidth: 0,
@@ -616,35 +718,86 @@ class _TrendChart extends StatelessWidget {
         primaryYAxis: yAxis,
         series: <CartesianSeries<TrendPoint, DateTime>>[
           for (var i = 0; i < series.length; i++)
-            if (stacked)
-              StackedColumnSeries<TrendPoint, DateTime>(
-                name: series[i].name,
-                dataSource: series[i].points,
-                xValueMapper: (p, _) => p.x,
-                yValueMapper: (p, _) => p.y,
-                color: series[i].color,
-                width: .7,
-                // Bo goc chi o khoi tren cung (Solar).
-                borderRadius: i == series.length - 1
-                    ? const BorderRadius.vertical(top: Radius.circular(2))
-                    : BorderRadius.zero,
-                animationDuration: 0,
-              )
-            else
-              ColumnSeries<TrendPoint, DateTime>(
-                name: series[i].name,
-                dataSource: series[i].points,
-                xValueMapper: (p, _) => p.x,
-                yValueMapper: (p, _) => p.y,
-                color: series[i].emphasized
-                    ? series[i].color
-                    : series[i].color.withValues(alpha: .7),
-                width: series.length > 1 ? .8 : .6,
-                spacing: .1,
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(2)),
-                animationDuration: 0,
-              ),
+            StackedColumnSeries<TrendPoint, DateTime>(
+              name: series[i].name,
+              dataSource: series[i].points,
+              xValueMapper: (p, _) => p.x,
+              yValueMapper: (p, _) => p.y,
+              color: series[i].color,
+              // Gradient doc nhu chart DAILY cu: dinh sang, chan dam / mo dan.
+              gradient: _columnGradient(series[i].color),
+              width: .7,
+              // Vien cung mau o dinh khoi (net sac, khong bi nhoe vao nen).
+              borderColor: series[i].color.withValues(alpha: .95),
+              borderWidth: 1,
+              // Bo 4px chi o dau tren cung (Solar), chan cot vuong.
+              borderRadius: i == series.length - 1
+                  ? const BorderRadius.vertical(top: Radius.circular(4))
+                  : BorderRadius.zero,
+              animationDuration: 0,
+            ),
         ],
+      );
+    }
+
+    // Con lai: duong. Duong mo / tham chieu ve truoc, duong chinh ve sau
+    // (nam tren cung).
+    bool isMain(TrendSeries s) => s.emphasized && !s.dashed;
+    final mains = series.where(isMain).toList();
+    final ordered = [...series.where((s) => !isMain(s)), ...mains];
+
+    // Nuoc / khi co dung 1 duong chinh (khi; nuoc dang chon 1 fac): to vung
+    // gradient duoi duong. 3 fac cung dam -> chi ve duong (vung chong len
+    // nhau se bi duc mau).
+    final fill = sensor && mains.length == 1;
+
+    CartesianSeries<TrendPoint, DateTime> lineOf(TrendSeries s) {
+      final main = isMain(s);
+      // Daily: cham tron rong tai tung ngay (diem du lieu that, cach nhau xa).
+      final markers = daily && main && sensor
+          ? MarkerSettings(
+              isVisible: true,
+              width: 6,
+              height: 6,
+              color: Ucs.surface,
+              borderColor: s.color,
+              borderWidth: 1.5,
+            )
+          : const MarkerSettings(isVisible: false);
+
+      if (fill && main) {
+        return SplineAreaSeries<TrendPoint, DateTime>(
+          splineType: SplineType.monotonic,
+          name: s.name,
+          dataSource: s.points,
+          xValueMapper: (p, _) => p.x,
+          yValueMapper: (p, _) => p.y,
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [s.color.withValues(alpha: .30), s.color.withValues(alpha: 0)],
+          ),
+          borderColor: s.color,
+          borderWidth: 2,
+          borderDrawMode: BorderDrawMode.top,
+          markerSettings: markers,
+          animationDuration: 0,
+        );
+      }
+
+      // Monotonic: muot nhung khong vuot dinh / day that cua du lieu.
+      return SplineSeries<TrendPoint, DateTime>(
+        splineType: SplineType.monotonic,
+        name: s.name,
+        dataSource: s.points,
+        xValueMapper: (p, _) => p.x,
+        yValueMapper: (p, _) => p.y,
+        // Nuoc khong chon: lam mo de nha may dang chon noi len.
+        color: main || s.dashed ? s.color : s.color.withValues(alpha: .4),
+        width: main ? 2 : (s.dashed ? 1.5 : 1.2),
+        dashArray: s.dashed ? const <double>[5, 4] : null,
+        markerSettings: markers,
+        animationDuration: 0,
       );
     }
 
@@ -653,32 +806,124 @@ class _TrendChart extends StatelessWidget {
       plotAreaBorderWidth: 0,
       enableAxisAnimation: false,
       tooltipBehavior: tooltip,
-      primaryXAxis: DateTimeAxis(
-        dateFormat: DateFormat(range == TrendRange.hourly ? 'HH' : 'HH:mm'),
-        intervalType: range == TrendRange.hourly
-            ? DateTimeIntervalType.hours
-            : DateTimeIntervalType.minutes,
-        labelStyle: axisLabel,
-        majorGridLines: const MajorGridLines(width: 0),
-        majorTickLines: const MajorTickLines(size: 0),
-        axisLine: const AxisLine(color: Ucs.border),
-      ),
+      primaryXAxis: xAxis,
       primaryYAxis: yAxis,
       series: <CartesianSeries<TrendPoint, DateTime>>[
-        for (final s in series)
-          // Monotonic: muot nhung khong vuot dinh / day that cua du lieu.
-          SplineSeries<TrendPoint, DateTime>(
-            splineType: SplineType.monotonic,
-            name: s.name,
-            dataSource: s.points,
-            xValueMapper: (p, _) => p.x,
-            yValueMapper: (p, _) => p.y,
-            color: s.color,
-            width: s.emphasized ? 2 : 1.4,
-            markerSettings: const MarkerSettings(isVisible: false),
-            animationDuration: 0,
-          ),
+        for (final s in ordered) lineOf(s),
+        // Nuoc / khi minutely / hourly: cham "hien tai" o diem cuoi duong chinh.
+        if (sensor && !daily)
+          for (final s in mains)
+            if (s.points.isNotEmpty)
+              ScatterSeries<TrendPoint, DateTime>(
+                name: s.name,
+                dataSource: [s.points.last],
+                xValueMapper: (p, _) => p.x,
+                yValueMapper: (p, _) => p.y,
+                color: s.color,
+                borderColor: Ucs.surface,
+                borderWidth: 2,
+                markerSettings: const MarkerSettings(width: 9, height: 9),
+                enableTooltip: false,
+                animationDuration: 0,
+              ),
       ],
     );
   }
+}
+
+/// Khung bieu do gia khi dang tai: vach luoi + cot (daily) hoac vung song
+/// (minutely / hourly), mau border -> [UcsShimmer] quet sang qua.
+/// Giu dung bo cuc chart that nen khi data ve khong bi "nhay" layout.
+class _ChartSkeleton extends StatelessWidget {
+  final bool columns;
+
+  const _ChartSkeleton({required this.columns});
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    painter: _ChartSkeletonPainter(columns: columns),
+    size: Size.infinite,
+  );
+}
+
+class _ChartSkeletonPainter extends CustomPainter {
+  final bool columns;
+
+  const _ChartSkeletonPainter({required this.columns});
+
+  // Do cao co dinh (khong random) -> skeleton dung yen, chi anh sang chay.
+  static const List<double> _bars = [
+    .55, .62, .48, .70, .66, .58, .74, .69, .52, .61, .78, .72, .60, .67, //
+    .57, .73, .64, .50, .68, .76, .63, .59, .71, .54, .66, .62, .75, .58,
+  ];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const left = 36.0; // cho truc Y
+    const bottom = 20.0; // cho truc X
+    final plot = Rect.fromLTRB(left, 4, size.width, size.height - bottom);
+    final fill = Paint()..color = Ucs.border;
+
+    // Nhan truc Y gia + vach luoi.
+    for (var i = 0; i <= 4; i++) {
+      final y = plot.top + plot.height * i / 4;
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(Rect.fromLTWH(4, y - 4, 24, 8), const Radius.circular(3)),
+        fill,
+      );
+      canvas.drawLine(
+        Offset(plot.left, y),
+        Offset(plot.right, y),
+        Paint()
+          ..color = Ucs.border.withValues(alpha: .6)
+          ..strokeWidth = 1,
+      );
+    }
+
+    if (columns) {
+      final n = _bars.length;
+      final slot = plot.width / n;
+      for (var i = 0; i < n; i++) {
+        final h = plot.height * _bars[i];
+        canvas.drawRRect(
+          RRect.fromRectAndCorners(
+            Rect.fromLTWH(plot.left + slot * i + slot * .18, plot.bottom - h, slot * .64, h),
+            topLeft: const Radius.circular(4),
+            topRight: const Radius.circular(4),
+          ),
+          fill,
+        );
+      }
+    } else {
+      // Vung song mem (2 nhip sin) - goi y "duong theo thoi gian".
+      final path = Path()..moveTo(plot.left, plot.bottom);
+      const steps = 60;
+      for (var i = 0; i <= steps; i++) {
+        final t = i / steps;
+        final y = plot.top +
+            plot.height *
+                (.45 + .18 * math.sin(t * math.pi * 3.2) + .06 * math.sin(t * math.pi * 9));
+        path.lineTo(plot.left + plot.width * t, y);
+      }
+      path
+        ..lineTo(plot.right, plot.bottom)
+        ..close();
+      canvas.drawPath(path, Paint()..color = Ucs.border.withValues(alpha: .7));
+    }
+
+    // Nhan truc X gia.
+    for (var i = 0; i < 6; i++) {
+      final x = plot.left + plot.width * (i + .5) / 6 - 12;
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(x, size.height - 12, 24, 8),
+          const Radius.circular(3),
+        ),
+        fill,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _ChartSkeletonPainter old) => old.columns != columns;
 }

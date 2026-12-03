@@ -245,33 +245,86 @@ class _CardLayout extends StatelessWidget {
   final Widget value;
   final Widget footnote;
 
-  const _CardLayout({required this.title, required this.value, required this.footnote});
+  /// Hinh minh hoa ben phai khoi so (nhiet ke, dong ho...), cao bang khoi so.
+  final Widget? visual;
+
+  /// Dang tai lan dau (chua co so): khoi so -> skeleton shimmer, cross-fade
+  /// sang so that khi co data.
+  final bool loading;
+
+  /// So khoi skeleton tren dong hero (dien: kWh + USD = 2).
+  final int heroBlocks;
+
+  const _CardLayout({
+    required this.title,
+    required this.value,
+    required this.footnote,
+    this.visual,
+    this.loading = false,
+    this.heroBlocks = 1,
+  });
+
+  static Widget _skeleton(int heroBlocks) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < heroBlocks; i++) ...[
+            if (i > 0) const SizedBox(width: 20),
+            UcsSkeleton(width: i == 0 ? 150 : 110, height: 34, radius: 8),
+          ],
+        ],
+      ),
+      const SizedBox(height: 10),
+      const UcsSkeleton(width: 200, height: 12, radius: 4),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        title,
-        const SizedBox(height: 4),
-        Expanded(
-          child: LayoutBuilder(
-            builder: (context, box) => Align(
-              alignment: Alignment.bottomLeft,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.bottomLeft,
-                child: SizedBox(
-                  width: box.maxWidth,
+    final numbers = LayoutBuilder(
+      builder: (context, box) => Align(
+        alignment: Alignment.bottomLeft,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.bottomLeft,
+          child: SizedBox(
+            width: box.maxWidth,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                UcsLoadSwitcher(
+                  loading: loading,
+                  skeleton: _skeleton(heroBlocks),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [value, const SizedBox(height: 6), footnote],
                   ),
                 ),
-              ),
+              ],
             ),
           ),
+        ),
+      ),
+    );
+
+    final v = visual;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        title,
+        const SizedBox(height: 4),
+        Expanded(
+          child: v == null
+              ? numbers
+              : Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [Expanded(child: numbers), const SizedBox(width: 12), v],
+                ),
         ),
       ],
     );
@@ -302,17 +355,36 @@ class _HeroValue extends StatelessWidget {
   }
 }
 
+/// Dong phu duoi so hero. Chu = xam (muted), SO = trang dam -> mat bat
+/// ngay vao gia tri, nhan chi la ngu canh ("min 24.8 · max 39.3").
 class _Footnote extends StatelessWidget {
   final String text;
 
   const _Footnote(this.text);
 
+  /// Chi nhan manh SO LIEU (89,803 / 24.8 / 432), khong nhan manh so ngay
+  /// trong "Dec 1–2".
+  static final _number = RegExp(r'[−-]?\d{1,3}(?:,\d{3})+(?:\.\d+)?|[−-]?\d+\.\d+|\d{3,}');
+
+  static List<InlineSpan> spans(String text) {
+    final label = Ucs.t13(color: Ucs.muted);
+    final value = Ucs.t13(color: Ucs.text, w: FontWeight.w600);
+    final out = <InlineSpan>[];
+    var i = 0;
+    for (final m in _number.allMatches(text)) {
+      if (m.start > i) out.add(TextSpan(text: text.substring(i, m.start), style: label));
+      out.add(TextSpan(text: m.group(0), style: value));
+      i = m.end;
+    }
+    if (i < text.length) out.add(TextSpan(text: text.substring(i), style: label));
+    return out;
+  }
+
   @override
-  Widget build(BuildContext context) => Text(
-    text,
+  Widget build(BuildContext context) => Text.rich(
+    TextSpan(children: spans(text)),
     maxLines: 1,
     overflow: TextOverflow.ellipsis,
-    style: Ucs.t13(color: Ucs.muted),
   );
 }
 
@@ -333,13 +405,18 @@ class _ElectricityBody extends StatelessWidget {
     required this.monthKey,
   });
 
-  /// Co so cung ky: "vs Nov 1–16: 15.2K kWh"; chua co (vd ngay 1): tong thang
-  /// truoc "Nov total 8,286 kWh · 552 USD".
+  /// Co so cung ky: ghi RO CA 2 VE de khop voi pill %:
+  /// "Dec 1–2: 86,750 vs Nov 1–2: 89,803 kWh". So hero (MTD) con gom ca hom
+  /// nay dang chay do nen khong dung de so sanh truc tiep.
+  /// Chua co (vd ngay 1): tong thang truoc "Nov total 8,286 kWh · 552 USD".
   String _footnote() {
     final prevName = monthNameShort(prevMonthKey(monthKey));
     final c = cmp;
     if (c != null) {
-      return 'vs $prevName 1–${c.days}: ${formatNumber(c.previous)} kWh';
+      final curName = monthNameShort(monthKey);
+      final range = c.days == 1 ? '1' : '1–${c.days}';
+      return '$curName $range: ${formatNumber(c.current)}'
+          '  vs  $prevName $range: ${formatNumber(c.previous)} kWh';
     }
     final prev = item?.prevValue;
     if (prev == null) return 'No previous month data';
@@ -354,6 +431,8 @@ class _ElectricityBody extends StatelessWidget {
     final placeholder = loading ? '…' : '—';
 
     return _CardLayout(
+      loading: loading && kwh == null,
+      heroBlocks: 2,
       title: _CardTitle(
         icon: UtilityKind.elec.icon,
         color: UtilityKind.elec.color,
@@ -388,7 +467,13 @@ class _ElectricityBody extends StatelessWidget {
           ],
         ),
       ),
-      footnote: _Footnote(_footnote()),
+      footnote: Tooltip(
+        message: cmp == null
+            ? 'Previous month total'
+            : 'Change % compares the same completed days of both months '
+                '(today is excluded because it is still running).',
+        child: _Footnote(_footnote()),
+      ),
     );
   }
 }
@@ -416,8 +501,15 @@ class _AvgBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final digits = kind == UtilityKind.air ? 2 : 1;
     final avg = item?.avgValue;
+    final water = kind == UtilityKind.water;
+
+    // Hinh minh hoa ben phai: nuoc = nhiet ke, khi = dong ho ap suat.
+    final visual = water
+        ? _Thermometer(avg: avg, min: item?.minValue, max: item?.maxValue)
+        : _PressureGauge(avg: avg, min: item?.minValue, max: item?.maxValue);
 
     return _CardLayout(
+      loading: loading && avg == null,
       title: _CardTitle(
         icon: kind.icon,
         color: kind.color,
@@ -425,9 +517,10 @@ class _AvgBody extends StatelessWidget {
         // Nhiet do nuoc tang = xau; ap suat khi: trung tinh.
         trailing: UcsDeltaPill(
           percent: cmp?.percent,
-          upIsBad: kind == UtilityKind.water ? true : null,
+          upIsBad: water ? true : null,
         ),
       ),
+      visual: visual,
       value: _HeroValue(
         value: avg == null ? (loading ? '…' : '—') : _fixed(avg, digits),
         unit: kind.unit,
@@ -437,6 +530,339 @@ class _AvgBody extends StatelessWidget {
       ),
     );
   }
+}
+
+// ============================================================
+// NHIET KE (nuoc)
+// ============================================================
+
+/// Nhiet ke dung, thang 20–40 °C:
+/// - Ong kinh: nen = gradient vung (xanh -> cam -> do) rat mo -> doc duoc
+///   "vung nao la xau" ngay ca khi chua co so.
+/// - Chat long: cung gradient, dam, dang len toi nhiet do TB.
+/// - Nguong 31 °C: vach do net dut + nhan "31°".
+/// - Min / max thang: 2 tam giac nho ben trai ong.
+class _Thermometer extends StatelessWidget {
+  final double? avg;
+  final double? min;
+  final double? max;
+
+  const _Thermometer({required this.avg, required this.min, required this.max});
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: 'Avg ${_fixed(avg, 1)} °C · min ${_fixed(min, 1)} · max ${_fixed(max, 1)}'
+          ' · limit ${UtilityLimits.waterTemp.toStringAsFixed(0)} °C',
+      child: SizedBox(
+        width: 64,
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(begin: _ThermometerPainter.lo, end: avg ?? _ThermometerPainter.lo),
+          duration: const Duration(milliseconds: 700),
+          curve: Curves.easeOutCubic,
+          builder: (_, v, __) => CustomPaint(
+            painter: _ThermometerPainter(
+              avg: avg == null ? null : v,
+              min: min,
+              max: max,
+              label: Ucs.t11(),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ThermometerPainter extends CustomPainter {
+  static const double lo = 20;
+  static const double hi = 40;
+
+  final double? avg;
+  final double? min;
+  final double? max;
+  final TextStyle label;
+
+  const _ThermometerPainter({
+    required this.avg,
+    required this.min,
+    required this.max,
+    required this.label,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const tubeW = 12.0;
+    const bulbR = 11.0;
+    final cx = size.width / 2 - 4;
+    final bulbC = Offset(cx, size.height - bulbR - 1);
+    const top = 3.0;
+    final bottom = bulbC.dy - bulbR + 3;
+    final h = bottom - top;
+
+    double yOf(double v) => bottom - ((v - lo) / (hi - lo)).clamp(0.0, 1.0) * h;
+
+    final limitY = yOf(UtilityLimits.waterTemp);
+    final nearY = yOf(UtilityLimits.waterTemp - UtilityLimits.waterNearBand);
+
+    // Gradient vung theo chieu doc (dung chung cho nen + chat long).
+    Shader zone(double alpha) => LinearGradient(
+      begin: Alignment.bottomCenter,
+      end: Alignment.topCenter,
+      colors: [
+        Ucs.water.withValues(alpha: alpha),
+        Ucs.water.withValues(alpha: alpha),
+        Ucs.warn.withValues(alpha: alpha),
+        Ucs.limit.withValues(alpha: alpha),
+      ],
+      stops: [
+        0,
+        ((size.height - nearY) / size.height).clamp(0.0, 1.0),
+        ((size.height - limitY) / size.height).clamp(0.0, 1.0),
+        1,
+      ],
+    ).createShader(Offset.zero & size);
+
+    final tubeRect = Rect.fromLTRB(cx - tubeW / 2, top, cx + tubeW / 2, bulbC.dy);
+    final tube = RRect.fromRectAndRadius(tubeRect, const Radius.circular(tubeW / 2));
+
+    // Vo kinh: nen toi + vien mảnh.
+    final glass = Path()
+      ..addRRect(tube)
+      ..addOval(Rect.fromCircle(center: bulbC, radius: bulbR));
+    canvas.drawPath(glass, Paint()..color = const Color(0xFF0F141A));
+    canvas.drawPath(
+      glass,
+      Paint()
+        ..color = Ucs.border
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2,
+    );
+
+    // Nen vung mo trong ong.
+    final inner = RRect.fromRectAndRadius(tubeRect.deflate(3), const Radius.circular(3));
+    canvas.drawRRect(inner, Paint()..shader = zone(.16));
+
+    // Chat long.
+    final a = avg;
+    final liquid = Paint()..shader = zone(1);
+    canvas.drawCircle(bulbC, bulbR - 3, liquid);
+    if (a != null && a.isFinite) {
+      final y = yOf(a);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTRB(inner.left, y, inner.right, bulbC.dy),
+          const Radius.circular(3),
+        ),
+        liquid,
+      );
+    }
+    // Phan quang kinh.
+    canvas.drawLine(
+      Offset(cx - tubeW / 2 + 3.5, top + 6),
+      Offset(cx - tubeW / 2 + 3.5, bulbC.dy - 8),
+      Paint()
+        ..color = Colors.white.withValues(alpha: .10)
+        ..strokeWidth = 1.5
+        ..strokeCap = StrokeCap.round,
+    );
+
+    // Nguong: net dut do cat ngang + nhan.
+    final dash = Paint()
+      ..color = Ucs.limit
+      ..strokeWidth = 1.5;
+    for (var x = cx - tubeW / 2 - 4; x < cx + tubeW / 2 + 4; x += 4) {
+      canvas.drawLine(Offset(x, limitY), Offset(x + 2.5, limitY), dash);
+    }
+    _text(
+      canvas,
+      '${UtilityLimits.waterTemp.toStringAsFixed(0)}°',
+      Offset(cx + tubeW / 2 + 6, limitY),
+      label.copyWith(color: Ucs.limit, fontWeight: FontWeight.w700),
+    );
+
+    // Min / max: tam giac nho ben trai, chi vao ong.
+    void marker(double v) {
+      final y = yOf(v);
+      final x = cx - tubeW / 2 - 3;
+      canvas.drawPath(
+        Path()
+          ..moveTo(x, y)
+          ..lineTo(x - 5, y - 3.5)
+          ..lineTo(x - 5, y + 3.5)
+          ..close(),
+        Paint()..color = Ucs.muted.withValues(alpha: .8),
+      );
+    }
+
+    final mn = min, mx = max;
+    if (mn != null && mn.isFinite) marker(mn);
+    if (mx != null && mx.isFinite) marker(mx);
+  }
+
+  @override
+  bool shouldRepaint(covariant _ThermometerPainter old) =>
+      old.avg != avg || old.min != min || old.max != max;
+}
+
+/// Ve chu canh giua theo truc doc tai [at] (canh trai).
+void _text(Canvas canvas, String s, Offset at, TextStyle style, {bool alignRight = false}) {
+  final tp = TextPainter(
+    text: TextSpan(text: s, style: style),
+    textDirection: TextDirection.ltr,
+  )..layout();
+  tp.paint(canvas, Offset(alignRight ? at.dx - tp.width : at.dx, at.dy - tp.height / 2));
+}
+
+// ============================================================
+// DONG HO AP SUAT (khi)
+// ============================================================
+
+/// Dong ho 240° thang 3–8 kg/cm²:
+/// - Cung nen mảnh + cung tien do (gradient tim) tu 3 den gia tri TB.
+/// - Cham sang o dau cung = vi tri TB (thay kim - gon, hien dai hon).
+/// - Vach do = nguong 5; 2 vach nho = min / max thang.
+class _PressureGauge extends StatelessWidget {
+  final double? avg;
+  final double? min;
+  final double? max;
+
+  const _PressureGauge({required this.avg, required this.min, required this.max});
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: 'Avg ${_fixed(avg, 2)} kg/cm² · min ${_fixed(min, 2)} · max ${_fixed(max, 2)}'
+          ' · limit ${_fixed(UtilityLimits.now(UtilityKind.air), 0)}',
+      child: AspectRatio(
+        aspectRatio: 1.15,
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(begin: _GaugePainter.lo, end: avg ?? _GaugePainter.lo),
+          duration: const Duration(milliseconds: 700),
+          curve: Curves.easeOutCubic,
+          builder: (_, v, __) => CustomPaint(
+            painter: _GaugePainter(
+              avg: avg == null ? null : v,
+              min: min,
+              max: max,
+              label: Ucs.t11(),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _GaugePainter extends CustomPainter {
+  static const double lo = 3;
+  static const double hi = 8;
+
+  /// Cung 240°, mo phia duoi.
+  static const double _start = math.pi * 5 / 6;
+  static const double _sweep = math.pi * 4 / 3;
+
+  final double? avg;
+  final double? min;
+  final double? max;
+  final TextStyle label;
+
+  const _GaugePainter({
+    required this.avg,
+    required this.min,
+    required this.max,
+    required this.label,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const stroke = 6.0;
+    final r = math.min(size.width, size.height * 1.15) / 2 - stroke;
+    final c = Offset(size.width / 2, size.height / 2 + 2);
+    final rect = Rect.fromCircle(center: c, radius: r);
+
+    double angleOf(double v) => _start + ((v - lo) / (hi - lo)).clamp(0.0, 1.0) * _sweep;
+    Offset at(double angle, double radius) =>
+        c + Offset(math.cos(angle), math.sin(angle)) * radius;
+
+    Paint arc(double w) => Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = w
+      ..strokeCap = StrokeCap.round;
+
+    // Nen cung.
+    canvas.drawArc(rect, _start, _sweep, false, arc(stroke)..color = Ucs.border);
+
+    // Tien do 3 -> TB.
+    final v = avg;
+    if (v != null && v.isFinite) {
+      final end = angleOf(v);
+      canvas.drawArc(
+        rect,
+        _start,
+        end - _start,
+        false,
+        arc(stroke)
+          ..shader = SweepGradient(
+            startAngle: _start,
+            endAngle: _start + _sweep,
+            colors: [Ucs.air.withValues(alpha: .35), Ucs.air],
+            tileMode: TileMode.clamp,
+          ).createShader(rect),
+      );
+
+      // Cham dau cung + quang sang.
+      final p = at(end, r);
+      canvas.drawCircle(
+        p,
+        7,
+        Paint()
+          ..color = Ucs.air.withValues(alpha: .35)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+      );
+      canvas.drawCircle(p, 5, Paint()..color = Colors.white);
+      canvas.drawCircle(p, 3, Paint()..color = Ucs.air);
+    }
+
+    // Min / max: vach mảnh phia ngoai cung.
+    final tick = Paint()
+      ..color = Ucs.muted.withValues(alpha: .8)
+      ..strokeWidth = 1.5
+      ..strokeCap = StrokeCap.round;
+    for (final m in [min, max]) {
+      if (m == null || !m.isFinite) continue;
+      final a = angleOf(m);
+      canvas.drawLine(at(a, r + stroke / 2 + 1), at(a, r + stroke / 2 + 5), tick);
+    }
+
+    // Nguong: vach do cat ngang cung.
+    final limit = UtilityLimits.now(UtilityKind.air);
+    if (limit != null) {
+      final a = angleOf(limit);
+      canvas.drawLine(
+        at(a, r - stroke / 2 - 2),
+        at(a, r + stroke / 2 + 2),
+        Paint()
+          ..color = Ucs.limit
+          ..strokeWidth = 2
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+
+    // Nhan 2 dau + don vi o giua day.
+    _text(canvas, lo.toStringAsFixed(0), at(_start, r) + const Offset(-2, 9), label);
+    _text(
+      canvas,
+      hi.toStringAsFixed(0),
+      at(_start + _sweep, r) + const Offset(2, 9),
+      label,
+      alignRight: true,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _GaugePainter old) =>
+      old.avg != avg || old.min != min || old.max != max;
 }
 
 // ============================================================
@@ -547,6 +973,8 @@ class _SolarKpiCardState extends State<_SolarKpiCard> {
       accent: Ucs.solar,
       onTap: _openDetail,
       child: _CardLayout(
+        // Lan dau chua co data (va chua loi) -> skeleton.
+        loading: data == null && !_error,
         title: _CardTitle(
           icon: Icons.wb_sunny_outlined,
           color: Ucs.solar,
@@ -555,27 +983,30 @@ class _SolarKpiCardState extends State<_SolarKpiCard> {
               ? const Icon(Icons.error_outline_rounded, size: 14, color: Ucs.warn)
               : null,
         ),
-        // Donut 40px: cao ngang so hero, khong lam card cao hon.
-        value: Row(
-          children: [
-            Expanded(
-              child: _HeroValue(value: formatNumber(data?.solarKwh), unit: 'kWh'),
-            ),
-            const SizedBox(width: 10),
-            SizedBox.square(
-              dimension: 40,
-              child: CustomPaint(
-                painter: _DonutPainter(percent: share ?? 0),
-                child: Center(
-                  child: Text(
-                    share == null ? '—' : '${share.toStringAsFixed(0)}%',
-                    style: Ucs.t11(color: Ucs.text, w: FontWeight.w600),
-                  ),
+        // Vong "mat troi" ben phai: % solar tren tong tieu thu, gradient
+        // emerald -> lime (cung gradient voi cot Solar / bang xep hang).
+        visual: Tooltip(
+          message: 'Solar share of total usage this month',
+          child: AspectRatio(
+            aspectRatio: 1,
+            child: CustomPaint(
+              painter: _DonutPainter(percent: share ?? 0),
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      share == null ? '—' : '${share.toStringAsFixed(0)}%',
+                      style: Ucs.t15(color: Ucs.solar),
+                    ),
+                    Text('solar', style: Ucs.t11()),
+                  ],
                 ),
               ),
             ),
-          ],
+          ),
         ),
+        value: _HeroValue(value: formatNumber(data?.solarKwh), unit: 'kWh'),
         footnote: _SolarFootnote(data: data, site: widget.site, monthKey: widget.monthKey),
       ),
     );
@@ -610,14 +1041,22 @@ class _SolarFootnote extends StatelessWidget {
       message: 'Estimate: ${formatNumber(data!.solarKwh)} kWh solar × '
           '${price.toStringAsFixed(3)} USD/kWh (avg grid price this month)'
           '${elec.priceMissing ? ' · some hours have no price' : ''}',
+      // Tien tiet kiem la diem nhan: icon la xanh + so trang dam (khong to
+      // ca cum chu mau neon - kho doc, kem chuyen nghiep).
       child: Text.rich(
         TextSpan(
           children: [
-            TextSpan(
-              text: '≈ ${formatNumber(saved)} USD saved',
-              style: Ucs.t13(color: Ucs.solar, w: FontWeight.w600),
+            const WidgetSpan(
+              alignment: PlaceholderAlignment.middle,
+              child: Padding(
+                padding: EdgeInsets.only(right: 5),
+                child: Icon(Icons.savings_outlined, size: 14, color: Ucs.solar),
+              ),
             ),
-            TextSpan(text: '  ·  $rest', style: Ucs.t13(color: Ucs.muted)),
+            TextSpan(text: formatNumber(saved), style: Ucs.t13(w: FontWeight.w700)),
+            TextSpan(text: ' USD saved', style: Ucs.t13(color: Ucs.muted)),
+            TextSpan(text: '   ·   ', style: Ucs.t13(color: Ucs.border)),
+            ..._Footnote.spans(rest),
           ],
         ),
         maxLines: 1,
@@ -634,7 +1073,7 @@ class _DonutPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    const stroke = 5.0;
+    const stroke = 6.0;
     final rect = Rect.fromCircle(
       center: size.center(Offset.zero),
       radius: math.min(size.width, size.height) / 2 - stroke / 2,
@@ -660,7 +1099,13 @@ class _DonutPainter extends CustomPainter {
       sweep,
       false,
       Paint()
-        ..color = Ucs.solar
+        // Gradient chay theo cung (bat dau o dinh -pi/2).
+        ..shader = SweepGradient(
+          startAngle: 0,
+          endAngle: sweep,
+          colors: Ucs.solarGradient,
+          transform: const GradientRotation(-math.pi / 2),
+        ).createShader(rect)
         ..style = PaintingStyle.stroke
         ..strokeWidth = stroke
         ..strokeCap = StrokeCap.round,

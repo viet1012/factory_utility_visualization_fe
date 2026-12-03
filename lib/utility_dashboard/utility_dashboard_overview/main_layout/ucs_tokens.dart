@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 /// Style tokens cua man MAIN (Utility Control System).
 ///
-/// - Chi 4 co chu: 11 / 13 / 18 / 24.
+/// - Co chu: 11 / 13 / 15 / 18 / 24 / 36 (15 cho so trong bang / legend tren TV).
 /// - Khong glow, khong nen gradient / to mau cho card; mau utility chi dung
 ///   cho diem nhan (vien card dang chon, duong chart, cham trang thai...).
 abstract final class Ucs {
@@ -16,7 +16,40 @@ abstract final class Ucs {
   static const Color elec = Color(0xFFF5B544);
   static const Color water = Color(0xFF38BDF8);
   static const Color air = Color(0xFFA78BFA);
-  static const Color solar = Color(0xFFD9E36B);
+  /// Solar: 1 mau duy nhat cho ca man (KPI, bang xep hang, chart) - lime
+  /// giong chart DAILY cu. Dung kem [solarDeep] cho gradient.
+  static const Color solar = Color(0xFF76FF03);
+  static const Color solarDeep = Color(0xFF10B981);
+
+  /// Gradient Solar chuan (emerald -> lime) - thanh ngang, vong, cot.
+  static const List<Color> solarGradient = [solarDeep, solar];
+
+  // ---------------------------------------------------------------- chart
+  // Mau series cho bieu do - da chay dataviz validate_palette.js tren nen
+  // toi #141A21 (lightness band 0.48-0.70, chroma, CVD, contrast deu PASS).
+  // Mau utility o tren (elec / water / air) qua sang de to cot tren nen toi,
+  // nen chart dung bac dam hon cung sac.
+
+  /// Dien (luoi) - amber dam.
+  static const Color chartElec = Color(0xFFD28E05);
+
+  /// Solar - xanh la ma (lime) giong chart DAILY cu
+  /// (utility_daily_electricity_chart.dart: 0x..76FF03).
+  static const Color chartSolar = solar;
+
+  /// Day gradient cot Solar (lime -> emerald) giong chart DAILY cu.
+  static const Color chartSolarDeep = solarDeep;
+
+  /// Khi nen - tim.
+  static const Color chartAir = Color(0xFF9887EF);
+
+  /// Duong tham chieu (Hom qua) - xam trung tinh, ve net dut.
+  static const Color chartRef = Color(0xFF6B7480);
+
+  /// 3 nha may (bieu do nuoc): blue / aqua / orange - dat ca 3 cap (all-pairs).
+  static const Color chartFacA = Color(0xFF338CED);
+  static const Color chartFacB = Color(0xFF00A888);
+  static const Color chartFacC = Color(0xFFE76624);
 
   static const Color good = Color(0xFF3FB68B);
   static const Color warn = Color(0xFFF08A3C);
@@ -55,6 +88,10 @@ abstract final class Ucs {
   /// 13: noi dung, nhan card.
   static TextStyle t13({Color color = text, FontWeight w = FontWeight.w500}) =>
       _style(13, w, color);
+
+  /// 15: so trong bang / legend tren TV (giua 13 va 18).
+  static TextStyle t15({Color color = text, FontWeight w = FontWeight.w600}) =>
+      _style(15, w, color);
 
   /// 18: tieu de, gia tri phu.
   static TextStyle t18({Color color = text, FontWeight w = FontWeight.w600}) =>

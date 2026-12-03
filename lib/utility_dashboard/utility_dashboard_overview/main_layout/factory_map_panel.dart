@@ -9,6 +9,7 @@ import '../../utility_catalog/providers/latest_provider.dart';
 import '../../utility_dashboard_fac_details/api/utility_facade_service.dart';
 import '../../utility_dashboard_fac_details/screens/utility_fac_detail_screen.dart';
 import '../models/energy_monthly_summary.dart';
+import '../models/utility_daily_dashboard_response.dart';
 import '../providers/monthly_summary_store.dart';
 import '../utility_dashboard_overview_widgets/factory_map_with_rain.dart';
 import 'factory_zones.dart';
@@ -18,6 +19,15 @@ import 'ucs_tokens.dart';
 import 'ucs_widgets.dart';
 
 const double _kDockHeight = 84;
+
+/// Footer KVH cao hon dock: so lon (18) doc duoc tu xa tren TV.
+const double _kFooterHeight = 96;
+
+/// Tong solar thang tu daily dien; null = chua co du lieu daily.
+double? _solarMtd(List<UtilityDailyElectricityPoint>? rows) {
+  if (rows == null || rows.isEmpty) return null;
+  return rows.fold<double>(0, (s, r) => s + (r.solarKwh.isFinite ? r.solarKwh : 0));
+}
 
 String _num(double? v, UtilityKind kind) {
   if (v == null || !v.isFinite) return '—';
@@ -269,6 +279,20 @@ class _FactoryMapPanelState extends State<FactoryMapPanel> {
                   child: _RankPanel(
                     utility: widget.utility,
                     selected: selected,
+                    // Chua co so nao + dang tai -> skeleton thay vi "No data".
+                    loading: switch (widget.utility) {
+                      UtilityKind.elec =>
+                        facKwh.values.every((v) => v == null) &&
+                            FactoryId.values.any((f) => summaries.isLoading(f.facId, month)),
+                        _ => kvhMinute == null && series.isLoading(SeriesKey.minute('KVH')),
+                    },
+                    // Dien: solar MTD tung fac = tong solarKwh daily cua thang.
+                    solar: widget.utility == UtilityKind.elec
+                        ? {
+                            for (final f in FactoryId.values)
+                              f: _solarMtd(series.daily(f.facId, month)?.electricity),
+                          }
+                        : const {},
                     values: {
                       for (final f in FactoryId.values)
                         f: switch (widget.utility) {
@@ -307,7 +331,7 @@ class _FactoryMapPanelState extends State<FactoryMapPanel> {
                     left: 0,
                     right: 0,
                     bottom: 0,
-                    height: _kDockHeight,
+                    height: _kFooterHeight,
                     child: _SiteFooter(
                       utility: widget.utility,
                       kwh: facKwh,
@@ -718,12 +742,55 @@ class _PaintedLetter extends StatelessWidget {
 ///
 /// Nuoc: thanh = nhiet do tren thang 27–31 °C (cam khi gan nguong).
 /// Khi: thanh = ap suat so voi xuong cao nhat.
+///
+/// Dien: thay bang [_EnergyMix] (co cau, khong lap lai so kWh tren mai).
 class _RankPanel extends StatelessWidget {
   final UtilityKind utility;
   final Map<FactoryId, double?> values;
   final FactoryId? selected;
 
-  const _RankPanel({required this.utility, required this.values, required this.selected});
+  /// Solar MTD theo fac (chi dien; rong = khong hien dong solar).
+  final Map<FactoryId, double?> solar;
+
+  /// Lan dau chua co so -> skeleton shimmer.
+  final bool loading;
+
+  const _RankPanel({
+    required this.utility,
+    required this.values,
+    required this.selected,
+    this.solar = const {},
+    this.loading = false,
+  });
+
+  /// Skeleton cung bo cuc bang that (tieu de + 3 dong / 2 thanh).
+  Widget _skeleton() => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const UcsSkeleton(width: 160, height: 12, radius: 4),
+      const SizedBox(height: 14),
+      if (utility == UtilityKind.elec) ...[
+        const UcsSkeleton(height: 26),
+        const SizedBox(height: 18),
+        const UcsSkeleton(width: 140, height: 12, radius: 4),
+        const SizedBox(height: 10),
+        const UcsSkeleton(height: 12),
+      ] else
+        for (var i = 0; i < 3; i++) ...[
+          if (i > 0) const SizedBox(height: 10),
+          const Row(
+            children: [
+              UcsSkeleton(width: 24, height: 24, radius: 5),
+              SizedBox(width: 10),
+              Expanded(child: UcsSkeleton(height: 8, radius: 4)),
+              SizedBox(width: 12),
+              UcsSkeleton(width: 80, height: 14, radius: 4),
+            ],
+          ),
+        ],
+    ],
+  );
 
   String get _caption => switch (utility) {
     UtilityKind.elec => 'SHARE OF KVH · MTD',
@@ -736,6 +803,11 @@ class _RankPanel extends StatelessWidget {
     final known = values.values.whereType<double>().toList();
     final total = known.fold<double>(0, (s, v) => s + v);
     final maxV = known.isEmpty ? 0.0 : known.reduce((a, b) => a > b ? a : b);
+
+    final solarAb = _sharedAb(solar[FactoryId.a], solar[FactoryId.b]);
+    final solarC = solar[FactoryId.c];
+    final showSolar =
+        utility == UtilityKind.elec && ((solarAb ?? 0) > 0 || (solarC ?? 0) > 0);
 
     final rows = FactoryId.values.toList()
       ..sort((a, b) => (values[b] ?? double.negativeInfinity)
@@ -759,29 +831,78 @@ class _RankPanel extends StatelessWidget {
         : utility.color;
 
     return Container(
-      width: 272,
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      // Rong hon + chu lon hon: doc duoc tu xa tren TV treo tuong.
+      width: 330,
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
       decoration: BoxDecoration(
-        color: Ucs.bg.withValues(alpha: .82),
+        color: Ucs.bg.withValues(alpha: .86),
         borderRadius: BorderRadius.circular(Ucs.radiusControl),
         border: Border.all(color: Ucs.border),
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            _caption,
-            style: Ucs.t11(color: Ucs.muted, w: FontWeight.w600).copyWith(letterSpacing: .8),
+      // Dien: kWh / USD tung fac da in tren mai -> bang khong lap lai so,
+      // chi noi "co cau": ty trong 3 fac + luoi vs solar.
+      child: AnimatedSize(
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOutCubic,
+        alignment: Alignment.topCenter,
+        child: UcsLoadSwitcher(
+          loading: loading,
+          skeleton: _skeleton(),
+          child: _content(
+            rows: rows,
+            fraction: fraction,
+            barColor: barColor,
+            total: total,
+            showSolar: showSolar,
+            solarAb: solarAb,
+            solarC: solarC,
           ),
-          const SizedBox(height: 8),
-          for (final f in rows) ...[
-            _rankRow(f, values[f], fraction, barColor, total),
-            if (f != rows.last) const SizedBox(height: 6),
-          ],
-        ],
+        ),
       ),
     );
+  }
+
+  Widget _content({
+    required List<FactoryId> rows,
+    required double Function(double) fraction,
+    required Color Function(double) barColor,
+    required double total,
+    required bool showSolar,
+    required double? solarAb,
+    required double? solarC,
+  }) {
+    return utility == UtilityKind.elec
+          ? _EnergyMix(
+              grid: values,
+              selected: selected,
+              solarAb: showSolar ? solarAb : null,
+              solarC: showSolar ? solarC : null,
+            )
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _caption,
+                  style: Ucs.t13(color: Ucs.muted, w: FontWeight.w600).copyWith(letterSpacing: .6),
+                ),
+                const SizedBox(height: 10),
+                for (final f in rows) ...[
+                  _rankRow(f, values[f], fraction, barColor, total),
+                  if (f != rows.last) const SizedBox(height: 8),
+                ],
+              ],
+            );
+  }
+
+  /// A + B dung chung 1 he solar. Neu daily A va B tra cung mot so (BE gan
+  /// san luong chung cho ca 2 fac) thi chi lay 1 lan; khac nhau thi cong lai.
+  static double? _sharedAb(double? a, double? b) {
+    if (a == null) return b;
+    if (b == null) return a;
+    final hi = a > b ? a : b;
+    final same = (a - b).abs() <= hi * .005;
+    return same ? hi : a + b;
   }
 
   Widget _rankRow(
@@ -792,30 +913,29 @@ class _RankPanel extends StatelessWidget {
     double total,
   ) {
     final isSel = f == selected;
-    final valueText = v == null ? '—' : '${_num(v, utility)} ${utility.unit}';
 
     return Row(
       children: [
         Container(
-          width: 20,
-          height: 20,
+          width: 24,
+          height: 24,
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: isSel ? utility.color : Colors.transparent,
-            borderRadius: BorderRadius.circular(4),
+            borderRadius: BorderRadius.circular(5),
             border: Border.all(color: isSel ? utility.color : Ucs.muted.withValues(alpha: .6)),
           ),
           child: Text(
             f.name.toUpperCase(),
-            style: Ucs.t11(color: isSel ? Ucs.bg : Ucs.text, w: FontWeight.w700),
+            style: Ucs.t13(color: isSel ? Ucs.bg : Ucs.text, w: FontWeight.w700),
           ),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: 10),
         Expanded(
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(3),
+            borderRadius: BorderRadius.circular(4),
             child: SizedBox(
-              height: 6,
+              height: 8,
               child: Stack(
                 fit: StackFit.expand,
                 children: [
@@ -831,29 +951,394 @@ class _RankPanel extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: 12),
         SizedBox(
-          width: 96,
-          child: Text(
-            valueText,
+          width: 116,
+          child: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(text: _num(v, utility), style: Ucs.t15()),
+                if (v != null) TextSpan(text: ' ${utility.unit}', style: Ucs.t11()),
+              ],
+            ),
             textAlign: TextAlign.right,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: Ucs.t13(w: FontWeight.w600),
           ),
         ),
         if (utility == UtilityKind.elec) ...[
           const SizedBox(width: 8),
           SizedBox(
-            width: 34,
+            width: 40,
             child: Text(
               v == null || total <= 0 ? '' : '${(v / total * 100).round()}%',
               textAlign: TextAlign.right,
-              style: Ucs.t11(),
+              style: Ucs.t13(color: Ucs.muted, w: FontWeight.w600),
             ),
           ),
         ],
       ],
+    );
+  }
+}
+
+/// Bang "ENERGY MIX" (dien, goc phai ban do). So kWh / USD tung fac DA in
+/// tren mai nen bang khong lap lai, ma tra loi 2 cau hoi khac:
+///
+///   ENERGY MIX · MTD                    114.0K kWh used
+///   By factory
+///   [ B 44%          | A 30%       | C 26%      ]
+///   Grid vs Solar
+///   [ ⚡ Grid 89%                       | ☀ 11% ]
+///   ● A + B shared  8,424          ● C  4,135  kWh
+///
+/// A + B dung chung 1 he solar nen gop 1 nhom.
+class _EnergyMix extends StatelessWidget {
+  /// kWh luoi MTD theo fac.
+  final Map<FactoryId, double?> grid;
+  final FactoryId? selected;
+
+  /// Solar MTD: he chung A + B va C (null = khong co du lieu solar).
+  final double? solarAb;
+  final double? solarC;
+
+  const _EnergyMix({
+    required this.grid,
+    required this.selected,
+    required this.solarAb,
+    required this.solarC,
+  });
+
+  static const double _barH = 26;
+
+  /// Do dam mau amber theo thu hang (fac dung nhieu nhat dam nhat).
+  static const List<double> _rankAlpha = [1, .7, .45];
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = [
+      for (final f in FactoryId.values)
+        if ((grid[f] ?? 0) > 0) (f, grid[f]!),
+    ]..sort((a, b) => b.$2.compareTo(a.$2));
+
+    final gridTotal = rows.fold<double>(0, (s, r) => s + r.$2);
+    final ab = (solarAb ?? 0) > 0 ? solarAb! : 0.0;
+    final c = (solarC ?? 0) > 0 ? solarC! : 0.0;
+    final solarTotal = ab + c;
+    final used = gridTotal + solarTotal;
+    final hasSolar = solarTotal > 0;
+
+    int flexOf(double v, double total) =>
+        total <= 0 ? 1 : (v / total * 1000).round().clamp(60, 1000);
+
+    String pct(double v, double total) {
+      if (total <= 0) return '—';
+      final p = v / total * 100;
+      return '${p.toStringAsFixed(p < 10 ? 1 : 0)}%';
+    }
+
+    Widget caption(String text) => Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Text(text, style: Ucs.t13(color: Ucs.muted)),
+    );
+
+    // ---- Thanh 1: ty trong luoi theo fac ----
+    final shareBar = _SegmentBar(
+      children: [
+        for (var i = 0; i < rows.length; i++)
+          () {
+            final (f, v) = rows[i];
+            // Dang chon 1 fac: fac do sang, con lai mo; chua chon: theo hang.
+            final alpha = selected == null
+                ? _rankAlpha[i.clamp(0, _rankAlpha.length - 1)]
+                : (f == selected ? 1.0 : .3);
+            final onBright = alpha >= .7;
+            return _Segment(
+              flex: flexOf(v, gridTotal),
+              color: Ucs.elec.withValues(alpha: alpha),
+              tooltip: '${f.label}: ${formatNumber(v)} kWh grid (${pct(v, gridTotal)} of KVH)',
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: f.name.toUpperCase(),
+                      style: Ucs.t15(color: onBright ? Ucs.bg : Ucs.text, w: FontWeight.w700),
+                    ),
+                    TextSpan(
+                      text: '  ${pct(v, gridTotal)}',
+                      style: Ucs.t13(
+                        color: onBright ? Ucs.bg.withValues(alpha: .8) : Ucs.text,
+                        w: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }(),
+      ],
+    );
+
+    // ---- Solar coverage (progress) ----
+    // 1 cau tra loi: "solar dang gánh bao nhieu % dien?". Phan con lai cua
+    // track chinh la luoi -> khong can thanh Grid rieng.
+    final coverage = used <= 0 ? 0.0 : (solarTotal / used).clamp(0.0, 1.0);
+    Widget solarLegend(Color dot, String label, String? note, double v) => Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      children: [
+        Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 6),
+        Text(label, style: Ucs.t13(w: FontWeight.w600)),
+        if (note != null) Text(' $note', style: Ucs.t11()),
+        const SizedBox(width: 8),
+        Text(formatNumber(v), style: Ucs.t15(color: Ucs.solar)),
+      ],
+    );
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            Expanded(
+              child: Text(
+                'ENERGY MIX · MTD',
+                style: Ucs.t13(color: Ucs.muted, w: FontWeight.w600).copyWith(letterSpacing: .6),
+              ),
+            ),
+            Text(used <= 0 ? '—' : compactAxis(used), style: Ucs.t18()),
+            Text(' kWh used', style: Ucs.t11()),
+          ],
+        ),
+        const SizedBox(height: 12),
+        caption('By factory'),
+        if (rows.isEmpty)
+          Text('No data', style: Ucs.t13(color: Ucs.muted))
+        else
+          shareBar,
+        if (hasSolar) ...[
+          const SizedBox(height: 14),
+          _SolarCoverage(
+            coverage: coverage,
+            solarKwh: solarTotal,
+            gridKwh: gridTotal,
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              if (ab > 0) solarLegend(Ucs.solar, 'A + B', 'shared', ab),
+              const Spacer(),
+              if (c > 0) solarLegend(Ucs.solar.withValues(alpha: .5), 'C', null, c),
+              Text(' kWh', style: Ucs.t11()),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// Progress "Solar coverage": % dien do solar cung cap tren tong tieu thu.
+///
+///   ☀ SOLAR COVERAGE                         11%
+///   [██████▌·········|·········|·········|·········]
+///   12,560 kWh solar          101,478 kWh grid ⚡
+///
+/// - Fill = gradient solar + cham sang o dau (diem "dang o day").
+/// - Track = mau luoi rat nhat: phan chua phu chinh la dien luoi.
+/// - Vach 25 / 50 / 75 % giup uoc luong nhanh tu xa.
+/// - Fill chay tu 0 lan dau, sau do truot tu gia tri cu sang moi (500 ms)
+///   khi so lieu thay doi - mat de bat su thay doi, polling khong lam giat.
+class _SolarCoverage extends StatelessWidget {
+  final double coverage;
+  final double solarKwh;
+  final double gridKwh;
+
+  const _SolarCoverage({
+    required this.coverage,
+    required this.solarKwh,
+    required this.gridKwh,
+  });
+
+  static const double _h = 12;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = coverage * 100;
+
+    return Tooltip(
+      message: 'Solar covers ${p.toStringAsFixed(1)}% of KVH electricity this month'
+          '\n${formatNumber(solarKwh)} kWh solar + ${formatNumber(gridKwh)} kWh grid'
+          '\nFAC A and FAC B share one solar system',
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              const Icon(Icons.wb_sunny_rounded, size: 16, color: Ucs.solar),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  'SOLAR COVERAGE',
+                  style: Ucs.t13(color: Ucs.muted, w: FontWeight.w600).copyWith(letterSpacing: .6),
+                ),
+              ),
+              Text(
+                p.toStringAsFixed(p < 10 ? 1 : 0),
+                style: Ucs.t24(color: Ucs.solar).copyWith(height: 1),
+              ),
+              Text('%', style: Ucs.t13(color: Ucs.solar, w: FontWeight.w600)),
+            ],
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: _h,
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: coverage),
+              duration: const Duration(milliseconds: 500),
+              curve: Curves.easeOutCubic,
+              builder: (_, v, __) => CustomPaint(painter: _CoveragePainter(v)),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Text(formatNumber(solarKwh), style: Ucs.t13(color: Ucs.solar, w: FontWeight.w600)),
+              Text(' kWh solar', style: Ucs.t11()),
+              const Spacer(),
+              Text(formatNumber(gridKwh), style: Ucs.t13(color: Ucs.elec, w: FontWeight.w600)),
+              Text(' kWh grid', style: Ucs.t11()),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CoveragePainter extends CustomPainter {
+  final double value;
+
+  const _CoveragePainter(this.value);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = Radius.circular(size.height / 2);
+    final track = RRect.fromRectAndRadius(Offset.zero & size, r);
+
+    // Track = dien luoi (amber rat nhat) + vien mảnh.
+    canvas.drawRRect(track, Paint()..color = Ucs.elec.withValues(alpha: .12));
+    canvas.drawRRect(
+      track,
+      Paint()
+        ..color = Ucs.elec.withValues(alpha: .25)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1,
+    );
+
+    // Vach 25 / 50 / 75 %.
+    final tick = Paint()
+      ..color = Ucs.muted.withValues(alpha: .35)
+      ..strokeWidth = 1;
+    for (final t in const [.25, .5, .75]) {
+      final x = size.width * t;
+      canvas.drawLine(Offset(x, 3), Offset(x, size.height - 3), tick);
+    }
+
+    if (value <= 0) return;
+
+    // Fill toi thieu = chieu cao (de luon thay vien tron du % rat nho).
+    final raw = size.width * value;
+    final w = raw < size.height ? size.height : raw;
+    final fillRect = Rect.fromLTWH(0, 0, w, size.height);
+
+    // Quang sang mo duoi fill.
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(fillRect.inflate(1.5), r),
+      Paint()
+        ..color = Ucs.solar.withValues(alpha: .25)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+    );
+
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(fillRect, r),
+      Paint()
+        ..shader = const LinearGradient(colors: Ucs.solarGradient).createShader(fillRect),
+    );
+
+    // Cham sang o dau fill.
+    canvas.drawCircle(
+      Offset(w - size.height / 2, size.height / 2),
+      size.height / 2 - 3,
+      Paint()..color = Colors.white.withValues(alpha: .85),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _CoveragePainter old) => old.value != value;
+}
+
+/// Thanh ngang nhieu doan, bo goc ngoai, khe 2px giua cac doan.
+class _SegmentBar extends StatelessWidget {
+  final List<_Segment> children;
+
+  const _SegmentBar({required this.children});
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(6),
+      child: SizedBox(
+        height: _EnergyMix._barH,
+        child: Row(
+          children: [
+            for (var i = 0; i < children.length; i++) ...[
+              if (i > 0) const SizedBox(width: 2),
+              Expanded(flex: children[i].flex, child: children[i]),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Segment extends StatelessWidget {
+  final int flex;
+  final Color color;
+  final String tooltip;
+  final Widget child;
+
+  const _Segment({
+    required this.flex,
+    required this.color,
+    required this.tooltip,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: DecoratedBox(
+        decoration: BoxDecoration(color: color),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          // Doan hep (vd solar 5%): chu tu thu nho, khong tran.
+          child: FittedBox(fit: BoxFit.scaleDown, child: child),
+        ),
+      ),
     );
   }
 }
@@ -979,7 +1464,7 @@ class _SiteFooter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
       decoration: BoxDecoration(
         color: Ucs.bg.withValues(alpha: .94),
         border: Border(top: BorderSide(color: utility.color, width: 1)),
@@ -987,14 +1472,14 @@ class _SiteFooter extends StatelessWidget {
       child: Row(
         children: [
           SizedBox(
-            width: 72,
+            width: 92,
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('KVH', style: Ucs.t18()),
+                Text('KVH', style: Ucs.t24()),
                 const SizedBox(height: 2),
-                Text('All factories', style: Ucs.t11()),
+                Text('All factories', style: Ucs.t13(color: Ucs.muted)),
               ],
             ),
           ),
@@ -1019,15 +1504,15 @@ class _SiteFooter extends StatelessWidget {
         ? Ucs.warn
         : (w == null && kwh[f] == null ? Ucs.muted : Ucs.good);
 
-    // Chi so khong trung voi so tren mai.
-    final stats = <(String, String, Color)>[
+    // Chi so khong trung voi so tren mai: (nhan, so, don vi, mau).
+    final stats = <(String, String, String, Color)>[
       if (utility != UtilityKind.elec)
-        ('Elec MTD', kwh[f] == null ? '—' : '${formatNumber(kwh[f])} kWh', Ucs.text),
+        ('Elec MTD', kwh[f] == null ? '—' : formatNumber(kwh[f]), 'kWh', Ucs.text),
       if (utility != UtilityKind.water)
-        ('Water', w == null ? '—' : '${w.toStringAsFixed(1)} °C', nearLimit ? Ucs.warn : Ucs.text),
+        ('Water', w == null ? '—' : w.toStringAsFixed(1), '°C', nearLimit ? Ucs.warn : Ucs.text),
       if (utility != UtilityKind.air)
-        ('Air', air[f] == null ? '—' : '${air[f]!.toStringAsFixed(2)} kg/cm²', Ucs.text),
-      ('NG', n == null ? '—' : '$n', hasNg ? Ucs.warn : Ucs.text),
+        ('Air', air[f] == null ? '—' : air[f]!.toStringAsFixed(2), 'kg/cm²', Ucs.text),
+      ('NG', n == null ? '—' : '$n', '', hasNg ? Ucs.warn : Ucs.text),
     ];
 
     return Material(
@@ -1043,32 +1528,42 @@ class _SiteFooter extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Text(f.label, style: Ucs.t13(w: FontWeight.w600)),
-                  const SizedBox(width: 6),
+                  Text(f.label, style: Ucs.t15()),
+                  const SizedBox(width: 8),
                   Container(
-                    width: 7,
-                    height: 7,
+                    width: 8,
+                    height: 8,
                     decoration: BoxDecoration(color: statusColor, shape: BoxShape.circle),
                   ),
                   const Spacer(),
-                  const Icon(Icons.chevron_right_rounded, size: 14, color: Ucs.muted),
+                  const Icon(Icons.chevron_right_rounded, size: 18, color: Ucs.muted),
                 ],
               ),
               const SizedBox(height: 4),
               Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  for (final (label, value, color) in stats)
+                  for (final (label, value, unit, color) in stats)
                     Expanded(
                       flex: label == 'NG' ? 2 : 4,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(label, style: Ucs.t11()),
-                          Text(
-                            value,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Ucs.t13(color: color, w: FontWeight.w600),
+                          Text(label, style: Ucs.t13(color: Ucs.muted)),
+                          // So lon (18) + don vi nho: FittedBox thu nho khi o hep.
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text.rich(
+                              TextSpan(
+                                children: [
+                                  TextSpan(text: value, style: Ucs.t18(color: color)),
+                                  if (unit.isNotEmpty && value != '—')
+                                    TextSpan(text: ' $unit', style: Ucs.t11()),
+                                ],
+                              ),
+                              maxLines: 1,
+                            ),
                           ),
                         ],
                       ),
@@ -1089,7 +1584,7 @@ class _VDivider extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     width: 1,
-    height: 52,
+    height: 60,
     margin: const EdgeInsets.symmetric(horizontal: 14),
     color: Ucs.border,
   );

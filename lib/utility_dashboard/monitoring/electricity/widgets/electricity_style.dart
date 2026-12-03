@@ -3,30 +3,35 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../shared/charts/value_format.dart';
+import '../../../utility_dashboard_overview/main_layout/ucs_tokens.dart';
 
 /// Mau / format / khung card dung chung cho MONITORING › Electricity.
+///
+/// Dung chung bo token [Ucs] cua man Overview (nen, vien, chu, mau series)
+/// -> moi man cung 1 he mau, chuyen tab khong bi "lech tong".
 abstract final class ElectricityColors {
-  static const Color cardBg = Color(0xFF0A1A2C);
-  static const Color cardBorder = Color(0xFF1C3550);
-  static const Color text = Color(0xFFE6EEF7);
-  static const Color textDim = Color(0xFF8DA2B8);
-  static const Color textFaint = Color(0xFF5B7088);
-  static const Color track = Color(0xFF15283D);
-  static const Color prevBar = Color(0xFF4A5E75);
+  static const Color cardBg = Ucs.surface;
+  static const Color cardBorder = Ucs.border;
+  static const Color text = Ucs.text;
+  static const Color textDim = Ucs.muted;
+  static const Color textFaint = Ucs.chartRef;
+  static const Color track = Ucs.bg;
+  static const Color prevBar = Color(0xFF4A5462);
 
-  static const Color up = Color(0xFFFF9F43);
-  static const Color down = Color(0xFF2ECC71);
+  static const Color up = Ucs.warn;
+  static const Color down = Ucs.good;
 
-  static const Color facA = Color(0xFF3B82F6);
-  static const Color facB = Color(0xFF22D3EE);
-  static const Color facC = Color(0xFFEC4899);
-  static const Color compressedAir = Color(0xFFA78BFA);
+  static const Color facA = Ucs.chartFacA;
+  static const Color facB = Ucs.chartFacB;
+  static const Color facC = Ucs.chartFacC;
+  static const Color compressedAir = Ucs.air;
   static const Color other = Color(0xFF94A3B8);
 
-  static const Color highPeak = Color(0xFF1E3A8A);
-  static const Color normal = Color(0xFF3B82F6);
-  static const Color lowPeak = Color(0xFF93C5FD);
-  static const Color solar = Color(0xFF22C55E);
+  /// Khung gio (TOU) - cung mau voi chart Bill period.
+  static const Color normal = Ucs.chartFacA;
+  static const Color highPeak = Ucs.chartFacC;
+  static const Color lowPeak = Ucs.chartFacB;
+  static const Color solar = Ucs.solar;
 
   /// Cung mot mau cho moi fac tren moi card.
   static Color factory(String facId) {
@@ -180,11 +185,7 @@ class ElectricityCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: padding,
-      decoration: BoxDecoration(
-        color: ElectricityColors.cardBg,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: ElectricityColors.cardBorder),
-      ),
+      decoration: Ucs.card(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
@@ -193,13 +194,8 @@ class ElectricityCard extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  title,
-                  style: const TextStyle(
-                    color: ElectricityColors.text,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: .3,
-                  ),
+                  title.toUpperCase(),
+                  style: Ucs.t11(color: Ucs.muted, w: FontWeight.w600).copyWith(letterSpacing: .8),
                 ),
               ),
               if (trailing != null) trailing!,

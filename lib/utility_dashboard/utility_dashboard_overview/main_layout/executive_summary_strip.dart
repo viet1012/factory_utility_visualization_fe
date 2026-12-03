@@ -8,15 +8,22 @@ import 'overview_metrics.dart';
 import 'overview_series_store.dart';
 import 'ucs_tokens.dart';
 
-/// Dong "chu y" cho lanh dao: CHI neu van de, binh thuong thi im lang.
+/// Thanh "chu y" cho lanh dao: CHI neu van de, binh thuong thi 1 chip xanh.
 ///
-/// 📅 December 2026 · day 1 of 31 │ ● FAC A water 29.7 °C — near 31 °C limit
-///                                 ● 7 NG registers ›            (data delayed)
+/// ┌──────────────────┐ ┌───────────────────────────────────────┐ ┌──────────────────┐        ● LIVE 09:26
+/// │ 📅 December 2026 │ │ CRITICAL 🌡 FAC B water 37.8 °C  +6.8 │ │ WARNING ⚠ 6 NG › │
+/// │ ▬▬▬▬░░░ Day 3/31 │ └───────────────────────────────────────┘ └──────────────────┘
+/// └──────────────────┘
+///
+/// - Moi van de la 1 chip: nhan muc do (CRITICAL / WARNING) + icon loai +
+///   doi tuong + SO NOI BAT (dam, mau) + chi tiet phu nho.
+/// - Sap xep: critical truoc. Critical co cham nhap nhay.
+/// - Ben phai: trang thai du lieu (LIVE + gio cap nhat, hoac "Data delayed").
 ///
 /// So lieu binh thuong (kWh, USD, nhiet do TB...) da co o KPI / ban do nen
 /// khong lap lai o day.
 class ExecutiveSummaryStrip extends StatelessWidget {
-  static const double height = 28;
+  static const double height = 36;
 
   /// Dien tang hon muc nay so voi cung ky thang truoc -> canh bao.
   static const double elecRiseAlertPercent = 10;
@@ -52,18 +59,25 @@ class ExecutiveSummaryStrip extends StatelessWidget {
       final pts = water[f];
       if (pts == null || pts.isEmpty) continue;
       final now = pts.last.y;
+      final diff = now - limit;
       if (now > limit) {
         issues.add(
           _Issue(
-            color: Ucs.limit,
-            text: '${f.label} water ${now.toStringAsFixed(1)} °C — over ${limit.toStringAsFixed(0)} °C limit',
+            severity: _Severity.critical,
+            icon: Icons.thermostat_rounded,
+            subject: '${f.label} water',
+            value: '${now.toStringAsFixed(1)} °C',
+            detail: '+${diff.toStringAsFixed(1)} over ${limit.toStringAsFixed(0)} °C limit',
           ),
         );
       } else if (now >= limit - UtilityLimits.waterNearBand) {
         issues.add(
           _Issue(
-            color: Ucs.warn,
-            text: '${f.label} water ${now.toStringAsFixed(1)} °C — near ${limit.toStringAsFixed(0)} °C limit',
+            severity: _Severity.warning,
+            icon: Icons.thermostat_rounded,
+            subject: '${f.label} water',
+            value: '${now.toStringAsFixed(1)} °C',
+            detail: '${(-diff).toStringAsFixed(1)} below limit',
           ),
         );
       }
@@ -80,8 +94,11 @@ class ExecutiveSummaryStrip extends StatelessWidget {
     if (pct != null && pct >= elecRiseAlertPercent) {
       issues.add(
         _Issue(
-          color: Ucs.warn,
-          text: 'Electricity +${pct.toStringAsFixed(1)}% vs same ${cmp!.days} days last month',
+          severity: _Severity.warning,
+          icon: Icons.bolt_rounded,
+          subject: 'Electricity',
+          value: '+${pct.toStringAsFixed(1)}%',
+          detail: 'vs same ${cmp!.days} days last month',
         ),
       );
     }
@@ -90,15 +107,20 @@ class ExecutiveSummaryStrip extends StatelessWidget {
     if (ng.hasData && ng.ng > 0) {
       issues.add(
         _Issue(
-          color: Ucs.warn,
-          text: '${ng.ng} NG register${ng.ng == 1 ? '' : 's'}'
-              '${ng.total > 0 ? ' of ${NumberFormat('#,##0').format(ng.total)}' : ''}',
+          severity: _Severity.warning,
+          icon: Icons.sensors_off_rounded,
+          subject: 'Signal',
+          value: '${ng.ng} NG',
+          detail: ng.total > 0 ? 'of ${NumberFormat('#,##0').format(ng.total)} registers' : 'registers',
           onTap: onOpenAlarms,
         ),
       );
     }
 
-    // ---- Do moi du lieu: chi hien khi tre ----
+    // Critical truoc.
+    issues.sort((a, b) => a.severity.index.compareTo(b.severity.index));
+
+    // ---- Do moi du lieu ----
     final updated = [
       series.lastFetchedAt,
       summaries.fetchedAtOf(site, monthKey),
@@ -109,74 +131,342 @@ class ExecutiveSummaryStrip extends StatelessWidget {
       height: height,
       child: Row(
         children: [
-          const Icon(Icons.calendar_today_outlined, size: 14, color: Ucs.text),
-          const SizedBox(width: 8),
-          Text(periodLabel(monthKey), style: Ucs.t13(w: FontWeight.w600)),
-          Container(
-            width: 1,
-            height: 16,
-            margin: const EdgeInsets.symmetric(horizontal: 16),
-            color: Ucs.border,
-          ),
+          _PeriodChip(monthKey: monthKey),
+          const SizedBox(width: 12),
           Expanded(
-            child: issues.isEmpty
-                ? const _Issue(color: Ucs.good, text: 'All utilities normal')
-                : Row(
-                    children: [
-                      for (var i = 0; i < issues.length; i++) ...[
-                        if (i > 0) const SizedBox(width: 24),
-                        Flexible(child: issues[i]),
-                      ],
-                    ],
-                  ),
-          ),
-          if (stale) ...[
-            const SizedBox(width: 16),
-            Text(
-              'Data delayed · last update ${DateFormat('HH:mm').format(updated)}',
-              style: Ucs.t13(color: Ucs.warn),
+            child: ClipRect(
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 350),
+                layoutBuilder: (current, previous) => Stack(
+                  alignment: Alignment.centerLeft,
+                  children: [...previous, ?current],
+                ),
+                child: issues.isEmpty
+                    ? const _AllNormalChip(key: ValueKey('ok'))
+                    : Row(
+                        key: ValueKey(issues.map((i) => '${i.subject}${i.severity}').join()),
+                        children: [
+                          for (var i = 0; i < issues.length; i++) ...[
+                            if (i > 0) const SizedBox(width: 10),
+                            Flexible(child: issues[i]),
+                          ],
+                        ],
+                      ),
+              ),
             ),
-          ],
+          ),
+          const SizedBox(width: 12),
+          _FreshnessBadge(updated: updated, stale: stale),
         ],
       ),
     );
   }
 }
 
-class _Issue extends StatelessWidget {
-  final Color color;
-  final String text;
-  final VoidCallback? onTap;
+// ============================================================
+// PERIOD
+// ============================================================
 
-  const _Issue({required this.color, required this.text, this.onTap});
+/// "December 2026" + thanh tien do thang mảnh + "Day 3 / 31".
+class _PeriodChip extends StatelessWidget {
+  final String monthKey;
+
+  const _PeriodChip({required this.monthKey});
 
   @override
   Widget build(BuildContext context) {
-    final row = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 8,
-          height: 8,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+    final m = monthOfKey(monthKey);
+    final days = DateTime(m.year, m.month + 1, 0).day;
+    final now = DateTime.now();
+    final current = monthKeyOf(now) == monthKey;
+    final day = current ? now.day : days;
+    final progress = (day / days).clamp(0.0, 1.0);
+
+    return Tooltip(
+      message: periodLabel(monthKey),
+      child: Container(
+        height: ExecutiveSummaryStrip.height,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(
+          color: Ucs.surface,
+          borderRadius: BorderRadius.circular(Ucs.radiusControl),
+          border: Border.all(color: Ucs.border),
         ),
-        const SizedBox(width: 8),
-        Flexible(
-          child: Text(
-            text,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Ucs.t13(),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.calendar_month_rounded, size: 16, color: Ucs.muted),
+            const SizedBox(width: 8),
+            Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  DateFormat('MMMM yyyy').format(m),
+                  style: Ucs.t13(w: FontWeight.w600).copyWith(height: 1.1),
+                ),
+                const SizedBox(height: 4),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      width: 64,
+                      height: 3,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(2),
+                        child: LinearProgressIndicator(
+                          value: progress,
+                          backgroundColor: Ucs.border,
+                          color: Ucs.text.withValues(alpha: .7),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      current ? 'Day $day / $days' : 'Full month',
+                      style: Ucs.t11().copyWith(height: 1),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ============================================================
+// ISSUE CHIPS
+// ============================================================
+
+enum _Severity {
+  critical('CRITICAL', Ucs.limit),
+  warning('WARNING', Ucs.warn);
+
+  const _Severity(this.label, this.color);
+
+  final String label;
+  final Color color;
+}
+
+/// Chip van de: [CRITICAL] 🌡 FAC B water  37.8 °C  +6.8 over 31 °C limit ›
+class _Issue extends StatelessWidget {
+  final _Severity severity;
+  final IconData icon;
+  final String subject;
+
+  /// So can nhan manh (dam, mau theo muc do).
+  final String value;
+  final String detail;
+  final VoidCallback? onTap;
+
+  const _Issue({
+    required this.severity,
+    required this.icon,
+    required this.subject,
+    required this.value,
+    required this.detail,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = severity.color;
+    final critical = severity == _Severity.critical;
+
+    final chip = Container(
+      height: ExecutiveSummaryStrip.height,
+      padding: const EdgeInsets.only(left: 4, right: 12),
+      decoration: BoxDecoration(
+        // Nen nhat cung mau + vien trai dam: nhin la biet muc do.
+        gradient: LinearGradient(
+          colors: [c.withValues(alpha: critical ? .20 : .13), c.withValues(alpha: .04)],
+        ),
+        borderRadius: BorderRadius.circular(Ucs.radiusControl),
+        border: Border.all(color: c.withValues(alpha: critical ? .55 : .35)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // Nhan muc do.
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+            decoration: BoxDecoration(
+              color: c,
+              borderRadius: BorderRadius.circular(5),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (critical) ...[
+                  const _PulseDot(color: Ucs.bg, size: 6),
+                  const SizedBox(width: 5),
+                ],
+                Text(
+                  severity.label,
+                  style: Ucs.t11(color: Ucs.bg, w: FontWeight.w800).copyWith(
+                    letterSpacing: .8,
+                    height: 1,
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-        if (onTap != null) const Icon(Icons.chevron_right_rounded, size: 16, color: Ucs.muted),
-      ],
+          const SizedBox(width: 10),
+          Icon(icon, size: 17, color: c),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(text: subject, style: Ucs.t13(color: Ucs.text)),
+                  const TextSpan(text: '  '),
+                  TextSpan(text: value, style: Ucs.t15(color: c, w: FontWeight.w700)),
+                  TextSpan(text: '  $detail', style: Ucs.t13(color: Ucs.muted)),
+                ],
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          if (onTap != null) ...[
+            const SizedBox(width: 4),
+            Icon(Icons.chevron_right_rounded, size: 18, color: c),
+          ],
+        ],
+      ),
     );
 
-    if (onTap == null) return row;
+    if (onTap == null) return chip;
     return MouseRegion(
       cursor: SystemMouseCursors.click,
-      child: GestureDetector(onTap: onTap, child: row),
+      child: GestureDetector(onTap: onTap, child: chip),
+    );
+  }
+}
+
+class _AllNormalChip extends StatelessWidget {
+  const _AllNormalChip({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: ExecutiveSummaryStrip.height,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      decoration: BoxDecoration(
+        color: Ucs.good.withValues(alpha: .10),
+        borderRadius: BorderRadius.circular(Ucs.radiusControl),
+        border: Border.all(color: Ucs.good.withValues(alpha: .35)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.verified_rounded, size: 17, color: Ucs.good),
+          const SizedBox(width: 8),
+          Text('All utilities normal', style: Ucs.t13(color: Ucs.good, w: FontWeight.w600)),
+        ],
+      ),
+    );
+  }
+}
+
+// ============================================================
+// FRESHNESS
+// ============================================================
+
+/// Ben phai: "● LIVE · 09:26" (cham xanh nhip) hoac "Data delayed · 09:10".
+class _FreshnessBadge extends StatelessWidget {
+  final DateTime? updated;
+  final bool stale;
+
+  const _FreshnessBadge({required this.updated, required this.stale});
+
+  @override
+  Widget build(BuildContext context) {
+    final u = updated;
+    final time = u == null ? '—' : DateFormat('HH:mm').format(u);
+    final color = stale ? Ucs.warn : Ucs.good;
+
+    return Tooltip(
+      message: u == null ? 'Waiting for data' : 'Last data update ${DateFormat('HH:mm:ss').format(u)}',
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (stale)
+            Icon(Icons.schedule_rounded, size: 15, color: color)
+          else
+            _PulseDot(color: color, size: 8),
+          const SizedBox(width: 8),
+          Text(
+            stale ? 'DATA DELAYED' : 'LIVE',
+            style: Ucs.t11(color: color, w: FontWeight.w700).copyWith(letterSpacing: 1),
+          ),
+          const SizedBox(width: 6),
+          Text(time, style: Ucs.t13(color: Ucs.muted)),
+        ],
+      ),
+    );
+  }
+}
+
+/// Cham tron nhip (vong toa ra + mo dan) - dau hieu "dang song" / khan cap.
+class _PulseDot extends StatefulWidget {
+  final Color color;
+  final double size;
+
+  const _PulseDot({required this.color, required this.size});
+
+  @override
+  State<_PulseDot> createState() => _PulseDotState();
+}
+
+class _PulseDotState extends State<_PulseDot> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1600),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.size;
+    return RepaintBoundary(
+      child: SizedBox.square(
+        dimension: s,
+        child: AnimatedBuilder(
+          animation: _c,
+          builder: (_, __) {
+            final t = Curves.easeOut.transform(_c.value);
+            return Stack(
+              clipBehavior: Clip.none,
+              alignment: Alignment.center,
+              children: [
+                // Vong toa.
+                Container(
+                  width: s * (1 + t * 1.4),
+                  height: s * (1 + t * 1.4),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: widget.color.withValues(alpha: (1 - t) * .45),
+                  ),
+                ),
+                Container(
+                  width: s,
+                  height: s,
+                  decoration: BoxDecoration(shape: BoxShape.circle, color: widget.color),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
     );
   }
 }
