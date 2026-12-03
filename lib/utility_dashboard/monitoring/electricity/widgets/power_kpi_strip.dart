@@ -16,7 +16,7 @@ class PowerKpiStrip extends StatelessWidget {
   const PowerKpiStrip({super.key, required this.data});
 
   /// Chieu cao co dinh moi o: so hero tu thu nho neu khong du cho.
-  static const double tileHeight = 128;
+  static const double tileHeight = 116;
 
   static const double _gap = Ucs.gap;
   static const double _minTileWidth = 200;

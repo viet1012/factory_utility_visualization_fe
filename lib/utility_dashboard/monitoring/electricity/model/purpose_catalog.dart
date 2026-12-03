@@ -11,7 +11,7 @@ enum PurposeSlot {
     'HVAC',
   ]),
   compressedAir('Compressed air', ['COMPRESS']),
-  lighting('Lighting', ['LIGHT']),
+  lighting('Lighting - Fan', ['LIGHT']),
   other('Other', []);
 
   const PurposeSlot(this.label, this.tokens);

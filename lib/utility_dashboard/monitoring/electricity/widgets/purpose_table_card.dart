@@ -6,7 +6,6 @@ import '../../../utility_dashboard_overview/main_layout/ucs_tokens.dart';
 import '../model/power_usage.dart';
 import '../model/purpose_catalog.dart';
 import 'electricity_style.dart';
-import 'factory_cards.dart';
 import 'power_usage_header.dart';
 
 typedef OpenMeterCallback = void Function(String facId, String boxDeviceId);
@@ -53,8 +52,8 @@ class PurposeTableCard extends StatefulWidget {
 class _PurposeTableCardState extends State<PurposeTableCard> {
   _CompareMode _mode = _CompareMode.volume;
 
-  /// Mac dinh dong: trang tong quan gon trong 1 man; bam dong de xem tu.
-  bool _compressedExpanded = false;
+  /// Nhom dang mo chi tiet fac -> meter (moi luc 1 nhom); mac dinh dong.
+  PurposeSlot? _expandedSlot;
 
   String get _subtitle => switch (widget.period) {
     PowerPeriod.day => 'today vs yesterday',
@@ -68,41 +67,48 @@ class _PurposeTableCardState extends State<PurposeTableCard> {
     PowerPeriod.month => 'This mo / last',
   };
 
+  /// Co cay fac -> meter thi cho mo chi tiet.
+  bool _hasDetail(PurposeRowData row) =>
+      row.mapped && row.purpose!.byFactory.any((f) => f.meters.isNotEmpty);
+
   @override
   Widget build(BuildContext context) {
     final rows = resolvePurposeRows(widget.data.byPurpose);
 
     var maxVolume = 0.0;
     var maxChange = 0.0;
+    var sumKwh = 0.0;
     for (final row in rows) {
       final p = row.purpose;
       if (p == null) continue;
       maxVolume = math.max(maxVolume, math.max(p.kwh ?? 0, p.prevKwh ?? 0));
       maxChange = math.max(maxChange, (p.changePct ?? 0).abs());
+      sumKwh += p.kwh ?? 0;
     }
+    double? shareOf(PowerPurposeUsage? p) =>
+        p?.kwh == null || sumKwh <= 0 ? null : p!.kwh! / sumKwh * 100;
 
     final expand = widget.expand;
     final body = <Widget>[
       for (final row in rows) ...[
-        () {
-          final purposeRow = _PurposeRow(
-            row: row,
-            mode: _mode,
-            maxVolume: maxVolume,
-            maxChange: maxChange,
-            expandable: row.slot == PurposeSlot.compressedAir && row.mapped,
-            expanded: _compressedExpanded,
-            onToggle: () =>
-                setState(() => _compressedExpanded = !_compressedExpanded),
-          );
-          // Che do 1 trang: cac dong chia deu phan cao con lai.
-          return expand ? Expanded(child: purposeRow) : purposeRow;
-        }(),
-        if (row.slot == PurposeSlot.compressedAir &&
-            row.mapped &&
-            _compressedExpanded)
-          _CompressedAirDetail(
+        // Dong luon cao theo noi dung (khong gian ra lap day -> het khoang
+        // trong); cho du cua cot trai danh cho card Top meters.
+        _PurposeRow(
+          row: row,
+          mode: _mode,
+          maxVolume: maxVolume,
+          maxChange: maxChange,
+          share: shareOf(row.purpose),
+          expandable: _hasDetail(row),
+          expanded: _expandedSlot == row.slot,
+          onToggle: () => setState(
+            () => _expandedSlot = _expandedSlot == row.slot ? null : row.slot,
+          ),
+        ),
+        if (_hasDetail(row) && _expandedSlot == row.slot)
+          _PurposeDetail(
             purpose: row.purpose!,
+            color: purposeColor(row.slot),
             factories: widget.data.byFactory,
             maxVolume: maxVolume,
             onOpenMeter: widget.onOpenMeter,
@@ -113,7 +119,8 @@ class _PurposeTableCardState extends State<PurposeTableCard> {
     return ElectricityCard(
       title: 'Change by purpose',
       subtitle: _subtitle,
-      expand: expand,
+      // Bo cuc 1 trang: cao theo noi dung, cha gioi han -> vung dong tu cuon.
+      shrinkWrap: expand,
       trailing: SegmentToggle<_CompareMode>(
         values: _CompareMode.values,
         selected: _mode,
@@ -122,42 +129,25 @@ class _PurposeTableCardState extends State<PurposeTableCard> {
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
         children: [
           if (!widget.data.purposeConfigured)
             const _Notice(text: 'Purposes are not configured yet'),
           _HeaderRow(valuesHeader: _valuesHeader, mode: _mode),
           if (expand)
-            Expanded(child: _FillOrScroll(children: body))
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: body,
+                ),
+              ),
+            )
           else
             ...body,
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           _Footer(mode: _mode),
         ],
-      ),
-    );
-  }
-}
-
-/// Du cho: cac con Expanded gian ra lap day; khong du (vd mo chi tiet tren
-/// man thap): giu chieu cao tu nhien va chi vung nay cuon.
-class _FillOrScroll extends StatelessWidget {
-  final List<Widget> children;
-
-  const _FillOrScroll({required this.children});
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, box) => SingleChildScrollView(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: box.maxHeight),
-          child: IntrinsicHeight(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: children,
-            ),
-          ),
-        ),
       ),
     );
   }
@@ -282,11 +272,15 @@ class _PurposeRow extends StatelessWidget {
   final bool expanded;
   final VoidCallback onToggle;
 
+  /// % tinh o FE khi BE cu chua tra sharePct.
+  final double? share;
+
   const _PurposeRow({
     required this.row,
     required this.mode,
     required this.maxVolume,
     required this.maxChange,
+    required this.share,
     required this.expandable,
     required this.expanded,
     required this.onToggle,
@@ -309,11 +303,12 @@ class _PurposeRow extends StatelessWidget {
         ).copyWith(fontStyle: FontStyle.italic),
       );
     } else if (mode == _CompareMode.volume) {
-      compare = CompareBars(
+      compare = _VolumeBar(
         current: p.kwh,
         previous: p.prevKwh,
         max: maxVolume,
         color: color,
+        share: p.sharePct ?? share,
       );
     } else {
       compare = _DivergingBar(value: p.changePct, max: maxChange);
@@ -456,6 +451,128 @@ class _ValuesText extends StatelessWidget {
   }
 }
 
+/// Bullet bar cho cot "Volume compared":
+/// - Thanh day (gradient mau nhom) = ky nay, chieu dai theo [max] chung.
+/// - Vach doc sang = ky truoc -> nhin vach nam truoc / sau dau thanh la biet
+///   tang hay giam.
+/// - Ben phai: % dien luoi ([share]); null -> giu cho trong de cot thang hang.
+class _VolumeBar extends StatelessWidget {
+  final double? current;
+  final double? previous;
+  final double max;
+  final Color color;
+  final double? share;
+
+  /// Dong chi tiet (fac / meter): thanh mong hon.
+  final bool compact;
+
+  const _VolumeBar({
+    required this.current,
+    required this.previous,
+    required this.max,
+    required this.color,
+    this.share,
+    this.compact = false,
+  });
+
+  static const double _shareWidth = 44;
+
+  @override
+  Widget build(BuildContext context) {
+    double frac(double? v) => max <= 0 || v == null ? 0 : (v / max).clamp(0.0, 1.0);
+
+    final cur = frac(current);
+    final prev = frac(previous);
+    final barH = compact ? 6.0 : 10.0;
+    final tickH = barH + (compact ? 6 : 8);
+
+    // KHONG dung LayoutBuilder: dong bang nam trong IntrinsicHeight (LayoutBuilder
+    // khong ho tro do intrinsic -> assert). Chi dung widget theo ty le.
+    final bar = SizedBox(
+      height: tickH,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(end: cur),
+        duration: const Duration(milliseconds: 450),
+        curve: Curves.easeOutCubic,
+        builder: (_, f, _) {
+          // Co kWh thi luon thay mot mau (vd Other rat nho).
+          final fill = (current ?? 0) > 0 ? math.max(f, .01) : 0.0;
+          return Stack(
+            alignment: Alignment.centerLeft,
+            children: [
+              // Ray nen.
+              Container(
+                width: double.infinity,
+                height: barH,
+                decoration: BoxDecoration(
+                  color: ElectricityColors.track,
+                  borderRadius: BorderRadius.circular(barH / 2),
+                ),
+              ),
+              // Ky nay.
+              if (fill > 0)
+                FractionallySizedBox(
+                  widthFactor: fill,
+                  alignment: Alignment.centerLeft,
+                  child: Container(
+                    height: barH,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(barH / 2),
+                      gradient: LinearGradient(
+                        colors: [color.withValues(alpha: .55), color],
+                      ),
+                      boxShadow: compact
+                          ? null
+                          : [
+                              BoxShadow(
+                                color: color.withValues(alpha: .25),
+                                blurRadius: 6,
+                              ),
+                            ],
+                    ),
+                  ),
+                ),
+              // Ky truoc: vach doc (Alignment -1..1 theo ty le).
+              if ((previous ?? 0) > 0)
+                Align(
+                  alignment: Alignment(prev * 2 - 1, 0),
+                  child: Container(
+                    width: 2,
+                    height: tickH,
+                    decoration: BoxDecoration(
+                      color: Ucs.text.withValues(alpha: .8),
+                      borderRadius: BorderRadius.circular(1),
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+
+    return Tooltip(
+      message: 'Current ${fmtKwh(current)} kWh · previous ${fmtKwh(previous)} kWh'
+          '${share == null ? '' : ' · ${fmtPct(share)} of grid'}',
+      child: Row(
+        children: [
+          Expanded(child: bar),
+          SizedBox(
+            width: _shareWidth,
+            child: share == null
+                ? null
+                : Text(
+                    fmtPct(share),
+                    textAlign: TextAlign.right,
+                    style: Ucs.t11(color: Ucs.muted, w: FontWeight.w600),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Thanh lech tam: duong = cam (sang phai), am = xanh (sang trai).
 class _DivergingBar extends StatelessWidget {
   final double? value;
@@ -524,12 +641,24 @@ class _Footer extends StatelessWidget {
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         if (mode == _CompareMode.volume) ...[
-          const _BarKey(label: 'Current', height: 6, color: Ucs.muted),
-          const _BarKey(
-            label: 'Previous',
-            height: 3,
-            color: ElectricityColors.prevBar,
+          const _BarKey(label: 'Current', height: 8, color: Ucs.muted),
+          // Ky truoc = vach doc tren thanh.
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 2,
+                height: 14,
+                decoration: BoxDecoration(
+                  color: Ucs.text.withValues(alpha: .8),
+                  borderRadius: BorderRadius.circular(1),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Text('Previous', style: Ucs.t11()),
+            ],
           ),
+          Text('%  = share of grid kWh', style: Ucs.t11()),
         ] else ...[
           const LegendDot(
             color: ElectricityColors.up,
@@ -591,17 +720,29 @@ class _BarKey extends StatelessWidget {
 }
 
 // ============================================================
-// COMPRESSED AIR DETAIL
+// PURPOSE DETAIL (fac -> meter)
 // ============================================================
 
-class _CompressedAirDetail extends StatelessWidget {
+/// Mau cham / thanh cua tung nhom trong khoi chi tiet.
+Color purposeColor(PurposeSlot slot) => switch (slot) {
+  PurposeSlot.machining => Ucs.chartFacA,
+  PurposeSlot.heatFurnace => Ucs.chartFacC,
+  PurposeSlot.airConditioning => Ucs.water,
+  PurposeSlot.compressedAir => ElectricityColors.compressedAir,
+  PurposeSlot.lighting => Ucs.elec,
+  PurposeSlot.other => ElectricityColors.other,
+};
+
+class _PurposeDetail extends StatelessWidget {
   final PowerPurposeUsage purpose;
+  final Color color;
   final List<PowerFactoryUsage> factories;
   final double maxVolume;
   final OpenMeterCallback? onOpenMeter;
 
-  const _CompressedAirDetail({
+  const _PurposeDetail({
     required this.purpose,
+    required this.color,
     required this.factories,
     required this.maxVolume,
     this.onOpenMeter,
@@ -609,21 +750,21 @@ class _CompressedAirDetail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Chi cac fac co meter trong nhom (BE da loc), theo thu tu BE tra.
     final facIds = <String>[
-      for (final f in factories) normalizeFacId(f.facId),
       for (final pf in purpose.byFactory)
-        if (!factories.any((f) => _sameFac(f.facId, pf.facId))) pf.facId,
+        if (pf.meters.isNotEmpty) normalizeFacId(pf.facId),
     ];
 
-    // Cung padding ngang voi dong chinh -> cot thang hang; vach tim ben trai
-    // noi khoi chi tiet voi dong Compressed air.
+    // Cung padding ngang voi dong chinh -> cot thang hang; vach mau ben trai
+    // noi khoi chi tiet voi dong nhom.
     return Container(
       padding: const EdgeInsets.only(top: 4, bottom: 6),
       decoration: BoxDecoration(
         color: Ucs.bg.withValues(alpha: .55),
         border: Border(
           left: BorderSide(
-            color: ElectricityColors.compressedAir.withValues(alpha: .7),
+            color: color.withValues(alpha: .7),
             width: _markerWidth,
           ),
           bottom: const BorderSide(color: ElectricityColors.cardBorder),
@@ -636,6 +777,16 @@ class _CompressedAirDetail extends StatelessWidget {
     );
   }
 
+  /// Thang rieng cho khoi chi tiet = fac lon nhat cua nhom (khong dung thang
+  /// cua bang chinh, neu khong thanh meter qua ngan de doc).
+  double get _detailMax {
+    var m = 0.0;
+    for (final pf in purpose.byFactory) {
+      m = math.max(m, math.max(pf.kwh ?? 0, pf.prevKwh ?? 0));
+    }
+    return m > 0 ? m : maxVolume;
+  }
+
   List<Widget> _factoryBlock(String facId) {
     PowerPurposeFactory? pf;
     for (final item in purpose.byFactory) {
@@ -646,7 +797,11 @@ class _CompressedAirDetail extends StatelessWidget {
       if (_sameFac(f.facId, facId)) facTotal = f;
     }
 
-    final facColor = ElectricityColors.factory(facId);
+    // Chi 1 mau = mau nhom: fac dam, meter nhat. Khong dung mau rieng tung fac
+    // (cam cua Fac_C trung mau "tang", xanh Fac_A trung mau Air cond).
+    final facColor = color;
+    final meterColor = color.withValues(alpha: .55);
+    final facLabel = ElectricityColors.label(facId);
 
     if (pf == null || pf.meters.isEmpty) {
       return [
@@ -664,7 +819,7 @@ class _CompressedAirDetail extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               Text(
-                '$facId has no compressor meter',
+                '$facLabel has no meter in this group',
                 style: Ucs.t11(
                   color: Ucs.chartRef,
                 ).copyWith(fontStyle: FontStyle.italic),
@@ -684,32 +839,41 @@ class _CompressedAirDetail extends StatelessWidget {
       _DetailRow(
         indent: 18,
         dotColor: facColor,
-        title: facId,
-        subtitle: '${fmtPct(shareOfFac)} of fac total',
+        title: facLabel,
+        subtitle: shareOfFac == null ? null : '${fmtPct(shareOfFac)} of $facLabel usage',
         current: pf.kwh,
         previous: pf.prevKwh,
         changePct: pf.changePct,
-        maxVolume: maxVolume,
+        maxVolume: _detailMax,
         barColor: facColor,
         bold: true,
       ),
       for (final meter in pf.meters)
         _DetailRow(
           indent: 36,
-          dotColor: ElectricityColors.compressedAir,
+          dotColor: meterColor,
           title: meter.label.isEmpty ? meter.boxDeviceId : meter.label,
-          subtitle: meter.label == meter.boxDeviceId ? null : meter.boxDeviceId,
+          subtitle: _meterSubtitle(meter),
           current: meter.kwh,
           previous: meter.prevKwh,
           changePct: meter.changePct,
-          maxVolume: maxVolume,
-          barColor: ElectricityColors.compressedAir,
+          maxVolume: _detailMax,
+          barColor: meterColor,
           onTap: onOpenMeter == null
               ? null
               : () => onOpenMeter!(facId, meter.boxDeviceId),
         ),
     ];
   }
+}
+
+/// Cost center (PRESS / GUIDE / MOLD...) + ma meter neu khac ten; rong -> null.
+String? _meterSubtitle(PowerPurposeMeter meter) {
+  final parts = [
+    ?meter.costCenter,
+    if (meter.label != meter.boxDeviceId) meter.boxDeviceId,
+  ];
+  return parts.isEmpty ? null : parts.join(' · ');
 }
 
 bool _sameFac(String a, String b) =>
@@ -817,11 +981,12 @@ class _DetailRow extends StatelessWidget {
             flex: _flexBars,
             child: Padding(
               padding: const EdgeInsets.only(right: 20),
-              child: CompareBars(
+              child: _VolumeBar(
                 current: current,
                 previous: previous,
                 max: maxVolume,
                 color: barColor,
+                compact: true,
               ),
             ),
           ),

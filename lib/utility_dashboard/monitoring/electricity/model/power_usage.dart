@@ -127,6 +127,9 @@ class PowerFactoryUsage {
 class PowerPurposeMeter {
   final String boxDeviceId;
   final String label;
+
+  /// Cost center (PRESS / GUIDE / MOLD / Common ...) theo sheet ElectricBoxUse.
+  final String? costCenter;
   final double? kwh;
   final double? prevKwh;
   final double? changePct;
@@ -134,15 +137,18 @@ class PowerPurposeMeter {
   const PowerPurposeMeter({
     required this.boxDeviceId,
     required this.label,
+    this.costCenter,
     this.kwh,
     this.prevKwh,
     this.changePct,
   });
 
   factory PowerPurposeMeter.fromJson(Map<String, dynamic> json) {
+    final cc = json['costCenter']?.toString().trim();
     return PowerPurposeMeter(
       boxDeviceId: jsonText(json['boxDeviceId']),
       label: jsonText(json['label']),
+      costCenter: cc == null || cc.isEmpty ? null : cc,
       kwh: jsonDouble(json['kwh']),
       prevKwh: jsonDouble(json['prevKwh']),
       changePct: jsonDouble(json['changePct']),
@@ -184,9 +190,12 @@ class PowerPurposeUsage {
   final double? kwh;
   final double? prevKwh;
   final double? changePct;
+
+  /// % dien luoi cua ky (BE); null neu BE cu.
+  final double? sharePct;
   final List<double?> last7;
 
-  /// Khong co trong PowerUsageResponseDto hien tai: rong neu backend chua tra.
+  /// Cay fac -> meter cua nhom (BE phan loai theo sheet ElectricBoxUse).
   final List<PowerPurposeFactory> byFactory;
 
   const PowerPurposeUsage({
@@ -196,6 +205,7 @@ class PowerPurposeUsage {
     this.kwh,
     this.prevKwh,
     this.changePct,
+    this.sharePct,
     this.last7 = const [],
     this.byFactory = const [],
   });
@@ -209,6 +219,7 @@ class PowerPurposeUsage {
       kwh: jsonDouble(json['kwh']),
       prevKwh: jsonDouble(json['prevKwh']),
       changePct: jsonDouble(json['changePct']),
+      sharePct: jsonDouble(json['sharePct']),
       last7: last7 is List
           ? last7.map(jsonDouble).toList(growable: false)
           : const [],

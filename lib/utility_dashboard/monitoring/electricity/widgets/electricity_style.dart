@@ -33,6 +33,12 @@ abstract final class ElectricityColors {
   static const Color lowPeak = Ucs.chartFacB;
   static const Color solar = Ucs.solar;
 
+  /// Ten fac hien thi: `Fac_A` / `FAC-A` / `fac a` -> `Fac A`.
+  static String label(String facId) {
+    final m = RegExp(r'^FAC[_\- ]?([A-Z])$').firstMatch(facId.trim().toUpperCase());
+    return m == null ? facId.replaceAll('_', ' ') : 'Fac ${m.group(1)}';
+  }
+
   /// Cung mot mau cho moi fac tren moi card.
   static Color factory(String facId) {
     switch (facId.toUpperCase().replaceAll(' ', '_')) {
@@ -183,6 +189,10 @@ class ElectricityCard extends StatelessWidget {
   /// Expanded; false: cao theo noi dung.
   final bool expand;
 
+  /// true (khi [expand] = false): cao theo noi dung nhung khong vuot cha -
+  /// [child] nam trong Flexible (loose) de child tu cuon phan du.
+  final bool shrinkWrap;
+
   const ElectricityCard({
     super.key,
     required this.title,
@@ -191,7 +201,8 @@ class ElectricityCard extends StatelessWidget {
     this.accent = Ucs.elec,
     this.trailing,
     this.expand = false,
-    this.padding = const EdgeInsets.fromLTRB(16, 10, 16, 14),
+    this.shrinkWrap = false,
+    this.padding = const EdgeInsets.fromLTRB(14, 8, 14, 10),
   });
 
   @override
@@ -204,7 +215,7 @@ class ElectricityCard extends StatelessWidget {
         mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
         children: [
           SizedBox(
-            height: 30,
+            height: 28,
             child: Row(
               children: [
                 Container(
@@ -247,8 +258,13 @@ class ElectricityCard extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: 10),
-          if (expand) Expanded(child: child) else child,
+          const SizedBox(height: 8),
+          if (expand)
+            Expanded(child: child)
+          else if (shrinkWrap)
+            Flexible(child: child)
+          else
+            child,
         ],
       ),
     );

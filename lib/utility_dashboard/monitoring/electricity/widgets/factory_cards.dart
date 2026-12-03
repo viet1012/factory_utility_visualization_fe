@@ -61,7 +61,7 @@ class PeriodCompareCard extends StatelessWidget {
     return [
       for (final f in data.byFactory)
         _Segment(
-          f.facId,
+          ElectricityColors.label(f.facId),
           ElectricityColors.factory(f.facId),
           f.kwh ?? 0,
           f.prevKwh ?? 0,
@@ -320,7 +320,7 @@ class FactoryDonutCard extends StatelessWidget {
                   if (largest != null) ...[
                     const SizedBox(height: 2),
                     Text(
-                      largest.facId,
+                      ElectricityColors.label(largest.facId),
                       style: Ucs.t11(
                         color: ElectricityColors.factory(largest.facId),
                         w: FontWeight.w600,
@@ -385,7 +385,7 @@ class _FactoryRow extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        f.facId,
+                        ElectricityColors.label(f.facId),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: Ucs.t13(w: FontWeight.w600),

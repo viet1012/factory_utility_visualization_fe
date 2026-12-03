@@ -5,6 +5,7 @@ import 'package:factory_utility_visualization/utility_dashboard/monitoring/elect
 import 'package:factory_utility_visualization/utility_dashboard/monitoring/electricity/controller/power_usage_controller.dart';
 import 'package:factory_utility_visualization/utility_dashboard/monitoring/electricity/electricity_screen.dart';
 import 'package:factory_utility_visualization/utility_dashboard/monitoring/electricity/model/power_usage.dart';
+import 'package:factory_utility_visualization/utility_dashboard/monitoring/electricity/widgets/purpose_table_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -213,10 +214,22 @@ void main() {
 
   testWidgets('desktop fits on one page (no page scroll)', (tester) async {
     await pumpScreen(tester, const Size(1904, 900));
+    // Cuon NOI BO bang purpose (khi mo chi tiet dai) khong phai cuon trang.
+    final innerScrolls = find
+        .descendant(
+          of: find.byType(PurposeTableCard),
+          matching: find.byType(SingleChildScrollView),
+        )
+        .evaluate()
+        .map((e) => e.widget)
+        .toSet();
     final pageScrolls = find.descendant(
       of: find.byType(ElectricityScreen),
       matching: find.byWidgetPredicate(
-        (w) => w is SingleChildScrollView && w.child is! ConstrainedBox,
+        (w) =>
+            w is SingleChildScrollView &&
+            w.child is! ConstrainedBox &&
+            !innerScrolls.contains(w),
       ),
     );
     expect(pageScrolls, findsNothing);
