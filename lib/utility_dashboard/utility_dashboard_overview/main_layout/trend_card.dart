@@ -267,14 +267,25 @@ class TrendCard extends StatelessWidget {
                 value: range,
                 onChanged: onRangeChanged,
               ),
-              const Spacer(),
-              if (series.length > 1)
-                _Legend(
-                  series: series,
-                  utility: utility,
-                  // Nuoc: legend kem gia tri moi nhat tung fac (doc khong can hover).
-                  showLast: utility == UtilityKind.water,
-                ),
+              const SizedBox(width: 12),
+              // Card hep: legend thu nho thay vi day tran hang.
+              Expanded(
+                child: series.length > 1
+                    ? Align(
+                        alignment: Alignment.centerRight,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerRight,
+                          child: _Legend(
+                            series: series,
+                            utility: utility,
+                            // Nuoc: legend kem gia tri moi nhat tung fac (doc khong can hover).
+                            showLast: utility == UtilityKind.water,
+                          ),
+                        ),
+                      )
+                    : const SizedBox.shrink(),
+              ),
             ],
           ),
           const SizedBox(height: 8),

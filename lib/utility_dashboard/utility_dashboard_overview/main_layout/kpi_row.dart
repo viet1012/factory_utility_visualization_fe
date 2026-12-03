@@ -38,6 +38,9 @@ class KpiRow extends StatelessWidget {
   /// thao tac).
   final Animation<double>? autoProgress;
 
+  /// true (man hep): luoi 2x2 thay vi 4 o 1 hang.
+  final bool compact;
+
   const KpiRow({
     super.key,
     required this.isActive,
@@ -46,6 +49,7 @@ class KpiRow extends StatelessWidget {
     required this.selected,
     required this.onSelected,
     this.autoProgress,
+    this.compact = false,
   });
 
   @override
@@ -78,58 +82,69 @@ class KpiRow extends StatelessWidget {
       sum: false,
     );
 
-    Widget card(UtilityKind kind, Widget child) => Expanded(
-      child: _KpiCard(
-        selected: selected == kind,
-        accent: kind.color,
-        progress: selected == kind ? autoProgress : null,
-        onTap: () => onSelected(kind),
-        child: child,
-      ),
+    Widget card(UtilityKind kind, Widget child) => _KpiCard(
+      selected: selected == kind,
+      accent: kind.color,
+      progress: selected == kind ? autoProgress : null,
+      onTap: () => onSelected(kind),
+      child: child,
     );
 
-    return SizedBox(
+    final tiles = <Widget>[
+      card(
+        UtilityKind.elec,
+        _ElectricityBody(
+          item: summaryOf(rows, UtilityKind.elec),
+          cmp: elecCmp,
+          loading: loading,
+          monthKey: monthKey,
+        ),
+      ),
+      card(
+        UtilityKind.water,
+        _AvgBody(
+          kind: UtilityKind.water,
+          item: summaryOf(rows, UtilityKind.water),
+          cmp: waterCmp,
+          loading: loading,
+          monthKey: monthKey,
+        ),
+      ),
+      card(
+        UtilityKind.air,
+        _AvgBody(
+          kind: UtilityKind.air,
+          item: summaryOf(rows, UtilityKind.air),
+          cmp: airCmp,
+          loading: loading,
+          monthKey: monthKey,
+        ),
+      ),
+      _SolarKpiCard(isActive: isActive, site: site, monthKey: monthKey),
+    ];
+
+    Widget rowOf(List<Widget> items) => SizedBox(
       height: height,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          card(
-            UtilityKind.elec,
-            _ElectricityBody(
-              item: summaryOf(rows, UtilityKind.elec),
-              cmp: elecCmp,
-              loading: loading,
-              monthKey: monthKey,
-            ),
-          ),
-          const SizedBox(width: Ucs.gapLg),
-          card(
-            UtilityKind.water,
-            _AvgBody(
-              kind: UtilityKind.water,
-              item: summaryOf(rows, UtilityKind.water),
-              cmp: waterCmp,
-              loading: loading,
-              monthKey: monthKey,
-            ),
-          ),
-          const SizedBox(width: Ucs.gapLg),
-          card(
-            UtilityKind.air,
-            _AvgBody(
-              kind: UtilityKind.air,
-              item: summaryOf(rows, UtilityKind.air),
-              cmp: airCmp,
-              loading: loading,
-              monthKey: monthKey,
-            ),
-          ),
-          const SizedBox(width: Ucs.gapLg),
-          Expanded(
-            child: _SolarKpiCard(isActive: isActive, site: site, monthKey: monthKey),
-          ),
+          for (final (i, item) in items.indexed) ...[
+            if (i > 0) const SizedBox(width: Ucs.gapLg),
+            Expanded(child: item),
+          ],
         ],
       ),
+    );
+
+    // Man hep (tablet): 4 o 1 hang qua chat -> luoi 2x2.
+    if (!compact) return rowOf(tiles);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        rowOf(tiles.sublist(0, 2)),
+        const SizedBox(height: Ucs.gap),
+        rowOf(tiles.sublist(2)),
+      ],
     );
   }
 }

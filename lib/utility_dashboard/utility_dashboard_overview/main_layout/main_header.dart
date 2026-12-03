@@ -32,28 +32,74 @@ class MainHeader extends StatelessWidget {
     required this.weather,
   });
 
+  /// Duoi chieu rong nay 1 dong khong du cho -> tach 2 dong.
+  static const double twoLineBelow = 1100;
+
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 40,
-      child: Row(
-        children: [
-          Text('Utility Control System', style: Ucs.t18()),
-          const SizedBox(width: Ucs.gapLg * 2),
-          _SiteSegmented(value: site, onChanged: onSiteChanged),
-          const Spacer(),
-          _Clock(isActive: isActive),
-          const SizedBox(width: Ucs.gapLg),
-          const _Divider(),
-          const SizedBox(width: Ucs.gapLg),
-          ValueListenableBuilder<WeatherSnapshot>(
-            valueListenable: weather,
-            builder: (_, snap, __) => _Weather(snapshot: snap),
-          ),
-          const SizedBox(width: Ucs.gapLg),
-          _MonthButton(month: month, onChanged: onMonthChanged),
-        ],
+    final title = Text(
+      'Utility Control System',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: Ucs.t18(),
+    );
+    final site = _SiteSegmented(value: this.site, onChanged: onSiteChanged);
+    final status = <Widget>[
+      _Clock(isActive: isActive),
+      const SizedBox(width: Ucs.gapLg),
+      const _Divider(),
+      const SizedBox(width: Ucs.gapLg),
+      ValueListenableBuilder<WeatherSnapshot>(
+        valueListenable: weather,
+        builder: (_, snap, __) => _Weather(snapshot: snap),
       ),
+      const SizedBox(width: Ucs.gapLg),
+      _MonthButton(month: month, onChanged: onMonthChanged),
+    ];
+
+    return LayoutBuilder(
+      builder: (context, box) {
+        if (box.maxWidth >= twoLineBelow) {
+          return SizedBox(
+            height: 40,
+            child: Row(
+              children: [
+                Flexible(child: title),
+                const SizedBox(width: Ucs.gapLg * 2),
+                site,
+                const Spacer(),
+                ...status,
+              ],
+            ),
+          );
+        }
+        // Man hep: dong 1 = tieu de + site; dong 2 = dong ho / thoi tiet /
+        // thang (cuon ngang neu van chat, khong tran).
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              height: 40,
+              child: Row(
+                children: [
+                  Expanded(child: title),
+                  const SizedBox(width: Ucs.gapLg),
+                  site,
+                ],
+              ),
+            ),
+            const SizedBox(height: 6),
+            SizedBox(
+              height: 36,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                reverse: true,
+                child: Row(children: status),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }

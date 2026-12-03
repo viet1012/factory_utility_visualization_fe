@@ -310,102 +310,134 @@ class _UtilityDashboardOverviewState extends State<UtilityDashboardOverview>
   // BUILD
   // ============================================================
 
+  /// Duoi chieu rong nay (tablet): ban do va trend xep chong, trang cuon.
+  static const double _stackBelow = 1100;
+
   @override
   Widget build(BuildContext context) {
     final month = _monthKey;
+
+    final map = FactoryMapPanel(
+      isActive: widget.isActive,
+      mainImageUrl: widget.mainImageUrl,
+      nightImageUrl: widget.nightImageUrl,
+      monthKey: month,
+      utility: _utility,
+      selectedFactory: _factory,
+      onFactorySelected: _selectFactory,
+      onWeatherChanged: (weather, unavailable) =>
+          _weather.value = (weather: weather, unavailable: unavailable),
+      onOpenAssistant: _openAssistant,
+      onOpenAlarms: widget.onOpenAlarms,
+    );
+    final trend = TrendCard(
+      utility: _utility,
+      range: _range,
+      onRangeChanged: _selectRange,
+      site: _trendScope,
+      monthKey: month,
+      selectedFactory: _factory,
+    );
+    // TODAY: bo sung cho trend (dien theo gio / nuoc-khi theo nha may), an khi
+    // trend da la dien Hourly.
+    final today = showTodayCard(_utility, _range)
+        ? TodayCard(utility: _utility, site: _trendScope, selectedFactory: _factory)
+        : null;
+
+    List<Widget> top({required bool compact}) => [
+      MainHeader(
+        isActive: widget.isActive,
+        site: _site,
+        onSiteChanged: _selectSite,
+        month: _month,
+        onMonthChanged: _selectMonth,
+        weather: _weather,
+      ),
+      const SizedBox(height: 10),
+      ExecutiveSummaryStrip(
+        site: _site,
+        monthKey: month,
+        onOpenAlarms: widget.onOpenAlarms,
+      ),
+      const SizedBox(height: 10),
+      KpiRow(
+        isActive: widget.isActive,
+        site: _site,
+        monthKey: month,
+        selected: _utility,
+        onSelected: _selectUtility,
+        autoProgress: _autoPaused ? null : _rotation,
+        compact: compact,
+      ),
+      const SizedBox(height: Ucs.gapLg),
+    ];
 
     return Listener(
       // Bat moi cham / bam (ke ca trong dialog con) de tam dung tu chuyen.
       onPointerDown: (_) => _onUserInteraction(),
       child: ColoredBox(
-      color: Ucs.bg,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            MainHeader(
-              isActive: widget.isActive,
-              site: _site,
-              onSiteChanged: _selectSite,
-              month: _month,
-              onMonthChanged: _selectMonth,
-              weather: _weather,
-            ),
-            const SizedBox(height: 10),
-            ExecutiveSummaryStrip(
-              site: _site,
-              monthKey: month,
-              onOpenAlarms: widget.onOpenAlarms,
-            ),
-            const SizedBox(height: 10),
-            KpiRow(
-              isActive: widget.isActive,
-              site: _site,
-              monthKey: month,
-              selected: _utility,
-              onSelected: _selectUtility,
-              autoProgress: _autoPaused ? null : _rotation,
-            ),
-            const SizedBox(height: Ucs.gapLg),
-            Expanded(
-              child: Row(
+        color: Ucs.bg,
+        child: LayoutBuilder(
+          builder: (context, box) {
+            // ---- Tablet: xep chong, cuon doc ----
+            if (box.maxWidth < _stackBelow) {
+              final w = box.maxWidth - 32;
+              return SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ...top(compact: true),
+                    // Ban do ty le ~16:10, gioi han de con thay trend.
+                    SizedBox(height: (w * .62).clamp(420.0, 620.0), child: map),
+                    const SizedBox(height: Ucs.gapLg),
+                    SizedBox(height: 420, child: trend),
+                    if (today != null) ...[
+                      const SizedBox(height: Ucs.gap),
+                      today,
+                    ],
+                  ],
+                ),
+              );
+            }
+
+            // ---- Desktop / TV: 1 trang khong cuon ----
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  ...top(compact: false),
                   Expanded(
-                    flex: 3,
-                    child: FactoryMapPanel(
-                      isActive: widget.isActive,
-                      mainImageUrl: widget.mainImageUrl,
-                      nightImageUrl: widget.nightImageUrl,
-                      monthKey: month,
-                      utility: _utility,
-                      selectedFactory: _factory,
-                      onFactorySelected: _selectFactory,
-                      onWeatherChanged: (weather, unavailable) =>
-                          _weather.value = (weather: weather, unavailable: unavailable),
-                      onOpenAssistant: _openAssistant,
-                      onOpenAlarms: widget.onOpenAlarms,
-                    ),
-                  ),
-                  const SizedBox(width: Ucs.gapLg),
-                  // System health (Facility / Box / Register / NG) da bo khoi
-                  // MAIN: NG nam o dong canh bao + badge thanh ben; trend
-                  // duoc toan bo chieu cao.
-                  Expanded(
-                    flex: 2,
-                    child: Column(
+                    child: Row(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        Expanded(flex: 3, child: map),
+                        const SizedBox(width: Ucs.gapLg),
+                        // System health (Facility / Box / Register / NG) da bo
+                        // khoi MAIN: NG nam o dong canh bao + badge thanh ben;
+                        // trend duoc toan bo chieu cao.
                         Expanded(
-                          child: TrendCard(
-                            utility: _utility,
-                            range: _range,
-                            onRangeChanged: _selectRange,
-                            site: _trendScope,
-                            monthKey: month,
-                            selectedFactory: _factory,
+                          flex: 2,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Expanded(child: trend),
+                              if (today != null) ...[
+                                const SizedBox(height: Ucs.gap),
+                                today,
+                              ],
+                            ],
                           ),
                         ),
-                        // TODAY: bo sung cho trend (dien theo gio / nuoc-khi
-                        // theo nha may), an khi trend da la dien Hourly.
-                        if (showTodayCard(_utility, _range)) ...[
-                          const SizedBox(height: Ucs.gap),
-                          TodayCard(
-                            utility: _utility,
-                            site: _trendScope,
-                            selectedFactory: _factory,
-                          ),
-                        ],
                       ],
                     ),
                   ),
                 ],
               ),
-            ),
-          ],
+            );
+          },
         ),
-      ),
       ),
     );
   }
