@@ -3,27 +3,41 @@ import 'package:intl/intl.dart';
 
 import '../../../shared/charts/value_format.dart';
 import '../../../shared/formatters/month_formatter.dart';
+import '../../main_layout/ucs_tokens.dart';
 
-/// Bang mau dung chung cho cac panel cua Solar Detail.
+/// Bang mau Solar Detail - map ve token cua Overview ([Ucs]) de 2 man cung
+/// 1 ngon ngu mau: Solar = lime, Grid = amber dien, fac A/B/C = blue / aqua /
+/// orange, tiet kiem = xanh "good".
 ///
-/// Giu nguyen gia tri mau cu cua SolarDetailScreen.
+/// Ten field giu nhu cu (cyan / yellow / green) de khong phai sua noi goi:
+/// cyan = Grid, yellow = Solar, green = tiet kiem / moi truong.
 abstract final class SolarDetailColors {
-  static const Color bg = Color(0xff020b15);
+  static const Color bg = Ucs.bg;
 
-  static const Color panel = Color(0xff071d30);
+  static const Color panel = Ucs.surface;
 
-  static const Color cyan = Color(0xff22d3ee);
+  /// Grid (luoi) - amber dam nhu cot Grid cua Overview.
+  static const Color cyan = Ucs.chartElec;
 
-  static const Color yellow = Color(0xffffb800);
+  /// Solar - lime chuan cua Overview.
+  static const Color yellow = Ucs.solar;
 
-  static const Color green = Color(0xff63f06d);
+  /// Tiet kiem / moi truong.
+  static const Color green = Ucs.good;
 
-  static const Color border = Color(0xff17415d);
+  static const Color border = Ucs.border;
 
-  static const Color orange = Color(0xffff7a1a);
+  static const Color orange = Ucs.chartFacC;
 
-  /// Mau co dinh cua tung fac tren chart Solar (khong dung cyan cua Grid).
-  static const List<Color> _facilityPalette = [yellow, orange, green];
+  /// Duong Solar % (tham chieu, truc phai) - trung tinh, khong tranh mau cot.
+  static const Color share = Ucs.text;
+
+  /// Mau co dinh cua tung fac - trung voi Overview (FAC A / B / C).
+  static const List<Color> _facilityPalette = [
+    Ucs.chartFacA,
+    Ucs.chartFacB,
+    Ucs.chartFacC,
+  ];
 
   static Color facility(String facId, {int fallbackIndex = 0}) {
     final index = switch (facId.trim().toUpperCase()) {

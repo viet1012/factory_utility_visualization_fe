@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../shared/widgets/price_missing_icon.dart';
+import '../../main_layout/ucs_tokens.dart';
 import '../helpers/solar_detail_formatters.dart';
 import '../models/solar_detail_data.dart';
 import 'solar_detail_panel.dart';
@@ -29,7 +30,7 @@ class SolarDetailKpiSection extends StatelessWidget {
           ),
         ),
 
-        const SizedBox(width: 5),
+        const SizedBox(width: 10),
 
         Expanded(
           child: _SolarKpiTile(
@@ -41,7 +42,7 @@ class SolarDetailKpiSection extends StatelessWidget {
           ),
         ),
 
-        const SizedBox(width: 5),
+        const SizedBox(width: 10),
 
         Expanded(
           child: _SolarKpiTile(
@@ -53,7 +54,7 @@ class SolarDetailKpiSection extends StatelessWidget {
           ),
         ),
 
-        const SizedBox(width: 5),
+        const SizedBox(width: 10),
 
         // =========================================================
         // NEW
@@ -63,12 +64,12 @@ class SolarDetailKpiSection extends StatelessWidget {
             title: 'TOTAL ENERGY',
             value: SolarDetailFormatters.energy(s.totalKwh),
             icon: Icons.energy_savings_leaf_rounded,
-            color: Colors.white70,
+            color: Ucs.text,
             note: 'SOLAR + GRID',
           ),
         ),
 
-        const SizedBox(width: 5),
+        const SizedBox(width: 10),
 
         Expanded(
           child: _SolarKpiTile(
@@ -80,7 +81,7 @@ class SolarDetailKpiSection extends StatelessWidget {
           ),
         ),
 
-        const SizedBox(width: 5),
+        const SizedBox(width: 10),
 
         Expanded(
           child: _SolarKpiTile(
@@ -93,7 +94,7 @@ class SolarDetailKpiSection extends StatelessWidget {
           ),
         ),
 
-        const SizedBox(width: 5),
+        const SizedBox(width: 10),
 
         Expanded(
           child: _SolarKpiTile(
@@ -106,7 +107,7 @@ class SolarDetailKpiSection extends StatelessWidget {
           ),
         ),
 
-        const SizedBox(width: 5),
+        const SizedBox(width: 10),
 
         Expanded(
           child: _SolarKpiTile(
@@ -144,81 +145,69 @@ class _SolarKpiTile extends StatelessWidget {
     this.priceMissing = false,
   });
 
+  /// "12,345.6 kWh" -> ("12,345.6", "kWh"): so lon, don vi nho mau xam
+  /// (giong KPI Overview). Tien te "$" giu nguyen trong so.
+  static (String, String?) _split(String v) {
+    final i = v.lastIndexOf(' ');
+    if (i <= 0) return (v, null);
+    return (v.substring(0, i), v.substring(i + 1));
+  }
+
   @override
   Widget build(BuildContext context) {
+    final (number, unit) = _split(value);
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      padding: const EdgeInsets.fromLTRB(14, 12, 12, 10),
       decoration: solarPanelDecoration(),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: .08),
-              shape: BoxShape.circle,
-              border: Border.all(color: color.withValues(alpha: .25)),
-            ),
-            child: Icon(icon, color: color, size: 21),
-          ),
-
-          const SizedBox(width: 9),
-
-          Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
+          // Nhan: icon mau + chu in hoa xam (mau chi lam diem nhan).
+          Row(
+            children: [
+              Icon(icon, color: color, size: 15),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
                   title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: color,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w900,
-                  ),
+                  style: Ucs.t11(w: FontWeight.w600).copyWith(letterSpacing: .6),
                 ),
+              ),
+            ],
+          ),
 
-                const SizedBox(height: 4),
+          const Spacer(),
 
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        value,
-                        maxLines: 1,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 20,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                      PriceMissingIcon(visible: priceMissing),
-                    ],
-                  ),
-                ),
-
-                if (note != null) ...[
-                  const SizedBox(height: 2),
-
-                  Text(
-                    note!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white70,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Text(number, maxLines: 1, style: Ucs.t24()),
+                if (unit != null) ...[
+                  const SizedBox(width: 4),
+                  Text(unit, style: Ucs.t13(color: Ucs.muted)),
                 ],
+                PriceMissingIcon(visible: priceMissing),
               ],
             ),
           ),
+
+          if (note != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              note!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Ucs.t11(),
+            ),
+          ],
         ],
       ),
     );

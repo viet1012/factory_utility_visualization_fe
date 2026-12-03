@@ -7,6 +7,7 @@ import '../../../shared/charts/chart_hover_style.dart';
 import '../../../shared/charts/signal_chart_spec.dart';
 import '../../../shared/charts/value_format.dart';
 import '../../../shared/widgets/chart_state_widgets.dart';
+import '../../main_layout/ucs_tokens.dart';
 import '../helpers/solar_detail_formatters.dart';
 import '../models/solar_hourly_by_facility.dart';
 import 'solar_detail_panel.dart';
@@ -189,18 +190,17 @@ class _SolarHourlyByFacilityPanelState
         borderRadius: BorderRadius.circular(6),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          // Giong UcsSegmented cua Overview: o chon = nen surface + vien.
           decoration: BoxDecoration(
-            color: selected
-                ? SolarDetailColors.yellow.withValues(alpha: .18)
-                : Colors.transparent,
+            color: selected ? Ucs.surface : Colors.transparent,
             borderRadius: BorderRadius.circular(6),
+            border: selected ? Border.all(color: Ucs.border) : null,
           ),
           child: Text(
             label,
-            style: TextStyle(
-              color: selected ? SolarDetailColors.yellow : Colors.white54,
-              fontSize: 11,
-              fontWeight: FontWeight.w800,
+            style: Ucs.t13(
+              color: selected ? Ucs.text : Ucs.muted,
+              w: selected ? FontWeight.w600 : FontWeight.w500,
             ),
           ),
         ),
@@ -210,7 +210,8 @@ class _SolarHourlyByFacilityPanelState
     return Container(
       padding: const EdgeInsets.all(2),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(8),
+        color: Ucs.bg,
+        borderRadius: BorderRadius.circular(Ucs.radiusControl),
         border: Border.all(color: SolarDetailColors.border),
       ),
       child: Row(
@@ -238,8 +239,8 @@ class _SolarHourlyByFacilityPanelState
         padding: EdgeInsets.zero,
         constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
         iconSize: 20,
-        color: Colors.white70,
-        disabledColor: Colors.white24,
+        color: Ucs.muted,
+        disabledColor: Ucs.border,
         onPressed: enabled
             ? () => widget.onDateChanged(date.add(Duration(days: delta)))
             : null,
@@ -269,9 +270,9 @@ class _SolarHourlyByFacilityPanelState
                 Text(
                   DateFormat('dd MMM yyyy').format(date),
                   style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
+                    color: Ucs.text,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ],
@@ -353,19 +354,19 @@ class _SolarHourlyByFacilityPanelState
                   children: [
                     TextSpan(
                       text: '${fac.facId}  ',
-                      style: const TextStyle(color: Colors.white70),
+                      style: const TextStyle(color: Ucs.muted),
                     ),
                     TextSpan(
                       text: formatWithUnit(fac.totalKwh, _unit, decimals: 1),
-                      style: const TextStyle(color: Colors.white),
+                      style: const TextStyle(color: Ucs.text),
                     ),
                   ],
                 ),
                 style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
                   decoration: hidden ? TextDecoration.lineThrough : null,
-                  decorationColor: Colors.white54,
+                  decorationColor: Ucs.muted,
                 ),
               ),
             ],
@@ -380,8 +381,20 @@ class _SolarHourlyByFacilityPanelState
   // ============================================================
 
   Widget _chart(List<SolarFacilityHourly> facilities, List<Color> colors) {
+    // Chi ve khung gio co nang (gio dau / cuoi co san luong ± 1h, toi thieu
+    // 06–18): bo 10 gio dem trong ben trai / phai, cot rong va de doc hon.
+    var firstHour = 6, lastHour = 18;
+    for (var hour = 0; hour < 24; hour++) {
+      if (facilities.any((f) => (f.kwhAt(hour) ?? 0) > 0)) {
+        if (hour - 1 < firstHour) firstHour = hour - 1;
+        if (hour + 1 > lastHour) lastHour = hour + 1;
+      }
+    }
+    firstHour = firstHour.clamp(0, 23);
+    lastHour = lastHour.clamp(firstHour, 23);
+
     final rows = [
-      for (var hour = 0; hour < 24; hour++)
+      for (var hour = firstHour; hour <= lastHour; hour++)
         _HourRow(hour, [for (final fac in facilities) fac.kwhAt(hour)]),
     ];
 
@@ -402,11 +415,7 @@ class _SolarHourlyByFacilityPanelState
       spec: _axisSpec,
     );
 
-    const labelStyle = TextStyle(
-      color: Colors.white60,
-      fontSize: 10,
-      fontWeight: FontWeight.w600,
-    );
+    final labelStyle = Ucs.t13(color: Ucs.muted);
 
     return SfCartesianChart(
       margin: EdgeInsets.zero,
@@ -420,11 +429,11 @@ class _SolarHourlyByFacilityPanelState
       ),
 
       primaryXAxis: CategoryAxis(
-        interval: 2,
+        interval: 1,
         labelIntersectAction: AxisLabelIntersectAction.hide,
         majorGridLines: const MajorGridLines(width: 0),
         majorTickLines: const MajorTickLines(size: 0),
-        axisLine: AxisLine(color: Colors.white.withValues(alpha: .20)),
+        axisLine: AxisLine(color: Ucs.border),
         labelStyle: labelStyle,
       ),
 
@@ -432,11 +441,11 @@ class _SolarHourlyByFacilityPanelState
         minimum: axis.min,
         maximum: axis.max,
         interval: axis.interval,
-        title: const AxisTitle(text: _unit, textStyle: labelStyle),
+        title: AxisTitle(text: _unit, textStyle: labelStyle),
         axisLabelFormatter: (details) =>
             ChartAxisLabel(axis.label(details.value), details.textStyle),
         majorGridLines: MajorGridLines(
-          color: Colors.white.withValues(alpha: .06),
+          color: Ucs.border.withValues(alpha: .6),
         ),
         axisLine: const AxisLine(width: 0),
         majorTickLines: const MajorTickLines(size: 0),
@@ -452,6 +461,7 @@ class _SolarHourlyByFacilityPanelState
               xValueMapper: (r, _) => r.label,
               yValueMapper: (r, _) => r.values[i],
               color: colors[i],
+              gradient: _gradient(colors[i]),
               width: .7,
               spacing: 0,
             )
@@ -462,6 +472,7 @@ class _SolarHourlyByFacilityPanelState
               xValueMapper: (r, _) => r.label,
               yValueMapper: (r, _) => r.values[i],
               color: colors[i],
+              gradient: _gradient(colors[i]),
               width: .8,
               spacing: .1,
               borderRadius: const BorderRadius.vertical(
@@ -506,17 +517,13 @@ class _SolarHourlyByFacilityPanelState
 
     final totalPeak = data.totalPeak;
 
-    const headStyle = TextStyle(
-      color: Colors.white38,
-      fontSize: 10,
-      fontWeight: FontWeight.w800,
-    );
+    final headStyle = Ucs.t11(w: FontWeight.w600).copyWith(letterSpacing: .6);
 
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const Padding(
-          padding: EdgeInsets.only(bottom: 4),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6),
           child: Row(
             children: [
               Expanded(
@@ -551,12 +558,12 @@ class _SolarHourlyByFacilityPanelState
           ),
 
         if (facilities.length > 1) ...[
-          Divider(height: 10, color: Colors.white.withValues(alpha: .12)),
+          Divider(height: 10, color: Ucs.border),
           _peakRow(
             label: 'KVH peak',
             kwh: totalPeak?.kwh,
             hour: totalPeak?.hour,
-            color: Colors.white,
+            color: Ucs.text,
           ),
         ],
       ],
@@ -590,17 +597,17 @@ class _SolarHourlyByFacilityPanelState
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: color,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w900,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
                       Text(
                         '${formatValue(share * 100, decimals: 1)}%',
                         style: const TextStyle(
-                          color: Colors.white70,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
+                          color: Ucs.muted,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ],
@@ -612,13 +619,13 @@ class _SolarHourlyByFacilityPanelState
                       value: share.clamp(0, 1).toDouble(),
                       minHeight: 5,
                       color: color,
-                      backgroundColor: Colors.white.withValues(alpha: .08),
+                      backgroundColor: Ucs.border,
                     ),
                   ),
                 ],
               ),
             ),
-            ..._peakCells(fac.peakKwh, fac.peakHour, Colors.white),
+            ..._peakCells(fac.peakKwh, fac.peakHour, Ucs.text),
           ],
         ),
       ),
@@ -641,8 +648,8 @@ class _SolarHourlyByFacilityPanelState
               label,
               style: TextStyle(
                 color: color,
-                fontSize: 12,
-                fontWeight: FontWeight.w900,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
               ),
             ),
           ),
@@ -655,8 +662,8 @@ class _SolarHourlyByFacilityPanelState
   List<Widget> _peakCells(double? kwh, int? hour, Color color) {
     final style = TextStyle(
       color: color,
-      fontSize: 12,
-      fontWeight: FontWeight.w800,
+      fontSize: 13,
+      fontWeight: FontWeight.w600,
     );
 
     return [
@@ -684,6 +691,13 @@ class _SolarHourlyByFacilityPanelState
   static DateTime _dayOf(DateTime value) =>
       DateTime(value.year, value.month, value.day);
 }
+
+/// Gradient doc giong cot Overview: dinh dam -> chan mo.
+LinearGradient _gradient(Color c) => LinearGradient(
+  begin: Alignment.topCenter,
+  end: Alignment.bottomCenter,
+  colors: [c, c.withValues(alpha: .4)],
+);
 
 String _hourLabel(int hour) => '${hour.toString().padLeft(2, '0')}:00';
 

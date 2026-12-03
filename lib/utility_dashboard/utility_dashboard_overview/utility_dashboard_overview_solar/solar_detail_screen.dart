@@ -9,6 +9,8 @@ import '../../shared/polling/dashboard_polling_intervals.dart';
 import '../../shared/polling/polling_coordinator.dart';
 import '../../shared/polling/polling_scope.dart';
 import '../../shared/polling/polling_task_ids.dart';
+import '../main_layout/ucs_tokens.dart';
+import '../main_layout/ucs_widgets.dart';
 import 'api/solar_api.dart';
 import 'helpers/solar_detail_formatters.dart';
 import 'models/solar_detail_data.dart';
@@ -398,7 +400,8 @@ class _SolarDetailScreenState extends State<SolarDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return UcsTypography(
+      child: Scaffold(
       backgroundColor: SolarDetailColors.bg,
       body: SafeArea(
         child: Stack(
@@ -429,25 +432,19 @@ class _SolarDetailScreenState extends State<SolarDetailScreen> {
                 child: LinearProgressIndicator(
                   minHeight: 2,
                   backgroundColor: Colors.transparent,
-                  color: SolarDetailColors.cyan,
+                  color: Ucs.solar,
                 ),
               ),
           ],
         ),
       ),
+      ),
     );
   }
 
   Widget _background() {
-    return Container(
-      decoration: const BoxDecoration(
-        gradient: RadialGradient(
-          center: Alignment.topCenter,
-          radius: 1.4,
-          colors: [Color(0xff07263d), Color(0xff020b15)],
-        ),
-      ),
-    );
+    // Nen phang nhu Overview (bo radial gradient xanh cu).
+    return const ColoredBox(color: Ucs.bg);
   }
 
   // ============================================================
@@ -457,7 +454,7 @@ class _SolarDetailScreenState extends State<SolarDetailScreen> {
   Widget _body() {
     if (_loading && _data == null) {
       return const Center(
-        child: CircularProgressIndicator(color: SolarDetailColors.cyan),
+        child: CircularProgressIndicator(color: Ucs.solar, strokeWidth: 2.5),
       );
     }
 
@@ -472,15 +469,15 @@ class _SolarDetailScreenState extends State<SolarDetailScreen> {
     }
 
     return Padding(
-      padding: const EdgeInsets.all(8),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
       child: Column(
         children: [
           // =========================================================
           // TOP KPI
           // =========================================================
-          SizedBox(height: 120, child: SolarDetailKpiSection(data: data)),
+          SizedBox(height: 104, child: SolarDetailKpiSection(data: data)),
 
-          const SizedBox(height: 7),
+          const SizedBox(height: Ucs.gap),
 
           // =========================================================
           // MIDDLE
@@ -488,7 +485,7 @@ class _SolarDetailScreenState extends State<SolarDetailScreen> {
           // Monthly trend + Energy source
           // =========================================================
           Expanded(
-            flex: 58,
+            flex: 52,
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -501,14 +498,14 @@ class _SolarDetailScreenState extends State<SolarDetailScreen> {
                   ),
                 ),
 
-                const SizedBox(width: 7),
+                const SizedBox(width: Ucs.gap),
 
-                Expanded(flex: 3, child: SolarEnergySourcePanel(data: data)),
+                Expanded(flex: 3, child: SolarEnergySourcePanel(data: data, month: widget.month)),
               ],
             ),
           ),
 
-          const SizedBox(height: 7),
+          const SizedBox(height: Ucs.gap),
 
           // =========================================================
           // BOTTOM
@@ -516,7 +513,7 @@ class _SolarDetailScreenState extends State<SolarDetailScreen> {
           // Hourly + Cost/Environment
           // =========================================================
           Expanded(
-            flex: 42,
+            flex: 48,
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -534,7 +531,7 @@ class _SolarDetailScreenState extends State<SolarDetailScreen> {
                   ),
                 ),
 
-                const SizedBox(width: 7),
+                const SizedBox(width: Ucs.gap),
 
                 Expanded(
                   flex: 4,
@@ -559,15 +556,15 @@ class _SolarDetailScreenState extends State<SolarDetailScreen> {
         children: [
           const Icon(
             Icons.cloud_off_rounded,
-            color: Colors.redAccent,
-            size: 38,
+            color: Ucs.limit,
+            size: 32,
           ),
 
           const SizedBox(height: 10),
 
           Text(
             _error ?? 'No Solar data',
-            style: const TextStyle(color: Colors.white70),
+            style: Ucs.t15(color: Ucs.muted, w: FontWeight.w500),
           ),
 
           const SizedBox(height: 12),

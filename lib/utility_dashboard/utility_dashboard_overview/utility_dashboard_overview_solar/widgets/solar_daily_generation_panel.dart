@@ -6,21 +6,22 @@ import 'package:syncfusion_flutter_charts/charts.dart';
 
 import '../../../shared/charts/chart_hover_style.dart';
 import '../../../shared/charts/value_format.dart';
+import '../../main_layout/ucs_tokens.dart';
 import '../helpers/solar_detail_formatters.dart';
 import '../models/solar_detail_data.dart';
 import 'solar_detail_panel.dart';
 
-/// Bieu do MONTHLY ENERGY TREND: stacked column Grid + Solar theo ngay,
-/// duong Solar % tren truc Y phu ben phai.
+/// Bieu do MONTHLY ENERGY TREND - cung kieu cot Grid + Solar cua Overview:
+/// - truc X luon du ca thang (ngay 1 .. ngay cuoi), ke ca ngay chua co so;
+/// - cot chong gradient (Grid amber, Solar lime -> emerald), cot manh;
+/// - duong Solar % net dut trang tren truc Y phu ben phai;
+/// - hom nay (chua het ngay): dai nen mo + ghi chu trong tooltip.
 class SolarDailyGenerationPanel extends StatelessWidget {
   static const String _shareAxis = 'solarShare';
 
-  /// Cot cua hom nay (chua het ngay) to mo de khong bi hieu la sut san luong.
-  static const double _partialAlpha = .4;
-
   final SolarDetailData data;
 
-  /// yyyyMM, dung cho tieu de panel.
+  /// yyyyMM, dung cho tieu de panel + khung truc X ca thang.
   final String month;
 
   /// Bam cot ngay: chuyen chart Hourly sang ngay do.
@@ -43,15 +44,32 @@ class SolarDailyGenerationPanel extends StatelessWidget {
     callback(data.dailyTrend[index].date);
   }
 
+  /// yyyyMM -> ngay 1 cua thang; sai dinh dang -> thang cua du lieu / hien tai.
+  DateTime _monthStart() {
+    final v = month.trim();
+    final y = v.length == 6 ? int.tryParse(v.substring(0, 4)) : null;
+    final m = v.length == 6 ? int.tryParse(v.substring(4, 6)) : null;
+    if (y != null && m != null && m >= 1 && m <= 12) return DateTime(y, m);
+
+    final first = data.dailyTrend.isEmpty ? DateTime.now() : data.dailyTrend.first.date;
+    return DateTime(first.year, first.month);
+  }
+
+  /// Gradient doc giong Overview (_TrendChart._columnGradient).
+  static LinearGradient _gradient(Color c) => LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: c == Ucs.solar
+        ? [Ucs.solar.withValues(alpha: .9), Ucs.solarDeep.withValues(alpha: .45)]
+        : [c, c.withValues(alpha: .4)],
+  );
+
   @override
   Widget build(BuildContext context) {
     final trend = data.dailyTrend;
 
     // Truc trai: MWh khi ngay lon nhat >= 1000 kWh, nguoc lai kWh.
-    final maxTotal = trend.fold<double>(
-      0,
-      (acc, e) => math.max(acc, e.totalKwh),
-    );
+    final maxTotal = trend.fold<double>(0, (acc, e) => math.max(acc, e.totalKwh));
     final useMwh = maxTotal >= 1000;
     final unit = useMwh ? 'MWh' : 'kWh';
     final scale = useMwh ? 1000.0 : 1.0;
@@ -68,51 +86,28 @@ class SolarDailyGenerationPanel extends StatelessWidget {
     final shareInterval = 5.0 * (shareMax / 25).ceil();
 
     final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
     bool isToday(SolarDailyTrend e) =>
-        e.date.year == now.year &&
-        e.date.month == now.month &&
-        e.date.day == now.day;
+        e.date.year == now.year && e.date.month == now.month && e.date.day == now.day;
 
-    Color columnColor(SolarDailyTrend e, Color color) =>
-        isToday(e) ? color.withValues(alpha: _partialAlpha) : color;
+    final start = _monthStart();
+    final end = DateTime(start.year, start.month + 1, 0);
+    final todayInMonth = !today.isBefore(start) && !today.isAfter(end);
 
-    String label(double kwh) =>
-        kwh == 0 ? '' : formatValue(toUnit(kwh), decimals: decimals);
-
-    const axisLabelStyle = TextStyle(
-      color: Colors.white60,
-      fontSize: 10,
-      fontWeight: FontWeight.w600,
-    );
+    final axisLabel = Ucs.t13(color: Ucs.muted);
 
     return SolarDetailPanel(
       title:
           'MONTHLY ENERGY TREND • '
           '${SolarDetailFormatters.monthLabel(month).toUpperCase()}',
       titleColor: SolarDetailColors.yellow,
-
+      trailing: const _Legend(),
       child: Expanded(
         child: SfCartesianChart(
           margin: EdgeInsets.zero,
           plotAreaBorderWidth: 0,
+          enableAxisAnimation: false,
 
-          // =========================================================
-          // LEGEND
-          // =========================================================
-          legend: const Legend(
-            isVisible: true,
-            position: LegendPosition.top,
-            alignment: ChartAlignment.center,
-            textStyle: TextStyle(
-              color: Colors.white70,
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-
-          // =========================================================
-          // TOOLTIP
-          // =========================================================
           tooltipBehavior: TooltipBehavior(
             enable: true,
             builder: (point, _, _, _, _) {
@@ -128,71 +123,56 @@ class SolarDailyGenerationPanel extends StatelessWidget {
                   ('Solar', formatWithUnit(toUnit(e.solarKwh), unit)),
                   (
                     'Solar share',
-                    share == null
-                        ? kMissingValue
-                        : '${formatValue(share, decimals: 1)}%',
+                    share == null ? kMissingValue : '${formatValue(share, decimals: 1)}%',
                   ),
                 ],
                 swatches: const [
                   SolarDetailColors.cyan,
                   SolarDetailColors.yellow,
-                  SolarDetailColors.green,
+                  SolarDetailColors.share,
                 ],
               );
             },
           ),
 
-          // =========================================================
-          // X AXIS
-          // =========================================================
+          // Ca thang: ngay 1 .. ngay cuoi (nhu chart Daily cua Overview).
           primaryXAxis: DateTimeAxis(
-            dateFormat: DateFormat('dd'),
-
+            minimum: start.subtract(const Duration(hours: 12)),
+            maximum: end.add(const Duration(hours: 12)),
             intervalType: DateTimeIntervalType.days,
-
             interval: 1,
-
+            dateFormat: DateFormat('d'),
+            labelStyle: axisLabel,
+            labelIntersectAction: AxisLabelIntersectAction.hide,
             majorGridLines: const MajorGridLines(width: 0),
-
-            axisLine: AxisLine(color: Colors.white.withValues(alpha: .20)),
-
             majorTickLines: const MajorTickLines(size: 0),
-
-            labelStyle: const TextStyle(
-              color: Colors.white70,
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
-            ),
+            axisLine: const AxisLine(color: Ucs.border),
+            plotBands: [
+              // Hom nay chua het ngay: dai nen mo (cot thap khong phai sut san luong).
+              if (todayInMonth)
+                PlotBand(
+                  start: today.subtract(const Duration(hours: 12)),
+                  end: today.add(const Duration(hours: 12)),
+                  color: Ucs.text,
+                  opacity: .05,
+                ),
+            ],
           ),
 
-          // =========================================================
-          // Y AXIS
-          // =========================================================
           primaryYAxis: NumericAxis(
             minimum: 0,
-
-            title: AxisTitle(text: unit, textStyle: axisLabelStyle),
-
+            desiredIntervals: 4,
+            title: AxisTitle(text: unit, textStyle: axisLabel),
             axisLabelFormatter: (details) => ChartAxisLabel(
               formatValue(details.value, decimals: decimals),
-              details.textStyle,
+              axisLabel,
             ),
-
-            majorGridLines: MajorGridLines(
-              color: Colors.white.withValues(alpha: .06),
-              width: 1,
-            ),
-
+            majorGridLines: MajorGridLines(color: Ucs.border.withValues(alpha: .6), width: 1),
             axisLine: const AxisLine(width: 0),
-
             majorTickLines: const MajorTickLines(size: 0),
-
-            labelStyle: axisLabelStyle,
+            labelStyle: axisLabel,
           ),
 
-          // =========================================================
-          // Y AXIS PHU - SOLAR %
-          // =========================================================
           axes: <ChartAxis>[
             NumericAxis(
               name: _shareAxis,
@@ -202,136 +182,113 @@ class SolarDailyGenerationPanel extends StatelessWidget {
               interval: shareInterval,
               axisLabelFormatter: (details) => ChartAxisLabel(
                 '${formatValue(details.value, decimals: 0)}%',
-                details.textStyle,
+                axisLabel,
               ),
               majorGridLines: const MajorGridLines(width: 0),
               axisLine: const AxisLine(width: 0),
               majorTickLines: const MajorTickLines(size: 0),
-              labelStyle: axisLabelStyle,
+              labelStyle: axisLabel,
             ),
           ],
 
-          // =========================================================
-          // STACKED COLUMN
-          //
-          // GRID + SOLAR = TOTAL
-          // =========================================================
           series: <CartesianSeries<SolarDailyTrend, DateTime>>[
-            // ============================================================
-            // GRID - PHẦN DƯỚI
-            // ============================================================
+            // GRID - phan duoi.
             StackedColumnSeries<SolarDailyTrend, DateTime>(
               name: 'Grid',
               dataSource: trend,
-
               xValueMapper: (e, _) => e.date,
               yValueMapper: (e, _) => toUnit(e.gridKwh),
-
               color: SolarDetailColors.cyan,
-
-              pointColorMapper: (e, _) =>
-                  columnColor(e, SolarDetailColors.cyan),
-
-              width: 0.65,
-              spacing: 0.10,
-
-              enableTooltip: true,
-
+              gradient: _gradient(SolarDetailColors.cyan),
+              borderColor: SolarDetailColors.cyan.withValues(alpha: .95),
+              borderWidth: 1,
+              width: .6,
+              animationDuration: 0,
               onPointTap: _onPointTap,
-
-              // ============================
-              // HIỂN THỊ VALUE
-              // ============================
-              dataLabelSettings: const DataLabelSettings(
-                isVisible: true,
-                labelAlignment: ChartDataLabelAlignment.middle,
-                textStyle: TextStyle(
-                  color: Colors.white,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-
-              dataLabelMapper: (e, _) {
-                return label(e.gridKwh);
-              },
             ),
 
-            // ============================================================
-            // SOLAR - PHẦN TRÊN
-            // ============================================================
+            // SOLAR - phan tren, bo goc tren.
             StackedColumnSeries<SolarDailyTrend, DateTime>(
               name: 'Solar',
               dataSource: trend,
-
               xValueMapper: (e, _) => e.date,
               yValueMapper: (e, _) => toUnit(e.solarKwh),
-
               color: SolarDetailColors.yellow,
-
-              pointColorMapper: (e, _) =>
-                  columnColor(e, SolarDetailColors.yellow),
-
-              width: 0.65,
-              spacing: 0.10,
-
-              enableTooltip: true,
-
+              gradient: _gradient(SolarDetailColors.yellow),
+              borderColor: SolarDetailColors.yellow.withValues(alpha: .95),
+              borderWidth: 1,
+              width: .6,
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
+              animationDuration: 0,
               onPointTap: _onPointTap,
-
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(4),
-              ),
-
-              // ============================
-              // HIỂN THỊ VALUE
-              // ============================
-              dataLabelSettings: const DataLabelSettings(
-                isVisible: true,
-                labelAlignment: ChartDataLabelAlignment.middle,
-                textStyle: TextStyle(
-                  color: Colors.black,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-
-              dataLabelMapper: (e, _) {
-                return label(e.solarKwh);
-              },
             ),
 
-            // ============================================================
-            // SOLAR % - DUONG NET DUT, TRUC PHAI
-            // ============================================================
+            // SOLAR % - net dut trang, truc phai.
             LineSeries<SolarDailyTrend, DateTime>(
               name: 'Solar %',
               dataSource: trend,
               yAxisName: _shareAxis,
-
               xValueMapper: (e, _) => e.date,
               yValueMapper: (e, _) => e.solarSharePercent,
-
-              color: SolarDetailColors.green,
-              width: 2,
+              color: SolarDetailColors.share.withValues(alpha: .85),
+              width: 1.5,
               dashArray: const <double>[5, 4],
-
               markerSettings: const MarkerSettings(
                 isVisible: true,
-                width: 5,
-                height: 5,
+                width: 6,
+                height: 6,
                 shape: DataMarkerType.circle,
-                color: SolarDetailColors.green,
-                borderWidth: 0,
+                color: Ucs.surface,
+                borderColor: SolarDetailColors.share,
+                borderWidth: 1.5,
               ),
-
-              enableTooltip: true,
-
+              animationDuration: 0,
               onPointTap: _onPointTap,
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Legend gon tren dong tieu de (giong legend trend Overview): o mau / net dut.
+class _Legend extends StatelessWidget {
+  const _Legend();
+
+  @override
+  Widget build(BuildContext context) {
+    Widget swatch(Color c) => Container(
+      width: 10,
+      height: 10,
+      decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(2)),
+    );
+
+    Widget item(Widget mark, String label) => Padding(
+      padding: const EdgeInsets.only(left: 14),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [mark, const SizedBox(width: 6), Text(label, style: Ucs.t13(color: Ucs.muted))],
+      ),
+    );
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        item(swatch(SolarDetailColors.cyan), 'Grid'),
+        item(swatch(SolarDetailColors.yellow), 'Solar'),
+        item(
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(width: 5, height: 2, color: SolarDetailColors.share),
+              const SizedBox(width: 2),
+              Container(width: 5, height: 2, color: SolarDetailColors.share),
+            ],
+          ),
+          'Solar %',
+        ),
+      ],
     );
   }
 }

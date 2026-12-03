@@ -2,17 +2,18 @@ import 'package:flutter/material.dart';
 
 import '../../../shared/formatters/period_basis_formatter.dart';
 import '../../../shared/widgets/period_basis_note.dart';
-import '../../utility_dashboard_overview_widgets/month_label_badge.dart';
-import '../helpers/solar_detail_formatters.dart';
+import '../../main_layout/ucs_tokens.dart';
 
-/// Header cua Solar Detail: back, tieu de, month badge, facility badge, refresh.
+/// Header cua Solar Detail (kieu bao cao, cung style header trang Electric
+/// consumption): back, icon + tieu de t24, dong ky tinh, chip thang / fac,
+/// refresh.
 class SolarDetailHeader extends StatelessWidget {
   final String facId;
 
   /// yyyyMM (de ghi khoang ngay thang duong lich duoi tieu de).
   final String month;
 
-  /// Gia tri hien thi tren [MonthLabelBadge].
+  /// Nhan thang tren chip ("Dec 2026").
   final String monthLabel;
 
   final bool refreshing;
@@ -33,23 +34,35 @@ class SolarDetailHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scope = facId.trim().isEmpty
+        ? 'KVH'
+        : facId.trim().replaceAll('_', ' ').toUpperCase();
+
     return Container(
-      // height: 72,
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      decoration: BoxDecoration(
-        color: const Color(0xff03111d).withValues(alpha: .95),
-        border: Border(
-          bottom: BorderSide(
-            color: SolarDetailColors.cyan.withValues(alpha: .15),
-          ),
-        ),
+      padding: const EdgeInsets.fromLTRB(12, 10, 16, 10),
+      decoration: const BoxDecoration(
+        color: Ucs.bg,
+        border: Border(bottom: BorderSide(color: Ucs.border)),
       ),
       child: Row(
         children: [
           IconButton(
             tooltip: 'Back',
-            icon: const Icon(Icons.arrow_back, color: Colors.white),
+            icon: const Icon(Icons.arrow_back_rounded, color: Ucs.text),
             onPressed: onBack,
+          ),
+
+          const SizedBox(width: 8),
+
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: Ucs.solar.withValues(alpha: .10),
+              borderRadius: BorderRadius.circular(Ucs.radiusControl),
+              border: Border.all(color: Ucs.solar.withValues(alpha: .30)),
+            ),
+            child: const Icon(Icons.solar_power_rounded, color: Ucs.solar, size: 20),
           ),
 
           const SizedBox(width: 12),
@@ -59,17 +72,20 @@ class SolarDetailHeader extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'SOLAR ENERGY ANALYTICS',
+                Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(text: 'Solar energy', style: Ucs.t24()),
+                      TextSpan(
+                        text: '  ·  Monthly report',
+                        style: Ucs.t18(color: Ucs.muted, w: FontWeight.w500),
+                      ),
+                    ],
+                  ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: SolarDetailColors.yellow,
-                    fontSize: 24,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: .6,
-                  ),
                 ),
+                const SizedBox(height: 2),
                 // Ky tinh: thang duong lich (khac ky hoa don cua
                 // Elec. consumption).
                 PeriodBasisNote(
@@ -80,48 +96,42 @@ class SolarDetailHeader extends StatelessWidget {
             ),
           ),
 
-          const SizedBox(width: 10),
+          const SizedBox(width: 12),
 
-          MonthLabelBadge(monthLabel: monthLabel),
+          _chip(Icons.calendar_month_rounded, monthLabel),
 
-          const SizedBox(width: 10),
+          const SizedBox(width: 8),
 
-          _facilityBadge(),
+          _chip(Icons.factory_outlined, scope),
 
-          const SizedBox(width: 10),
+          const SizedBox(width: 8),
 
           IconButton(
             tooltip: 'Refresh',
             onPressed: refreshing ? null : onRefresh,
-            icon: const Icon(
-              Icons.refresh_rounded,
-              color: SolarDetailColors.cyan,
-            ),
+            icon: const Icon(Icons.refresh_rounded, color: Ucs.muted),
           ),
         ],
       ),
     );
   }
 
-  Widget _facilityBadge() {
+  Widget _chip(IconData icon, String label) {
     return Container(
-      height: 30,
-      padding: const EdgeInsets.symmetric(horizontal: 10),
+      height: 32,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: BoxDecoration(
-        color: SolarDetailColors.cyan.withValues(alpha: .08),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: SolarDetailColors.cyan.withValues(alpha: .35),
-        ),
+        color: Ucs.surface,
+        borderRadius: BorderRadius.circular(Ucs.radiusControl),
+        border: Border.all(color: Ucs.border),
       ),
-      alignment: Alignment.center,
-      child: Text(
-        facId.toUpperCase(),
-        style: const TextStyle(
-          color: SolarDetailColors.cyan,
-          fontSize: 11,
-          fontWeight: FontWeight.w900,
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 15, color: Ucs.muted),
+          const SizedBox(width: 6),
+          Text(label, style: Ucs.t13(w: FontWeight.w600)),
+        ],
       ),
     );
   }
