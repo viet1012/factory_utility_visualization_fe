@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import '../../../utility_api/dio_client.dart';
 import '../../shared/network/request_retry.dart';
 import '../models/energy_monthly_summary.dart';
+import '../models/overview_limits_response.dart';
 import '../models/utility_daily_dashboard_response.dart';
 import '../models/utility_hourly_dashboard_response.dart';
 import '../models/utility_minute_dashboard_response.dart';
@@ -27,6 +28,19 @@ class UtilityDashboardOverviewApi {
   static const String _monthlySummaryRefreshPath =
       '/api/utility/monthly-summary/refresh';
 
+  static const String _overviewLimitsPath = '/api/utility/overview-limits';
+
+  // ============================================================
+  // LIMITS (nguong nuoc / khi tu F2_Utility_Alert_Master)
+  // ============================================================
+
+  Future<List<OverviewLimit>> getOverviewLimits() async {
+    final response = await _get(_overviewLimitsPath);
+
+    return OverviewLimit.listFromJson(
+      _asMap(response.data, errorMessage: 'Invalid overview limits response'),
+    );
+  }
 
   // ============================================================
   // MINUTE

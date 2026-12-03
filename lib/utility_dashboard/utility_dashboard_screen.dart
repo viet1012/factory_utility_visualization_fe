@@ -21,6 +21,7 @@ import 'package:factory_utility_visualization/utility_dashboard/shared/navigatio
 import 'package:factory_utility_visualization/utility_dashboard/shared/navigation/utility_icon_sidebar.dart';
 import 'package:factory_utility_visualization/utility_dashboard/utility_dashboard_overview/main_layout/overview_series_store.dart';
 import 'package:factory_utility_visualization/utility_dashboard/utility_dashboard_overview/main_layout/ucs_tokens.dart';
+import 'package:factory_utility_visualization/utility_dashboard/utility_dashboard_overview/main_layout/utility_limits_store.dart';
 import 'package:factory_utility_visualization/utility_dashboard/shared/polling/dashboard_polling_intervals.dart';
 import 'package:factory_utility_visualization/utility_dashboard/shared/polling/polling_coordinator.dart';
 import 'package:factory_utility_visualization/utility_dashboard/shared/polling/polling_scope.dart';
@@ -137,6 +138,9 @@ class _UtilityDashboardScreenState extends State<UtilityDashboardScreen>
 
   /// MAIN: minute / hourly / energy-daily nhieu key (trend, chip, KPI ?%).
   late final OverviewSeriesStore overviewSeriesStore;
+
+  /// MAIN: nguong nuoc / khi tu BE (GET /api/utility/overview-limits).
+  late final UtilityLimitsStore utilityLimitsStore;
 
   late final UtilityDailyChartController dailySignalProvider;
   late final UtilityHourlyChartController hourlyChartProvider;
@@ -300,7 +304,17 @@ class _UtilityDashboardScreenState extends State<UtilityDashboardScreen>
 
     overviewSeriesStore = OverviewSeriesStore(overviewApi);
 
+    utilityLimitsStore = UtilityLimitsStore(overviewApi);
+
     pollingCoordinator = PollingCoordinator()
+      // Nguong nuoc / khi tu F2_Utility_Alert_Master (it doi).
+      ..register(
+        id: PollingTaskIds.mapOverviewLimits,
+        scope: PollingScope.map,
+        interval: DashboardPollingIntervals.mapOverviewLimits,
+        action: utilityLimitsStore.refresh,
+        runImmediately: true,
+      )
       ..register(
         id: PollingTaskIds.scadaLatestTree,
         scope: PollingScope.scadaTable,
@@ -398,6 +412,7 @@ class _UtilityDashboardScreenState extends State<UtilityDashboardScreen>
         action: electricConsumptionController.poll,
         runImmediately: true,
       )
+      ..start(PollingTaskIds.mapOverviewLimits)
       ..start(PollingTaskIds.mapMonthlySummary)
       ..start(PollingTaskIds.mapOverviewSeries)
       ..start(PollingTaskIds.signalHealthMap)
@@ -695,6 +710,10 @@ class _UtilityDashboardScreenState extends State<UtilityDashboardScreen>
         ChangeNotifierProvider<OverviewSeriesStore>.value(
           value: overviewSeriesStore,
         ),
+
+        ChangeNotifierProvider<UtilityLimitsStore?>.value(
+          value: utilityLimitsStore,
+        ),
       ],
       child: Scaffold(
         backgroundColor: Ucs.bg,
@@ -844,6 +863,7 @@ class _UtilityDashboardScreenState extends State<UtilityDashboardScreen>
     monthlySummaryProvider.dispose();
     monthlySummaryStore.dispose();
     overviewSeriesStore.dispose();
+    utilityLimitsStore.dispose();
 
     super.dispose();
   }

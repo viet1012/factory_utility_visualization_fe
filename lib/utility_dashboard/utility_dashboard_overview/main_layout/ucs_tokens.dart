@@ -1,4 +1,7 @@
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/material.dart';
+
+import '../models/overview_limits_response.dart';
 
 /// Style tokens cua man MAIN (Utility Control System).
 ///
@@ -181,38 +184,139 @@ class SiteOption {
   ];
 }
 
-/// Nguong / standard theo utility + range (null = khong ve duong).
-///
-/// Gia tri lay tu UtilityStandardValues cu (dien 50, nuoc 31, khi 5).
-/// TODO(limits): xac nhan nguong dien cho hourly / daily voi nha may.
-abstract final class UtilityLimits {
-  static const double waterTemp = 31;
-  static const double waterNearBand = 1.5;
+/// Hai phia nguong: vuot khi value < [low] hoac value > [high]; "gan nguong"
+/// khi con cach phia gan nhat < [nearBand] (BE: 10% nhu water-check).
+class LimitBounds {
+  final double? low;
+  final double? high;
+  final double nearBand;
 
-  /// Thang nhiet do cho intensity cua vung nuoc: (t - 27) / (31 - 27).
-  static const double waterIntensityLow = 27;
-  static const double waterIntensityHigh = 31;
+  const LimitBounds({required this.low, required this.high, required this.nearBand});
 
-  static const Map<UtilityKind, Map<TrendRange, double?>> _table = {
-    UtilityKind.elec: {
-      TrendRange.minutely: 50,
-      TrendRange.hourly: null,
-      TrendRange.daily: null,
-    },
-    UtilityKind.water: {
-      TrendRange.minutely: waterTemp,
-      TrendRange.hourly: waterTemp,
-      TrendRange.daily: waterTemp,
-    },
-    UtilityKind.air: {
-      TrendRange.minutely: 5,
-      TrendRange.hourly: 5,
-      TrendRange.daily: 5,
-    },
+  static const none = LimitBounds(low: null, high: null, nearBand: 0);
+
+  bool get isEmpty => low == null && high == null;
+
+  /// Cac moc de dua vao thang truc.
+  List<double> get values => [?low, ?high];
+
+  bool breached(double v) => (low != null && v < low!) || (high != null && v > high!);
+
+  bool near(double v) =>
+      !breached(v) &&
+      nearBand > 0 &&
+      ((low != null && v < low! + nearBand) || (high != null && v > high! - nearBand));
+
+  /// "Limit 35" / "3 – 6.5".
+  String label(String unit) => switch ((low, high)) {
+    (final double l, final double h) => '${UtilityLimits.text(l)}–${UtilityLimits.text(h)} $unit',
+    (final double l, null) => 'Min ${UtilityLimits.text(l)} $unit',
+    (null, final double h) => 'Limit ${UtilityLimits.text(h)} $unit',
+    _ => '',
   };
 
-  static double? of(UtilityKind kind, TrendRange range) => _table[kind]?[range];
+  @override
+  bool operator ==(Object other) =>
+      other is LimitBounds && other.low == low && other.high == high && other.nearBand == nearBand;
+
+  @override
+  int get hashCode => Object.hash(low, high, nearBand);
+}
+
+/// Nguong / standard theo utility + range (null = khong ve duong).
+///
+/// Nuoc / khi: lay tu BE (GET /api/utility/overview-limits = rule THRESHOLD
+/// trong F2_Utility_Alert_Master), nap qua UtilityLimitsStore -> [apply].
+/// Chua nap / BE cu / loi -> gia tri du phong cu (nuoc 31, khi 5).
+/// Nuoc: nguong TREN (high); khi: nguong DUOI (low) - phia xau cua tung loai;
+/// thieu phia do thi lay phia con lai.
+///
+/// Dien: khong co nguong (khong ve duong limit).
+abstract final class UtilityLimits {
+  static const double _fallbackWaterTemp = 31;
+  static const double _fallbackWaterNearBand = 1.5;
+  static const double _fallbackAirPressure = 5;
+
+  /// Do rong thang intensity cua vung nuoc: (t - (limit - 4)) / 4.
+  static const double _waterIntensitySpan = 4;
+
+  static const String _kvh = 'KVH';
+
+  /// (UTILITY, FACID upper) -> nguong tu BE.
+  static Map<(String, String), OverviewLimit> _byKey = const {};
+
+  /// Tang moi lan nguong doi (painter so sanh de ve lai).
+  static int version = 0;
+
+  /// Nap nguong tu BE; tra true khi co thay doi.
+  static bool apply(List<OverviewLimit> limits) {
+    final next = {
+      for (final l in limits) (l.utility.toUpperCase(), l.facId.toUpperCase()): l,
+    };
+    if (mapEquals(next, _byKey)) return false;
+    _byKey = Map.unmodifiable(next);
+    version++;
+    return true;
+  }
+
+  static String _utilityKey(UtilityKind kind) => switch (kind) {
+    UtilityKind.water => 'WATER',
+    UtilityKind.air => 'AIR',
+    UtilityKind.elec => 'ELEC',
+  };
+
+  /// Nguong BE cua (kind, fac); fac null = KVH.
+  static OverviewLimit? limitOf(UtilityKind kind, [String? facId]) =>
+      _byKey[(_utilityKey(kind), (facId ?? _kvh).toUpperCase())];
+
+  /// Nguong chinh (phia xau) cua kind tai fac, null = khong co.
+  static double? primary(UtilityKind kind, [String? facId]) {
+    final l = limitOf(kind, facId) ?? (facId == null ? null : limitOf(kind));
+    return switch (kind) {
+      UtilityKind.water => l?.high ?? l?.low ?? _fallbackWaterTemp,
+      UtilityKind.air => l?.low ?? l?.high ?? _fallbackAirPressure,
+      UtilityKind.elec => null,
+    };
+  }
+
+  /// Ca 2 phia nguong cua kind tai fac (fac khong co -> KVH -> du phong).
+  /// Dien: rong (khong co nguong).
+  static LimitBounds bounds(UtilityKind kind, [String? facId]) {
+    if (kind == UtilityKind.elec) return LimitBounds.none;
+    final l = limitOf(kind, facId) ?? (facId == null ? null : limitOf(kind));
+    if (l == null) {
+      return kind == UtilityKind.water
+          ? const LimitBounds(low: null, high: _fallbackWaterTemp, nearBand: _fallbackWaterNearBand)
+          : const LimitBounds(low: _fallbackAirPressure, high: null, nearBand: 0);
+    }
+    return LimitBounds(low: l.low, high: l.high, nearBand: l.nearBand ?? 0);
+  }
+
+  /// Nguong nhiet do nuoc toan khu (KVH).
+  static double get waterTemp => primary(UtilityKind.water)!;
+
+  /// Vung "gan nguong" cua nuoc (BE: 10% nhu water-check).
+  static double get waterNearBand => waterNearBandOf();
+
+  /// Vung "gan nguong" cua nuoc tai fac; fac khong co -> KVH -> du phong.
+  static double waterNearBandOf([String? facId]) =>
+      (facId == null ? null : limitOf(UtilityKind.water, facId)?.nearBand) ??
+      limitOf(UtilityKind.water)?.nearBand ??
+      _fallbackWaterNearBand;
+
+  /// Thang nhiet do cho intensity cua vung nuoc.
+  static double get waterIntensityLow => waterTemp - _waterIntensitySpan;
+  static double get waterIntensityHigh => waterTemp;
+
+  static double? of(UtilityKind kind, TrendRange range) => primary(kind);
 
   /// Nguong "now vs limit" tren dock.
   static double? now(UtilityKind kind) => of(kind, TrendRange.minutely);
+
+  /// Nhan nguong: bo so 0 thua (31 -> "31", 31.5 -> "31.5", 5.25 -> "5.25").
+  static String text(double? v) {
+    if (v == null) return '—';
+    final s = v.toStringAsFixed(2);
+    return s.contains('.') ? s.replaceFirst(RegExp(r'\.?0+$'), '') : s;
+  }
 }

@@ -10,6 +10,7 @@ import 'overview_metrics.dart';
 import 'overview_series_store.dart';
 import 'ucs_tokens.dart';
 import 'ucs_widgets.dart';
+import 'utility_limits_store.dart';
 
 /// Mau 3 series nuoc (FAC A/B/C): 3 sac khac nhau (da validate all-pairs,
 /// ke ca mu mau). Truoc day la 3 bac cung mau xanh - A/B gan nhu trung nhau.
@@ -214,7 +215,11 @@ class TrendCard extends StatelessWidget {
     final loading = !hasPoints && keys.any(store.isLoading);
     final failed = !hasPoints && !loading && keys.any((k) => store.errorOf(k) != null);
 
-    final limit = UtilityLimits.of(utility, range);
+    UtilityLimitsStore.watchOf(context);
+    // Khi theo 1 fac: nguong rieng cua fac (BE); nuoc ve ca 3 fac -> KVH.
+    final limitFac = utility == UtilityKind.air ? FactoryId.tryParse(site)?.facId : null;
+    // Dien: khong co nguong (rong). Khi: ca low + high neu BE co.
+    final bounds = UtilityLimits.bounds(utility, limitFac);
 
     return Container(
       decoration: Ucs.card(),
@@ -286,7 +291,7 @@ class TrendCard extends StatelessWidget {
                       series: series,
                       range: range,
                       utility: utility,
-                      limit: limit,
+                      bounds: bounds,
                       stacked: _stacked,
                       // Nhiet do / ap suat khong bat dau tu 0 (cot 0..30 °C
                       // cao nhu nhau, khong doc duoc chenh lech).
@@ -547,7 +552,8 @@ class _TrendChart extends StatelessWidget {
   final List<TrendSeries> series;
   final TrendRange range;
   final UtilityKind utility;
-  final double? limit;
+  /// Nguong 2 phia (BE); rong = khong ve.
+  final LimitBounds bounds;
   final bool stacked;
   final bool zeroBased;
 
@@ -558,7 +564,7 @@ class _TrendChart extends StatelessWidget {
     required this.series,
     required this.range,
     required this.utility,
-    required this.limit,
+    required this.bounds,
     required this.stacked,
     required this.zeroBased,
     required this.month,
@@ -598,8 +604,7 @@ class _TrendChart extends StatelessWidget {
         : [for (final s in series) for (final p in s.points) p.y];
     var lo = values.reduce(math.min);
     var hi = values.reduce(math.max);
-    final l = limit;
-    if (l != null) {
+    for (final l in bounds.values) {
       lo = math.min(lo, l);
       hi = math.max(hi, l);
     }
@@ -615,7 +620,9 @@ class _TrendChart extends StatelessWidget {
     final y = _niceRange();
     final axisLabel = Ucs.t13(color: Ucs.muted);
     final grid = MajorGridLines(width: 1, color: Ucs.border.withValues(alpha: .6));
-    final l = limit;
+    final low = bounds.low;
+    final high = bounds.high;
+    final near = bounds.nearBand;
     final unit = utility.unit;
     final sensor = utility != UtilityKind.elec;
     final daily = range == TrendRange.daily;
@@ -637,26 +644,53 @@ class _TrendChart extends StatelessWidget {
       plotBands: [
         // Nuoc / khi: to vung nen theo nguong - nhin mau la biet dang o dau,
         // khong can doc so. Ve duoi series.
-        if (l != null && sensor) ...[
-          if (utility == UtilityKind.water && l - UtilityLimits.waterNearBand < y.max)
+        // Vung vuot nguong (do) + gan nguong (cam) o ca 2 phia theo BE.
+        if (high != null && sensor) ...[
+          if (near > 0 && high - near < y.max)
             PlotBand(
-              start: math.max(y.min, l - UtilityLimits.waterNearBand),
-              end: math.min(l, y.max),
+              start: math.max(y.min, high - near),
+              end: math.min(high, y.max),
               color: Ucs.warn,
               opacity: .07,
             ),
-          if (l < y.max)
-            PlotBand(start: l, end: y.max, color: Ucs.limit, opacity: .09),
+          if (high < y.max)
+            PlotBand(start: high, end: y.max, color: Ucs.limit, opacity: .09),
         ],
-        if (l != null)
+        if (low != null && sensor) ...[
+          if (near > 0 && low + near > y.min)
+            PlotBand(
+              start: math.max(low, y.min),
+              end: math.min(low + near, y.max),
+              color: Ucs.warn,
+              opacity: .07,
+            ),
+          if (low > y.min)
+            PlotBand(start: y.min, end: low, color: Ucs.limit, opacity: .09),
+        ],
+        // Vach nguong: "Max" tren vach (chu nam trong vung an toan phia duoi),
+        // "Min" duoi vach; chi 1 phia thi ghi "Limit".
+        if (high != null)
           PlotBand(
-            start: l,
-            end: l,
+            start: high,
+            end: high,
             borderWidth: 1,
             borderColor: Ucs.limit,
             dashArray: const <double>[6, 4],
             shouldRenderAboveSeries: true,
-            text: 'Limit ${_value(l, utility)} $unit',
+            text: '${low != null ? 'Max' : 'Limit'} ${_value(high, utility)} $unit',
+            textStyle: Ucs.t13(color: Ucs.limit, w: FontWeight.w600),
+            horizontalTextAlignment: TextAnchor.end,
+            verticalTextAlignment: TextAnchor.start,
+          ),
+        if (low != null)
+          PlotBand(
+            start: low,
+            end: low,
+            borderWidth: 1,
+            borderColor: Ucs.limit,
+            dashArray: const <double>[6, 4],
+            shouldRenderAboveSeries: true,
+            text: '${high != null ? 'Min' : 'Limit'} ${_value(low, utility)} $unit',
             textStyle: Ucs.t13(color: Ucs.limit, w: FontWeight.w600),
             horizontalTextAlignment: TextAnchor.end,
             verticalTextAlignment: TextAnchor.end,

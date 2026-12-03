@@ -405,7 +405,8 @@ ZoneReading electricityZone({
   );
 }
 
-ZoneReading waterZone(List<TrendPoint>? series) {
+/// [facId]: nguong rieng cua fac (BE); null / khong co -> nguong KVH.
+ZoneReading waterZone(List<TrendPoint>? series, {String? facId}) {
   if (series == null || series.isEmpty) {
     return const ZoneReading(
       value: null,
@@ -420,8 +421,8 @@ ZoneReading waterZone(List<TrendPoint>? series) {
 
   final now = series.last.y;
   final diff = now - series.first.y;
-  final near =
-      now >= UtilityLimits.waterTemp - UtilityLimits.waterNearBand;
+  final limit = UtilityLimits.primary(UtilityKind.water, facId)!;
+  final near = now >= limit - UtilityLimits.waterNearBandOf(facId);
 
   return ZoneReading(
     value: now,
@@ -430,8 +431,9 @@ ZoneReading waterZone(List<TrendPoint>? series) {
     deltaLabel: '${_signed(diff, 1)} °C / 1h',
     spark: [for (final p in series) p.y],
     status: near ? ZoneStatus.nearLimit : ZoneStatus.normal,
+    // Thang intensity 4 °C ngay duoi nguong cua fac.
     intensity: _clamp01(
-      (now - UtilityLimits.waterIntensityLow) /
+      (now - (limit - (UtilityLimits.waterIntensityHigh - UtilityLimits.waterIntensityLow))) /
           (UtilityLimits.waterIntensityHigh - UtilityLimits.waterIntensityLow),
     ),
   );
@@ -439,7 +441,9 @@ ZoneReading waterZone(List<TrendPoint>? series) {
 
 /// TODO(api): minute-dashboard chua chac co ap suat khi theo tung fac (ten
 /// "Fac_X - ..."). Khong co -> hien "—" / No data.
-ZoneReading airZone(List<TrendPoint>? series) {
+/// [window]: khoang cua series de ghi nhan delta ('1h' minute, 'today' hourly).
+/// [facId]: nguong rieng cua fac (BE); vuot low / high -> nearLimit.
+ZoneReading airZone(List<TrendPoint>? series, {String window = '1h', String? facId}) {
   if (series == null || series.isEmpty) {
     return const ZoneReading(
       value: null,
@@ -455,13 +459,16 @@ ZoneReading airZone(List<TrendPoint>? series) {
   final now = series.last.y;
   final diff = now - series.first.y;
 
+  final bounds = UtilityLimits.bounds(UtilityKind.air, facId);
+  final breach = bounds.breached(now) || bounds.near(now);
+
   return ZoneReading(
     value: now,
     unit: UtilityKind.air.unit,
     delta: diff,
-    deltaLabel: '${_signed(diff, 2)} / 1h',
+    deltaLabel: '${_signed(diff, 2)} / $window',
     spark: [for (final p in series) p.y],
-    status: ZoneStatus.normal,
+    status: breach ? ZoneStatus.nearLimit : ZoneStatus.normal,
     intensity: 0.15,
   );
 }

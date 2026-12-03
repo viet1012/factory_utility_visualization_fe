@@ -13,6 +13,9 @@ abstract final class DashboardPollingIntervals {
   /// Nhip kiem tra cua OverviewSeriesStore; moi key chi tai lai khi qua TTL
   /// rieng (minute 45s, hourly 5', daily 30' / 6h).
   static const Duration mapOverviewSeries = Duration(seconds: 50);
+
+  /// Nguong nuoc / khi (F2_Utility_Alert_Master, BE cache 60s) - it doi.
+  static const Duration mapOverviewLimits = Duration(minutes: 10);
   static const Duration chartsMinuteSeries = Duration(minutes: 1);
   static const Duration chartsHourlySeries = Duration(minutes: 5);
   static const Duration mapSolarMonthly = Duration(minutes: 10);

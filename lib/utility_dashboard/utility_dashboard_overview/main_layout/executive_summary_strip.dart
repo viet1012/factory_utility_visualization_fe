@@ -7,6 +7,7 @@ import '../providers/monthly_summary_store.dart';
 import 'overview_metrics.dart';
 import 'overview_series_store.dart';
 import 'ucs_tokens.dart';
+import 'utility_limits_store.dart';
 
 /// Thanh "chu y" cho lanh dao: CHI neu van de, binh thuong thi 1 chip xanh.
 ///
@@ -53,11 +54,13 @@ class ExecutiveSummaryStrip extends StatelessWidget {
     final issues = <_Issue>[];
 
     // ---- Nuoc: fac gan / vuot nguong ----
+    UtilityLimitsStore.watchOf(context);
     final water = minuteSeriesByFactory(series.minute('KVH')?.water ?? const []);
-    const limit = UtilityLimits.waterTemp;
     for (final f in FactoryId.values) {
       final pts = water[f];
       if (pts == null || pts.isEmpty) continue;
+      // Nguong rieng cua fac (BE), khong co -> nguong KVH.
+      final limit = UtilityLimits.primary(UtilityKind.water, f.facId)!;
       final now = pts.last.y;
       final diff = now - limit;
       if (now > limit) {
@@ -67,10 +70,10 @@ class ExecutiveSummaryStrip extends StatelessWidget {
             icon: Icons.thermostat_rounded,
             subject: '${f.label} water',
             value: '${now.toStringAsFixed(1)} °C',
-            detail: '+${diff.toStringAsFixed(1)} over ${limit.toStringAsFixed(0)} °C limit',
+            detail: '+${diff.toStringAsFixed(1)} over ${UtilityLimits.text(limit)} °C limit',
           ),
         );
-      } else if (now >= limit - UtilityLimits.waterNearBand) {
+      } else if (now >= limit - UtilityLimits.waterNearBandOf(f.facId)) {
         issues.add(
           _Issue(
             severity: _Severity.warning,

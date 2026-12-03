@@ -18,6 +18,7 @@ import 'overview_metrics.dart';
 import 'overview_series_store.dart';
 import 'ucs_tokens.dart';
 import 'ucs_widgets.dart';
+import 'utility_limits_store.dart';
 
 const double _kDockHeight = 84;
 
@@ -145,6 +146,7 @@ class _FactoryMapPanelState extends State<FactoryMapPanel> {
   Widget build(BuildContext context) {
     final summaries = context.watch<MonthlySummaryStore>();
     final series = context.watch<OverviewSeriesStore>();
+    UtilityLimitsStore.watchOf(context);
     final ngRows = context.select<SignalHealthMatrixController, List<Map<String, dynamic>>>(
       (c) => c.data,
     );
@@ -153,9 +155,24 @@ class _FactoryMapPanelState extends State<FactoryMapPanel> {
     final prev = prevMonthKey(month);
     final kvhMinute = series.minute('KVH');
     final waterByFac = minuteSeriesByFactory(kvhMinute?.water ?? const []);
-    // TODO(api): ap suat khi theo fac chi co khi minute-dashboard KVH tra ten
-    // "Fac_X - ..."; khong co thi chip / dock hien "—".
-    final airByFac = minuteSeriesByFactory(kvhMinute?.air ?? const []);
+    // Ap suat khi theo fac: uu tien minute-dashboard KVH (ten "Fac_X - ...").
+    // Sensor khi thuong khong co tien to fac -> lay hourly tung fac (TodayCard
+    // da watch san) de chip / dock khong bi "—".
+    final airMinuteByFac = minuteSeriesByFactory(kvhMinute?.air ?? const []);
+    final airFromHourly = <FactoryId>{};
+    final airByFac = <FactoryId, List<TrendPoint>>{};
+    for (final f in FactoryId.values) {
+      final minute = airMinuteByFac[f];
+      if (minute != null && minute.isNotEmpty) {
+        airByFac[f] = minute;
+        continue;
+      }
+      final hourly = hourlySensorSeries(series.hourly(f.facId)?.air ?? const []);
+      if (hourly.isNotEmpty) {
+        airByFac[f] = hourly;
+        airFromHourly.add(f);
+      }
+    }
 
     EnergyMonthlySummary? elecOf(String facId) =>
         summaryOf(summaries.rowsOf(facId, month), UtilityKind.elec);
@@ -175,8 +192,12 @@ class _FactoryMapPanelState extends State<FactoryMapPanel> {
         prevDaily: series.daily(f.facId, prev),
         month: month,
       ),
-      UtilityKind.water => waterZone(waterByFac[f]),
-      UtilityKind.air => airZone(airByFac[f]),
+      UtilityKind.water => waterZone(waterByFac[f], facId: f.facId),
+      UtilityKind.air => airZone(
+        airByFac[f],
+        window: airFromHourly.contains(f) ? 'today' : '1h',
+        facId: f.facId,
+      ),
     };
 
     final readings = {for (final f in FactoryId.values) f: readingOf(f)};
@@ -305,6 +326,8 @@ class _FactoryMapPanelState extends State<FactoryMapPanel> {
                       UtilityKind.elec =>
                         facKwh.values.every((v) => v == null) &&
                             FactoryId.values.any((f) => summaries.isLoading(f.facId, month)),
+                        UtilityKind.air =>
+                          airByFac.isEmpty && series.isLoading(SeriesKey.minute('KVH')),
                         _ => kvhMinute == null && series.isLoading(SeriesKey.minute('KVH')),
                     },
                     // Dien: solar MTD tung fac = tong solarKwh daily cua thang.
@@ -440,10 +463,13 @@ class _FactoryMapPanelState extends State<FactoryMapPanel> {
     }
 
     // Nuoc lam mat gan nguong (cung nguong voi footer / dock).
-    const nearFrom = UtilityLimits.waterTemp - UtilityLimits.waterNearBand;
+    // Nguong rieng tung fac (BE), khong co -> KVH.
+    double limitOf(FactoryId f) => UtilityLimits.primary(UtilityKind.water, f.facId)!;
     final hot = [
       for (final f in FactoryId.values)
-        if ((waterNow[f] ?? double.negativeInfinity) >= nearFrom) f,
+        if ((waterNow[f] ?? double.negativeInfinity) >=
+            limitOf(f) - UtilityLimits.waterNearBandOf(f.facId))
+          f,
     ];
     if (hot.isNotEmpty) {
       final f = selected != null && hot.contains(selected) ? selected : hot.first;
@@ -451,7 +477,7 @@ class _FactoryMapPanelState extends State<FactoryMapPanel> {
         mood: MascotMood.alert,
         message:
             'Cooling water at ${f.label} is ${waterNow[f]!.toStringAsFixed(1)} °C '
-            '(limit ${UtilityLimits.waterTemp.toStringAsFixed(0)} °C).',
+            '(limit ${UtilityLimits.text(limitOf(f))} °C).',
         tapHint: 'Show ${f.label}',
         onTap: f == selected ? null : () => widget.onFactorySelected(f),
       );
@@ -971,8 +997,9 @@ class _RankPanel extends StatelessWidget {
 
   String get _caption => switch (utility) {
     UtilityKind.elec => 'SHARE OF KVH · MTD',
-    UtilityKind.water => 'WATER TEMP NOW · LIMIT ${UtilityLimits.waterTemp.toStringAsFixed(0)} °C',
-    UtilityKind.air => 'AIR PRESSURE NOW',
+    UtilityKind.water => 'WATER TEMP NOW · LIMIT ${UtilityLimits.text(UtilityLimits.waterTemp)} °C',
+    UtilityKind.air =>
+      'AIR PRESSURE NOW · LIMIT ${UtilityLimits.text(UtilityLimits.now(UtilityKind.air))} kg/cm²',
   };
 
   @override
@@ -1001,9 +1028,11 @@ class _RankPanel extends StatelessWidget {
       return f.clamp(0.0, 1.0);
     }
 
-    Color barColor(double v) =>
+    Color barColor(FactoryId f, double v) =>
         utility == UtilityKind.water &&
-            v >= UtilityLimits.waterTemp - UtilityLimits.waterNearBand
+            v >=
+                UtilityLimits.primary(UtilityKind.water, f.facId)! -
+                    UtilityLimits.waterNearBandOf(f.facId)
         ? Ucs.warn
         : utility.color;
 
@@ -1042,7 +1071,7 @@ class _RankPanel extends StatelessWidget {
   Widget _content({
     required List<FactoryId> rows,
     required double Function(double) fraction,
-    required Color Function(double) barColor,
+    required Color Function(FactoryId, double) barColor,
     required double total,
     required bool showSolar,
     required double? solarAb,
@@ -1086,7 +1115,7 @@ class _RankPanel extends StatelessWidget {
     FactoryId f,
     double? v,
     double Function(double) fraction,
-    Color Function(double) barColor,
+    Color Function(FactoryId, double) barColor,
     double total,
   ) {
     final isSel = f == selected;
@@ -1121,7 +1150,7 @@ class _RankPanel extends StatelessWidget {
                     FractionallySizedBox(
                       alignment: Alignment.centerLeft,
                       widthFactor: fraction(v),
-                      child: ColoredBox(color: barColor(v)),
+                      child: ColoredBox(color: barColor(f, v)),
                     ),
                 ],
               ),
@@ -1578,7 +1607,12 @@ class _Dock extends StatelessWidget {
           const _VDivider(),
           utility == UtilityKind.elec
               ? _ElecTable(item: elec, monthKey: monthKey)
-              : _NowVsLimit(utility: utility, now: now, isSite: factory == null),
+              : _NowVsLimit(
+                  utility: utility,
+                  now: now,
+                  isSite: factory == null,
+                  facId: factory?.facId,
+                ),
           const _VDivider(),
           _MiniFacts(
             waterNow: waterNow,
@@ -1676,7 +1710,10 @@ class _SiteFooter extends StatelessWidget {
   Widget _cell(FactoryId f) {
     final w = water[f];
     final n = ng?[f];
-    final nearLimit = w != null && w >= UtilityLimits.waterTemp - UtilityLimits.waterNearBand;
+    final nearLimit = w != null &&
+        w >=
+            UtilityLimits.primary(UtilityKind.water, f.facId)! -
+                UtilityLimits.waterNearBandOf(f.facId);
     final hasNg = (n ?? 0) > 0;
 
     final statusColor = nearLimit || hasNg
@@ -1839,16 +1876,24 @@ class _NowVsLimit extends StatelessWidget {
   /// KVH: nuoc = nhiet do cao nhat 3 fac ("Max vs limit").
   final bool isSite;
 
-  const _NowVsLimit({required this.utility, required this.now, this.isSite = false});
+  /// Fac dang chon (nguong rieng tu BE); null = KVH.
+  final String? facId;
+
+  const _NowVsLimit({
+    required this.utility,
+    required this.now,
+    this.isSite = false,
+    this.facId,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final limit = UtilityLimits.now(utility);
+    final limit = UtilityLimits.primary(utility, facId);
     final headroom = now == null || limit == null ? null : limit - now!;
 
     final near = utility == UtilityKind.water &&
         headroom != null &&
-        headroom <= UtilityLimits.waterNearBand;
+        headroom <= UtilityLimits.waterNearBandOf(facId);
 
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,

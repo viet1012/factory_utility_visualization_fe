@@ -10,6 +10,9 @@ abstract final class PollingTaskIds {
 
   /// MAIN: minute / hourly / energy-daily nhieu key (trend, chip, KPI ?%).
   static const String mapOverviewSeries = 'map.overview-series';
+
+  /// MAIN: nguong nuoc / khi (GET /api/utility/overview-limits).
+  static const String mapOverviewLimits = 'map.overview-limits';
   static const String chartsMinuteSeries = 'charts.minute-series';
   static const String chartsHourlySeries = 'charts.hourly-series';
   static const String mapSolarMonthly = 'map.solar-monthly';

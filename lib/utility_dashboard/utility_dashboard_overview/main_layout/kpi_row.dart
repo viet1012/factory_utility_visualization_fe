@@ -18,6 +18,7 @@ import 'overview_metrics.dart';
 import 'overview_series_store.dart';
 import 'ucs_tokens.dart';
 import 'ucs_widgets.dart';
+import 'utility_limits_store.dart';
 
 String _fixed(double? v, int digits) =>
     v == null || !v.isFinite ? '—' : v.toStringAsFixed(digits);
@@ -551,9 +552,10 @@ class _Thermometer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    UtilityLimitsStore.watchOf(context);
     return Tooltip(
       message: 'Avg ${_fixed(avg, 1)} °C · min ${_fixed(min, 1)} · max ${_fixed(max, 1)}'
-          ' · limit ${UtilityLimits.waterTemp.toStringAsFixed(0)} °C',
+          ' · limit ${UtilityLimits.text(UtilityLimits.waterTemp)} °C',
       child: SizedBox(
         width: 64,
         child: TweenAnimationBuilder<double>(
@@ -566,6 +568,7 @@ class _Thermometer extends StatelessWidget {
               min: min,
               max: max,
               label: Ucs.t11(),
+              limitsVersion: UtilityLimits.version,
             ),
           ),
         ),
@@ -583,11 +586,15 @@ class _ThermometerPainter extends CustomPainter {
   final double? max;
   final TextStyle label;
 
+  /// UtilityLimits.version: nguong doi -> ve lai.
+  final int limitsVersion;
+
   const _ThermometerPainter({
     required this.avg,
     required this.min,
     required this.max,
     required this.label,
+    required this.limitsVersion,
   });
 
   @override
@@ -676,7 +683,7 @@ class _ThermometerPainter extends CustomPainter {
     }
     _text(
       canvas,
-      '${UtilityLimits.waterTemp.toStringAsFixed(0)}°',
+      '${UtilityLimits.text(UtilityLimits.waterTemp)}°',
       Offset(cx + tubeW / 2 + 6, limitY),
       label.copyWith(color: Ucs.limit, fontWeight: FontWeight.w700),
     );
@@ -702,7 +709,10 @@ class _ThermometerPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _ThermometerPainter old) =>
-      old.avg != avg || old.min != min || old.max != max;
+      old.avg != avg ||
+      old.min != min ||
+      old.max != max ||
+      old.limitsVersion != limitsVersion;
 }
 
 /// Ve chu canh giua theo truc doc tai [at] (canh trai).
@@ -731,9 +741,10 @@ class _PressureGauge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    UtilityLimitsStore.watchOf(context);
     return Tooltip(
       message: 'Avg ${_fixed(avg, 2)} kg/cm² · min ${_fixed(min, 2)} · max ${_fixed(max, 2)}'
-          ' · limit ${_fixed(UtilityLimits.now(UtilityKind.air), 0)}',
+          ' · limit ${UtilityLimits.text(UtilityLimits.now(UtilityKind.air))}',
       child: AspectRatio(
         aspectRatio: 1.15,
         child: TweenAnimationBuilder<double>(
@@ -746,6 +757,7 @@ class _PressureGauge extends StatelessWidget {
               min: min,
               max: max,
               label: Ucs.t11(),
+              limitsVersion: UtilityLimits.version,
             ),
           ),
         ),
@@ -767,11 +779,15 @@ class _GaugePainter extends CustomPainter {
   final double? max;
   final TextStyle label;
 
+  /// UtilityLimits.version: nguong doi -> ve lai.
+  final int limitsVersion;
+
   const _GaugePainter({
     required this.avg,
     required this.min,
     required this.max,
     required this.label,
+    required this.limitsVersion,
   });
 
   @override
@@ -862,7 +878,10 @@ class _GaugePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _GaugePainter old) =>
-      old.avg != avg || old.min != min || old.max != max;
+      old.avg != avg ||
+      old.min != min ||
+      old.max != max ||
+      old.limitsVersion != limitsVersion;
 }
 
 // ============================================================

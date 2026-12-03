@@ -83,15 +83,59 @@ class HourlySensorPoint {
   }
 }
 
+/// Khung gio dien (TOU) theo F2_Utility_Cost_Master.
+enum TouBand {
+  normal('Normal'),
+  highPeak('Peak'),
+  lowPeak('Off-peak');
+
+  final String label;
+
+  const TouBand(this.label);
+
+  static TouBand? tryParse(dynamic raw) => switch (raw?.toString().toUpperCase()) {
+    'NORMAL' => TouBand.normal,
+    'HIGH_PEAK' => TouBand.highPeak,
+    'LOW_PEAK' => TouBand.lowPeak,
+    _ => null,
+  };
+}
+
+/// Khung gio cua 1 gio HOM NAY. [fraction] < 1: gio chuyen khung
+/// (vd 09:00-10:00 khi cao diem bat dau 09:30).
+class HourlyTouBand {
+  final int scaleHour;
+  final TouBand band;
+  final double fraction;
+
+  const HourlyTouBand({required this.scaleHour, required this.band, required this.fraction});
+
+  static HourlyTouBand? tryParse(Map<String, dynamic> json) {
+    final band = TouBand.tryParse(json['band']);
+    final hour = json['scaleHour'];
+    if (band == null || hour is! num || hour < 0 || hour > 23) return null;
+    final f = json['fraction'];
+    return HourlyTouBand(
+      scaleHour: hour.toInt(),
+      band: band,
+      fraction: f is num ? f.toDouble() : 1,
+    );
+  }
+}
+
 class UtilityHourlyDashboardResponse {
   final List<HourlyEnergyPoint> electricity;
   final List<HourlySensorPoint> water;
   final List<HourlySensorPoint> air;
 
+  /// Khung gio 24h hom nay; rong khi BE cu / hom nay khong co bang gia.
+  final List<HourlyTouBand> touBands;
+
   const UtilityHourlyDashboardResponse({
     required this.electricity,
     required this.water,
     required this.air,
+    this.touBands = const [],
   });
 
   factory UtilityHourlyDashboardResponse.fromJson(Map<String, dynamic> json) {
@@ -137,6 +181,11 @@ class UtilityHourlyDashboardResponse {
       electricity: parseEnergy(json['electricity']),
       water: parseSensor(json['water']),
       air: parseSensor(json['air']),
+      touBands: List<HourlyTouBand>.unmodifiable([
+        if (json['touBands'] case final List raw)
+          for (final item in raw.whereType<Map>())
+            ?HourlyTouBand.tryParse(Map<String, dynamic>.from(item)),
+      ]),
     );
   }
 }

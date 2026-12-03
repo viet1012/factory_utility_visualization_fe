@@ -5,11 +5,13 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:syncfusion_flutter_charts/charts.dart';
 
+import '../models/utility_hourly_dashboard_response.dart' show HourlyTouBand, TouBand;
 import 'overview_metrics.dart';
 import 'overview_series_store.dart';
 import 'trend_card.dart' show kWaterSeriesColors;
 import 'ucs_tokens.dart';
 import 'ucs_widgets.dart';
+import 'utility_limits_store.dart';
 
 /// Chieu cao the TODAY duoi trend (trend lay phan con lai).
 const double kTodayCardHeight = 214;
@@ -114,6 +116,7 @@ class _ElecToday extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final rows = store.hourly(site)?.electricity ?? const [];
+    final touRuns = touBandRuns(store.hourly(site)?.touBands ?? const []);
     final nowHour = DateTime.now().hour;
     // Gio tuong lai (BE co the tra 0) -> bo.
     final today = [
@@ -189,10 +192,121 @@ class _ElecToday extends StatelessWidget {
           child: today.isEmpty && yesterday.isEmpty
               ? Center(child: Text('No data today', style: Ucs.t13(color: Ucs.muted)))
               : RepaintBoundary(
-                  child: _HourChart(today: today, yesterday: yesterday, peak: peak),
+                  child: _HourChart(
+                    today: today,
+                    yesterday: yesterday,
+                    peak: peak,
+                    touRuns: touRuns,
+                  ),
                 ),
         ),
+        if (touRuns.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          _TouLegend(runs: touRuns),
+        ],
       ],
+    );
+  }
+}
+
+// ============================================================
+// KHUNG GIO DIEN (TOU): cao diem / thap diem
+// ============================================================
+
+/// Mau khung gio - giong man Electric consumption (ConsumptionColors).
+Color touColor(TouBand band) => switch (band) {
+  TouBand.highPeak => Ucs.chartFacC,
+  TouBand.lowPeak => Ucs.chartFacB,
+  TouBand.normal => Ucs.chartFacA,
+};
+
+/// Mot doan lien tuc cung khung, don vi gio trong ngay (vd 9.5 -> 11.5).
+class TouRun {
+  final TouBand band;
+  final double start;
+  final double end;
+
+  const TouRun(this.band, this.start, this.end);
+
+  String get label {
+    String hm(double h) {
+      final m = (h * 60).round();
+      final hh = (m ~/ 60) % 24;
+      final mm = m % 60;
+      return mm == 0
+          ? hh.toString().padLeft(2, '0')
+          : '${hh.toString().padLeft(2, '0')}:${mm.toString().padLeft(2, '0')}';
+    }
+
+    return '${hm(start)}–${hm(end)}';
+  }
+}
+
+/// Gom cac gio lien tiep cung khung (chi cao diem / thap diem; binh thuong
+/// khong to). Gio chuyen khung (fraction < 1): phan khung nam o CUOI gio dau
+/// va DAU gio cuoi cua doan -> 09:00 (0.5) .. 11:00 (0.5) = 09:30–11:30.
+List<TouRun> touBandRuns(List<HourlyTouBand> bands) {
+  final byHour = {for (final b in bands) b.scaleHour: b};
+  final runs = <TouRun>[];
+  var h = 0;
+  while (h < 24) {
+    final first = byHour[h];
+    if (first == null || first.band == TouBand.normal) {
+      h++;
+      continue;
+    }
+    var last = first;
+    while (last.scaleHour + 1 < 24 && byHour[last.scaleHour + 1]?.band == first.band) {
+      last = byHour[last.scaleHour + 1]!;
+    }
+    final single = identical(first, last);
+    final start = first.scaleHour + (single ? 0.0 : 1 - first.fraction.clamp(0.0, 1.0));
+    final end = last.scaleHour + (single ? 1.0 : last.fraction.clamp(0.0, 1.0));
+    runs.add(TouRun(first.band, start, end));
+    h = last.scaleHour + 1;
+  }
+  return runs;
+}
+
+class _TouLegend extends StatelessWidget {
+  final List<TouRun> runs;
+
+  const _TouLegend({required this.runs});
+
+  @override
+  Widget build(BuildContext context) {
+    Widget item(TouBand band) {
+      final ranges = [
+        for (final r in runs)
+          if (r.band == band) r.label,
+      ];
+      if (ranges.isEmpty) return const SizedBox.shrink();
+      return Padding(
+        padding: const EdgeInsets.only(right: 14),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 10,
+              height: 10,
+              decoration: BoxDecoration(
+                color: touColor(band).withValues(alpha: .35),
+                border: Border.all(color: touColor(band), width: 1),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const SizedBox(width: 5),
+            Text(band.label, style: Ucs.t11(color: touColor(band))),
+            const SizedBox(width: 4),
+            Text(ranges.join(', '), style: Ucs.t11(color: Ucs.muted)),
+          ],
+        ),
+      );
+    }
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(children: [item(TouBand.highPeak), item(TouBand.lowPeak)]),
     );
   }
 }
@@ -201,14 +315,24 @@ class _HourChart extends StatelessWidget {
   final List<TrendPoint> today;
   final List<TrendPoint> yesterday;
   final TrendPoint? peak;
+  final List<TouRun> touRuns;
 
-  const _HourChart({required this.today, required this.yesterday, required this.peak});
+  const _HourChart({
+    required this.today,
+    required this.yesterday,
+    required this.peak,
+    required this.touRuns,
+  });
 
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
     final day = DateTime(now.year, now.month, now.day);
     final axisLabel = Ucs.t11();
+
+    // Cot gio h dat tai h:00 (giua cot) -> moc t gio nam o x = t - 0.5h.
+    DateTime xAt(double hours) =>
+        day.add(Duration(minutes: ((hours - .5) * 60).round()));
 
     return SfCartesianChart(
       margin: EdgeInsets.zero,
@@ -232,6 +356,18 @@ class _HourChart extends StatelessWidget {
         interval: 3,
         dateFormat: DateFormat('HH'),
         labelStyle: axisLabel,
+        // Nen khung gio: cao diem cam, thap diem xanh (binh thuong khong to).
+        plotBands: <PlotBand>[
+          for (final r in touRuns)
+            PlotBand(
+              start: xAt(r.start),
+              end: xAt(r.end),
+              color: touColor(r.band),
+              opacity: .12,
+              borderColor: touColor(r.band).withValues(alpha: .45),
+              borderWidth: .8,
+            ),
+        ],
         majorGridLines: const MajorGridLines(width: 0),
         majorTickLines: const MajorTickLines(size: 0),
         axisLine: const AxisLine(color: Ucs.border),
@@ -300,8 +436,11 @@ class _SensorToday extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    UtilityLimitsStore.watchOf(context);
     final water = utility == UtilityKind.water;
-    final limit = UtilityLimits.of(utility, TrendRange.hourly);
+    // Header: nguong KVH; moi thanh: nguong rieng cua fac (BE), ca 2 phia.
+    final kvhBounds = UtilityLimits.bounds(utility);
+    LimitBounds boundsOf(FactoryId f) => UtilityLimits.bounds(utility, f.facId);
 
     final rows = [
       for (final f in FactoryId.values)
@@ -318,7 +457,8 @@ class _SensorToday extends StatelessWidget {
     final values = [
       for (final r in rows)
         if (r.hasData) ...[r.min!, r.max!],
-      ?limit,
+      ...kvhBounds.values,
+      for (final f in FactoryId.values) ...boundsOf(f).values,
     ];
     final minSpan = water ? 4.0 : 1.0;
     var lo = values.isEmpty ? 0.0 : values.reduce(math.min);
@@ -346,7 +486,7 @@ class _SensorToday extends StatelessWidget {
         _Header(
           title: 'Today · by factory',
           subtitle: 'Bar = today min–max  ·  dot = now',
-          trailing: limit == null
+          trailing: kvhBounds.isEmpty
               ? null
               : Row(
                   mainAxisSize: MainAxisSize.min,
@@ -354,7 +494,7 @@ class _SensorToday extends StatelessWidget {
                     CustomPaint(size: const Size(2, 14), painter: _DashPainter()),
                     const SizedBox(width: 6),
                     Text(
-                      'Limit ${_fmt(limit)} ${utility.unit}',
+                      kvhBounds.label(utility.unit),
                       style: Ucs.t13(color: Ucs.limit, w: FontWeight.w600),
                     ),
                   ],
@@ -371,7 +511,7 @@ class _SensorToday extends StatelessWidget {
                   utility: utility,
                   lo: lo,
                   hi: hi,
-                  limit: limit,
+                  bounds: boundsOf(r.fac),
                   dimmed: selected != null && selected != r.fac,
                   flag: identical(r, hottest),
                   fmt: _fmt,
@@ -389,7 +529,8 @@ class _FacRow extends StatelessWidget {
   final UtilityKind utility;
   final double lo;
   final double hi;
-  final double? limit;
+  /// Nguong 2 phia cua fac (BE).
+  final LimitBounds bounds;
   final bool dimmed;
   final bool flag;
   final String Function(double) fmt;
@@ -399,7 +540,7 @@ class _FacRow extends StatelessWidget {
     required this.utility,
     required this.lo,
     required this.hi,
-    required this.limit,
+    required this.bounds,
     required this.dimmed,
     required this.flag,
     required this.fmt,
@@ -410,15 +551,13 @@ class _FacRow extends StatelessWidget {
     final water = utility == UtilityKind.water;
     final color = water ? kWaterSeriesColors[row.fac]! : Ucs.chartAir;
     final now = row.now;
-    final l = limit;
 
-    // Mau so hien tai: nuoc theo nguong (do / cam); khi trung tinh vi chua
-    // ro nguong la min hay max.
+    // Mau so hien tai theo nguong BE: vuot = do, gan nguong = cam.
     var valueColor = Ucs.text;
-    if (water && now != null && l != null) {
-      if (now >= l) {
+    if (now != null) {
+      if (bounds.breached(now)) {
         valueColor = Ucs.limit;
-      } else if (now >= l - UtilityLimits.waterNearBand) {
+      } else if (bounds.near(now)) {
         valueColor = Ucs.warn;
       }
     }
@@ -446,9 +585,8 @@ class _FacRow extends StatelessWidget {
                     min: row.min,
                     max: row.max,
                     now: now,
-                    limit: l,
+                    bounds: bounds,
                     color: color,
-                    zones: water,
                   ),
                 ),
               ),
@@ -488,11 +626,9 @@ class _RangeBarPainter extends CustomPainter {
   final double? min;
   final double? max;
   final double? now;
-  final double? limit;
+  /// To vung gan nguong (cam) / vuot nguong (do) tren ray, ca 2 phia.
+  final LimitBounds bounds;
   final Color color;
-
-  /// Nuoc: to vung gan nguong (cam) / vuot nguong (do) tren ray.
-  final bool zones;
 
   const _RangeBarPainter({
     required this.lo,
@@ -500,9 +636,8 @@ class _RangeBarPainter extends CustomPainter {
     required this.min,
     required this.max,
     required this.now,
-    required this.limit,
+    required this.bounds,
     required this.color,
-    required this.zones,
   });
 
   @override
@@ -521,20 +656,24 @@ class _RangeBarPainter extends CustomPainter {
     );
     canvas.drawRRect(track, Paint()..color = Ucs.border);
 
-    final l = limit;
-    if (zones && l != null) {
+    final low = bounds.low;
+    final high = bounds.high;
+    final nearBand = bounds.nearBand;
+    if (!bounds.isEmpty) {
       canvas.save();
       canvas.clipRRect(track);
-      final near = xOf(l - UtilityLimits.waterNearBand);
-      final at = xOf(l);
-      canvas.drawRect(
-        Rect.fromLTRB(near, cy - trackH / 2, at, cy + trackH / 2),
-        Paint()..color = Ucs.warn.withValues(alpha: .35),
-      );
-      canvas.drawRect(
-        Rect.fromLTRB(at, cy - trackH / 2, left + width, cy + trackH / 2),
-        Paint()..color = Ucs.limit.withValues(alpha: .35),
-      );
+      final warn = Paint()..color = Ucs.warn.withValues(alpha: .35);
+      final over = Paint()..color = Ucs.limit.withValues(alpha: .35);
+      Rect strip(double x0, double x1) =>
+          Rect.fromLTRB(x0, cy - trackH / 2, x1, cy + trackH / 2);
+      if (high != null) {
+        if (nearBand > 0) canvas.drawRect(strip(xOf(high - nearBand), xOf(high)), warn);
+        canvas.drawRect(strip(xOf(high), left + width), over);
+      }
+      if (low != null) {
+        if (nearBand > 0) canvas.drawRect(strip(xOf(low), xOf(low + nearBand)), warn);
+        canvas.drawRect(strip(left, xOf(low)), over);
+      }
       canvas.restore();
     }
 
@@ -562,14 +701,14 @@ class _RangeBarPainter extends CustomPainter {
       );
     }
 
-    // Vach nguong (net dut doc).
-    if (l != null) {
+    // Vach nguong (net dut doc), moi phia 1 vach.
+    final dash = Paint()
+      ..color = Ucs.limit
+      ..strokeWidth = 1.5;
+    for (final l in bounds.values) {
       final x = xOf(l);
-      final paint = Paint()
-        ..color = Ucs.limit
-        ..strokeWidth = 1.5;
       for (var y = 0.0; y < size.height; y += 5) {
-        canvas.drawLine(Offset(x, y), Offset(x, math.min(y + 3, size.height)), paint);
+        canvas.drawLine(Offset(x, y), Offset(x, math.min(y + 3, size.height)), dash);
       }
     }
 
@@ -597,7 +736,7 @@ class _RangeBarPainter extends CustomPainter {
       old.min != min ||
       old.max != max ||
       old.now != now ||
-      old.limit != limit ||
+      old.bounds != bounds ||
       old.color != color;
 }
 
