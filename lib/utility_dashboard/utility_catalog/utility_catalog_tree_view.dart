@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../utility_dashboard_overview/main_layout/ucs_tokens.dart';
 import 'models/latest_tree_response.dart';
 
 class UtilityCatalogTreeView extends StatefulWidget {
@@ -929,88 +930,175 @@ class _UtilityCatalogTreeViewState extends State<UtilityCatalogTreeView> {
       return const _StructureEmptyState();
     }
 
-    return Container(
-      color: const Color(0xFF0B0F14),
+    final accent = _structureAccent(path.category.cate);
+    final category = _categoryStyle(path.category.cate);
+
+    final facilityDevices = _devicesOfFacility(path.facility).toList();
+    final categoryDevices = _devicesOfCategory(path.category).toList();
+    final scadaDevices = _devicesOfScada(path.scada).toList();
+    final boxDevices = path.box.devices;
+    final signals = path.device.signals;
+
+    DateTime? lastUpdate;
+    for (final signal in signals) {
+      final at = signal.recordedAt?.toLocal();
+      if (at != null && (lastUpdate == null || at.isAfter(lastUpdate))) {
+        lastUpdate = at;
+      }
+    }
+
+    final nodes = <_StructureNodeData>[
+      _StructureNodeData(
+        level: 'Factory',
+        name: path.facility.fac,
+        icon: Icons.factory_outlined,
+        status: _facilityStatus(path.facility),
+        caption: _plural(path.facility.categories.length, 'utility', 'utilities'),
+        live: _onlineDevices(facilityDevices),
+        total: facilityDevices.length,
+        unit: 'devices',
+      ),
+      _StructureNodeData(
+        level: 'Utility',
+        name: _categoryLabel(path.category.cate),
+        icon: category.icon,
+        iconColor: accent,
+        status: _categoryStatus(path.category),
+        caption: _plural(path.category.scadas.length, 'SCADA', 'SCADA'),
+        live: _onlineDevices(categoryDevices),
+        total: categoryDevices.length,
+        unit: 'devices',
+      ),
+      _StructureNodeData(
+        level: 'SCADA',
+        name: path.scada.scadaId,
+        icon: Icons.dns_outlined,
+        status: _scadaStatus(path.scada),
+        caption: _plural(path.scada.boxes.length, 'box', 'boxes'),
+        live: _onlineDevices(scadaDevices),
+        total: scadaDevices.length,
+        unit: 'devices',
+      ),
+      _StructureNodeData(
+        level: 'Box',
+        name: path.box.boxId,
+        icon: Icons.inventory_2_outlined,
+        status: _boxStatus(path.box),
+        caption: _plural(boxDevices.length, 'device', 'devices'),
+        live: _onlineDevices(boxDevices),
+        total: boxDevices.length,
+        unit: 'devices',
+      ),
+      _StructureNodeData(
+        level: 'Device',
+        name: path.device.boxDeviceId,
+        icon: Icons.developer_board_outlined,
+        iconColor: accent,
+        status: _deviceStatus(path.device),
+        caption: lastUpdate == null
+            ? 'No data yet'
+            : 'Updated ${_clock(lastUpdate)}',
+        live: signals.where((s) => !_isStale(s.recordedAt)).length,
+        total: signals.length,
+        unit: 'signals',
+        selected: true,
+      ),
+    ];
+
+    return ColoredBox(
+      color: Ucs.bg,
       child: Column(
         children: [
-          const _PanelTitle(
-            title: 'SYSTEM STRUCTURE',
-            icon: Icons.account_tree_rounded,
-          ),
-
+          _StructureHeader(accent: accent),
           Expanded(
             child: LayoutBuilder(
               builder: (context, constraints) {
-                return SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.fromLTRB(18, 14, 18, 10),
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minWidth: constraints.maxWidth - 36,
+                const linkWidth = 34.0;
+                const padH = 16.0;
+                const minNode = 150.0;
+                final fits =
+                    constraints.maxWidth - padH * 2 >=
+                    minNode * 5 + linkWidth * 4;
+
+                final children = <Widget>[];
+                for (var i = 0; i < nodes.length; i++) {
+                  final node = _StructureNode(data: nodes[i], accent: accent);
+                  final isDevice = i == nodes.length - 1;
+
+                  children.add(
+                    fits
+                        ? Expanded(flex: isDevice ? 13 : 10, child: node)
+                        : SizedBox(width: isDevice ? 200 : 160, child: node),
+                  );
+
+                  if (!isDevice) {
+                    children.add(
+                      _StructureLink(
+                        width: linkWidth,
+                        color: _statusColor(nodes[i + 1].status),
+                      ),
+                    );
+                  }
+                }
+
+                final row = Row(
+                  mainAxisSize: fits ? MainAxisSize.max : MainAxisSize.min,
+                  children: children,
+                );
+
+                return Center(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: padH,
+                      vertical: 12,
                     ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        _StructureCard(
-                          typeLabel: 'Factory',
-                          title: path.facility.fac,
-                          icon: Icons.factory_rounded,
-                          color: const Color(0xFF3B82F6),
-                          status: _facilityStatus(path.facility),
-                        ),
-
-                        const _ConnectionArrow(),
-
-                        _StructureCard(
-                          typeLabel: 'Category',
-                          title: _categoryLabel(path.category.cate),
-                          icon: _categoryStyle(path.category.cate).icon,
-                          color: _categoryStyle(path.category.cate).color,
-                          status: _categoryStatus(path.category),
-                        ),
-
-                        const _ConnectionArrow(),
-
-                        _StructureCard(
-                          typeLabel: 'SCADA',
-                          title: path.scada.scadaId,
-                          icon: Icons.dns_rounded,
-                          color: const Color(0xFF8B5CF6),
-                          status: _scadaStatus(path.scada),
-                        ),
-
-                        const _ConnectionArrow(),
-
-                        _StructureCard(
-                          typeLabel: 'Box',
-                          title: path.box.boxId,
-                          icon: Icons.inventory_2_rounded,
-                          color: const Color(0xFF2563EB),
-                          status: _boxStatus(path.box),
-                        ),
-
-                        const _ConnectionArrow(),
-
-                        _StructureCard(
-                          width: 220,
-                          typeLabel: 'Device',
-                          title: path.device.boxDeviceId,
-                          icon: Icons.developer_board_rounded,
-                          color: const Color(0xFF14B8A6),
-                          status: _deviceStatus(path.device),
-                        ),
-                      ],
-                    ),
+                    child: fits
+                        ? row
+                        : SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: row,
+                          ),
                   ),
                 );
               },
             ),
           ),
-
-          const _StructureLegend(),
         ],
       ),
     );
+  }
+
+  Iterable<LatestDeviceDto> _devicesOfScada(LatestScadaDto scada) =>
+      scada.boxes.expand((box) => box.devices);
+
+  Iterable<LatestDeviceDto> _devicesOfCategory(LatestCategoryDto category) =>
+      category.scadas.expand(_devicesOfScada);
+
+  Iterable<LatestDeviceDto> _devicesOfFacility(LatestFacilityDto facility) =>
+      facility.categories.expand(_devicesOfCategory);
+
+  int _onlineDevices(Iterable<LatestDeviceDto> devices) => devices
+      .where((device) => _deviceStatus(device) == _StructureStatus.online)
+      .length;
+
+  String _plural(int n, String one, String many) => '$n ${n == 1 ? one : many}';
+
+  String _clock(DateTime time) {
+    String two(int v) => v.toString().padLeft(2, '0');
+    final now = DateTime.now();
+    final hms =
+        '${two(time.hour)}:${two(time.minute)}:${two(time.second)}';
+    final today =
+        time.year == now.year && time.month == now.month && time.day == now.day;
+    return today ? hms : '${two(time.day)}/${two(time.month)} $hms';
+  }
+
+  Color _structureAccent(String category) {
+    final value = category.trim().toUpperCase();
+    if (value.contains('ELECTRIC')) return Ucs.elec;
+    if (value.contains('WATER')) return Ucs.water;
+    if (value.contains('AIR') || value.contains('COMPRESSED')) return Ucs.air;
+    return Ucs.muted;
   }
 
   // ============================================================
@@ -1943,229 +2031,291 @@ class _FooterStatus extends StatelessWidget {
 // RIGHT STRUCTURE
 // ============================================================
 
-class _PanelTitle extends StatelessWidget {
-  final String title;
-  final IconData icon;
+// ============================================================
+// SYSTEM STRUCTURE WIDGETS
+// ============================================================
 
-  const _PanelTitle({required this.title, required this.icon});
+class _StructureNodeData {
+  final String level;
+  final String name;
+  final IconData icon;
+  final Color? iconColor;
+  final _StructureStatus status;
+  final String caption;
+  final int live;
+  final int total;
+  final String unit;
+  final bool selected;
+
+  const _StructureNodeData({
+    required this.level,
+    required this.name,
+    required this.icon,
+    this.iconColor,
+    required this.status,
+    required this.caption,
+    required this.live,
+    required this.total,
+    required this.unit,
+    this.selected = false,
+  });
+}
+
+Color _structureStatusColor(_StructureStatus status) => switch (status) {
+  _StructureStatus.online => Ucs.good,
+  _StructureStatus.warning => Ucs.warn,
+  _StructureStatus.offline => Ucs.limit,
+};
+
+String _structureStatusLabel(_StructureStatus status) => switch (status) {
+  _StructureStatus.online => 'Online',
+  _StructureStatus.warning => 'Partly stale',
+  _StructureStatus.offline => 'Offline',
+};
+
+/// Tieu de panel: vach accent theo utility + mo ta ngan, chu giai trang
+/// thai o ben phai (thay cho legend mau theo cap - khong mang thong tin).
+class _StructureHeader extends StatelessWidget {
+  final Color accent;
+
+  const _StructureHeader({required this.accent});
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 48,
+      height: 44,
       padding: const EdgeInsets.symmetric(horizontal: 16),
       decoration: const BoxDecoration(
-        color: Color(0xFF141A21),
-        border: Border(bottom: BorderSide(color: Color(0xFF232A33))),
+        border: Border(bottom: BorderSide(color: Ucs.border)),
       ),
       child: Row(
         children: [
-          Icon(icon, color: const Color(0xFF60A5FA), size: 18),
-          const SizedBox(width: 8),
-          Text(
-            title,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-              letterSpacing: .45,
+          Container(
+            width: 3,
+            height: 16,
+            decoration: BoxDecoration(
+              color: accent,
+              borderRadius: BorderRadius.circular(2),
             ),
           ),
+          const SizedBox(width: 10),
+          Text('System structure', style: Ucs.t15()),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              '· Factory → device signal path',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Ucs.t13(color: Ucs.muted),
+            ),
+          ),
+          const Spacer(),
+          for (final status in _StructureStatus.values) ...[
+            const SizedBox(width: 14),
+            _StatusDot(status: status, size: 7),
+            const SizedBox(width: 6),
+            Text(_structureStatusLabel(status), style: Ucs.t11()),
+          ],
         ],
       ),
     );
   }
 }
 
-class _StructureCard extends StatelessWidget {
-  final double width;
-
-  final String typeLabel;
-  final String title;
-
-  final IconData icon;
-  final Color color;
-
+class _StatusDot extends StatelessWidget {
   final _StructureStatus status;
+  final double size;
 
-  const _StructureCard({
-    this.width = 150,
-    required this.typeLabel,
-    required this.title,
-    required this.icon,
-    required this.color,
-    required this.status,
-  });
+  const _StatusDot({required this.status, this.size = 8});
 
   @override
   Widget build(BuildContext context) {
-    final statusColor = switch (status) {
-      _StructureStatus.online => const Color(0xFF3FB68B),
-      _StructureStatus.warning => const Color(0xFFF08A3C),
-      _StructureStatus.offline => const Color(0xFFF26D6D),
-    };
+    final color = _structureStatusColor(status);
 
-    final statusText = switch (status) {
-      _StructureStatus.online => 'Online',
-      _StructureStatus.warning => 'Warning',
-      _StructureStatus.offline => 'Offline',
-    };
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: color,
+        boxShadow: [
+          BoxShadow(color: color.withValues(alpha: .45), blurRadius: size),
+        ],
+      ),
+    );
+  }
+}
 
+/// The 1 cap trong chuoi Factory → Device: nen trung tinh, ten noi bat,
+/// so thiet bi/tin hieu dang live + thanh suc khoe mong o day.
+/// Device dang chon duoc nhan bang vien + quang accent cua utility.
+class _StructureNode extends StatelessWidget {
+  final _StructureNodeData data;
+  final Color accent;
+
+  const _StructureNode({required this.data, required this.accent});
+
+  @override
+  Widget build(BuildContext context) {
+    final statusColor = _structureStatusColor(data.status);
+    final ratio = data.total == 0 ? 0.0 : data.live / data.total;
+    final selected = data.selected;
+
+    return Container(
+      height: 128,
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(
+        color: selected
+            ? Color.alphaBlend(accent.withValues(alpha: .07), Ucs.surface)
+            : Ucs.surface,
+        borderRadius: BorderRadius.circular(Ucs.radiusControl + 2),
+        border: Border.all(
+          color: selected ? accent.withValues(alpha: .6) : Ucs.border,
+        ),
+        boxShadow: selected
+            ? [
+                BoxShadow(
+                  color: accent.withValues(alpha: .14),
+                  blurRadius: 20,
+                  offset: const Offset(0, 6),
+                ),
+              ]
+            : null,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(data.icon, size: 15, color: data.iconColor ?? Ucs.muted),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  selected ? 'SELECTED DEVICE' : data.level.toUpperCase(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Ucs.t11(
+                    color: selected ? accent : Ucs.muted,
+                    w: FontWeight.w600,
+                  ).copyWith(letterSpacing: .7),
+                ),
+              ),
+              Tooltip(
+                message: _structureStatusLabel(data.status),
+                child: _StatusDot(status: data.status),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Tooltip(
+            message: data.name,
+            waitDuration: const Duration(milliseconds: 500),
+            child: Text(
+              data.name.trim().isEmpty ? '--' : data.name.trim(),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Ucs.t15(),
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            data.caption,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Ucs.t11(),
+          ),
+          const Spacer(),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Text(
+                '${data.live}',
+                style: Ucs.t13(color: statusColor, w: FontWeight.w700),
+              ),
+              Text('/${data.total}', style: Ucs.t13(color: Ucs.muted)),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  '${data.unit} live',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Ucs.t11(),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          _HealthBar(ratio: ratio, color: statusColor),
+        ],
+      ),
+    );
+  }
+}
+
+class _HealthBar extends StatelessWidget {
+  final double ratio;
+  final Color color;
+
+  const _HealthBar({required this.ratio, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 3,
+      alignment: Alignment.centerLeft,
+      decoration: BoxDecoration(
+        color: Ucs.border,
+        borderRadius: BorderRadius.circular(2),
+      ),
+      child: FractionallySizedBox(
+        widthFactor: ratio.clamp(0.0, 1.0),
+        child: Container(
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(2),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Noi giua 2 cap: duong manh + nut tron mang mau trang thai cua cap ke tiep
+/// (nhin doc chuoi la thay dut gay o dau).
+class _StructureLink extends StatelessWidget {
+  final double width;
+  final Color color;
+
+  const _StructureLink({required this.width, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
     return SizedBox(
       width: width,
-      child: Container(
-        height: 100,
-        padding: const EdgeInsets.all(11),
-        decoration: BoxDecoration(
-          color: const Color(0xFF141A21),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: color.withValues(alpha: .50)),
-          boxShadow: [
-            BoxShadow(
-              color: color.withValues(alpha: .05),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 39,
-              height: 54,
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: .10),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Icon(icon, color: color, size: 22),
-            ),
-            const SizedBox(width: 9),
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    typeLabel,
-                    style: const TextStyle(
-                      color: Color(0xFF9AA4B2),
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: statusColor.withValues(alpha: .08),
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: statusColor.withValues(alpha: .22),
-                      ),
-                    ),
-                    child: Text(
-                      statusText,
-                      style: TextStyle(
-                        color: statusColor,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ConnectionArrow extends StatelessWidget {
-  const _ConnectionArrow();
-
-  @override
-  Widget build(BuildContext context) {
-    return const SizedBox(
-      width: 38,
       child: Row(
         children: [
-          Expanded(child: Divider(thickness: 1.5, color: Color(0xFF3B82F6))),
-          Icon(Icons.arrow_right_rounded, size: 18, color: Color(0xFF3B82F6)),
-        ],
-      ),
-    );
-  }
-}
-
-class _StructureLegend extends StatelessWidget {
-  const _StructureLegend();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 36,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      decoration: const BoxDecoration(
-        border: Border(top: BorderSide(color: Color(0xFF232A33))),
-      ),
-      child: const Row(
-        children: [
-          _LegendItem(label: 'Factory', color: Color(0xFF3B82F6)),
-          SizedBox(width: 16),
-          _LegendItem(label: 'Category', color: Color(0xFFF59E0B)),
-          SizedBox(width: 16),
-          _LegendItem(label: 'SCADA', color: Color(0xFF8B5CF6)),
-          SizedBox(width: 16),
-          _LegendItem(label: 'Box', color: Color(0xFF2563EB)),
-          SizedBox(width: 16),
-          _LegendItem(label: 'Device', color: Color(0xFF14B8A6)),
-        ],
-      ),
-    );
-  }
-}
-
-class _LegendItem extends StatelessWidget {
-  final String label;
-  final Color color;
-
-  const _LegendItem({required this.label, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Container(
-          width: 7,
-          height: 7,
-          decoration: BoxDecoration(shape: BoxShape.circle, color: color),
-        ),
-        const SizedBox(width: 5),
-        Text(
-          label,
-          style: const TextStyle(
-            color: Color(0xFF9AA4B2),
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
+          Expanded(
+            child: Container(
+              height: 1.5,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [Ucs.border, color.withValues(alpha: .7)],
+                ),
+              ),
+            ),
           ),
-        ),
-      ],
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: Ucs.bg,
+              border: Border.all(color: color, width: 1.5),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -2539,13 +2689,21 @@ class _StructureEmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Center(
-      child: Text(
-        'Select a device',
-        style: TextStyle(
-          color: Color(0xFF9AA4B2),
-          fontSize: 15,
-          fontWeight: FontWeight.w600,
+    return ColoredBox(
+      color: Ucs.bg,
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.account_tree_outlined, color: Ucs.muted, size: 32),
+            const SizedBox(height: 10),
+            Text('Select a device', style: Ucs.t15()),
+            const SizedBox(height: 4),
+            Text(
+              'Its path from factory to device will appear here',
+              style: Ucs.t13(color: Ucs.muted),
+            ),
+          ],
         ),
       ),
     );
