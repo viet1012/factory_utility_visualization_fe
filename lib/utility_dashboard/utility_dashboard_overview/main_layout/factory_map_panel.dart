@@ -24,6 +24,10 @@ const double _kDockHeight = 84;
 /// Footer KVH cao hon dock: so lon (18) doc duoc tu xa tren TV.
 const double _kFooterHeight = 96;
 
+/// Nut tron "Assistant" o goc phai footer / dock. Tam an (tro ly chua co,
+/// mascot tren ban do da dam nhan vai tro nay); bat lai = true.
+const bool _kShowAssistantButton = false;
+
 /// Tong solar thang tu daily dien; null = chua co du lieu daily.
 double? _solarMtd(List<UtilityDailyElectricityPoint>? rows) {
   if (rows == null || rows.isEmpty) return null;
@@ -737,11 +741,17 @@ class _RoofLabel extends StatelessWidget {
                               .copyWith(fontSize: _usdSize, height: 1.1),
                         ),
                       ),
-                    if (reading.deltaLabel != null)
-                      Text(
-                        reading.deltaLabel!,
-                        style: _s(Ucs.t13(color: deltaColor, w: FontWeight.w700)),
+                    // % thay doi: chip nen toi + mui ten, chu to hon (truoc
+                    // day chu 13 tran tren anh -> kho doc).
+                    if (reading.deltaLabel != null) ...[
+                      SizedBox(height: 4 * s),
+                      _DeltaChip(
+                        label: reading.deltaLabel!,
+                        delta: delta,
+                        color: deltaColor,
+                        scale: s,
                       ),
+                    ],
                     // NG register cua xuong nay (chi khi > 0).
                     if ((ngCount ?? 0) > 0) ...[
                       SizedBox(height: 6 * s),
@@ -777,6 +787,57 @@ class _RoofLabel extends StatelessWidget {
                   ],
                 ),
               ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Chip % thay doi tren mai: nen toi dac (doc duoc tren anh flycam), vien +
+/// chu theo mau tang / giam, mui ten chi chieu. Co chu toi thieu 13 de khong
+/// nho qua khi mai nho.
+class _DeltaChip extends StatelessWidget {
+  final String label;
+  final double? delta;
+  final Color color;
+  final double scale;
+
+  const _DeltaChip({
+    required this.label,
+    required this.delta,
+    required this.color,
+    required this.scale,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final size = (17 * scale).clamp(13.0, 20.0);
+    final d = delta;
+    final icon = d == null || d == 0
+        ? null
+        : (d > 0 ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded);
+
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: size * .5, vertical: size * .18),
+      decoration: BoxDecoration(
+        color: Ucs.bg.withValues(alpha: .82),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: color.withValues(alpha: .75)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: size * .95, color: color),
+            SizedBox(width: size * .15),
+          ],
+          Text(
+            label,
+            style: Ucs.t15(color: color, w: FontWeight.w700).copyWith(
+              fontSize: size,
+              height: 1.15,
             ),
           ),
         ],
@@ -1546,7 +1607,7 @@ class _Dock extends StatelessWidget {
             Text('Tap a building for details', style: Ucs.t11()),
             const SizedBox(width: 14),
           ],
-          _MascotButton(onTap: onOpenAssistant),
+          if (_kShowAssistantButton) _MascotButton(onTap: onOpenAssistant),
         ],
       ),
     );
@@ -1603,8 +1664,10 @@ class _SiteFooter extends StatelessWidget {
             const _VDivider(),
             Expanded(child: _cell(f)),
           ],
-          const SizedBox(width: 12),
-          _MascotButton(onTap: onOpenAssistant),
+          if (_kShowAssistantButton) ...[
+            const SizedBox(width: 12),
+            _MascotButton(onTap: onOpenAssistant),
+          ],
         ],
       ),
     );

@@ -73,7 +73,7 @@ class _MapMascotState extends State<MapMascot> {
   static const Duration _showFor = Duration(seconds: 7);
   static const Duration _firstShowDelay = Duration(milliseconds: 1200);
 
-  /// Vi tri "nha": sat mep phai, phia tren nut tro ly cua footer.
+  /// Vi tri "nha": sat mep phai, tren goc phai footer.
   static const double _homeX = .97;
 
   bool _bubbleVisible = false;
