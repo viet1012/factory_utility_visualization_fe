@@ -1,28 +1,29 @@
 import 'package:flutter/material.dart';
 
 import '../../../utility_dashboard_common/chart_theme.dart';
+import '../../../utility_dashboard_overview/main_layout/ucs_tokens.dart';
 
 /// Bang mau cua che do Chart, khai bao mot lan de cac widget con khong tu
 /// dinh nghia lai. Gia tri lay dung tu cac mau dang dung trong panel chi tiet
 /// va bang signal (catalog_signal_detail.dart), line chart dung ChartThemes.
 abstract final class SignalChartColors {
-  static const Color card = Color(0xFF0B1728);
-  static const Color cardBorder = Color(0xFF20344D);
-  static const Color chipIdle = Color(0xFF0C1A2A);
-  static const Color chipSelected = Color(0xFF155E75);
+  static const Color card = Ucs.surface;
+  static const Color cardBorder = Ucs.border;
+  static const Color chipIdle = Ucs.bg;
+  static const Color chipSelected = Color(0xFF1C3A4D);
 
-  static const Color text = Colors.white;
-  static const Color subText = Color(0xFF9AAEC5);
-  static const Color mutedText = Color(0xFF6F859F);
+  static const Color text = Ucs.text;
+  static const Color subText = Ucs.muted;
+  static const Color mutedText = Ucs.chartRef;
 
-  static const Color online = Color(0xFF4ADE80);
-  static const Color stale = Colors.orangeAccent;
-  static const Color alert = Colors.redAccent;
+  static const Color online = Ucs.good;
+  static const Color stale = Ucs.warn;
+  static const Color alert = Ucs.limit;
 
   static const Color status = Color(0xFF60A5FA);
 
   /// Progress bar manh khi doi range (cung tone accent cua tree / device list).
-  static const Color progress = Color(0xFF22D3EE);
+  static const Color progress = Ucs.water;
 
   static Color get gridLine => Colors.white.withValues(alpha: .07);
   static Color get axisLine => Colors.white.withValues(alpha: .14);

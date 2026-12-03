@@ -56,13 +56,13 @@ class FilterDeviceCell extends StatelessWidget {
 
   static const TextStyle _boxStyle = TextStyle(
     color: Colors.white,
-    fontSize: 14,
-    fontWeight: FontWeight.w800,
+    fontSize: 15,
+    fontWeight: FontWeight.w600,
   );
 
   static const TextStyle _deviceStyle = TextStyle(
     color: SignalChartColors.mutedText,
-    fontSize: 11.5,
+    fontSize: 11,
     fontWeight: FontWeight.w600,
   );
 
@@ -155,8 +155,8 @@ class FilterPlcCell extends StatelessWidget {
           plc.isEmpty ? '--' : plc,
           style: TextStyle(
             color: color,
-            fontSize: 14,
-            fontWeight: FontWeight.w900,
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
           ),
         ),
       ),
@@ -186,8 +186,8 @@ class FilterSignalCell extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
               color: Colors.white,
-              fontSize: 14.5,
-              fontWeight: FontWeight.w800,
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
             ),
           ),
           if (code.isNotEmpty)
@@ -199,7 +199,7 @@ class FilterSignalCell extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   color: SignalChartColors.mutedText,
-                  fontSize: 10.5,
+                  fontSize: 11,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -274,8 +274,8 @@ class FilterValueCell extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: color,
-              fontSize: 14.5,
-              fontWeight: FontWeight.w900,
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
             ),
           ),
           if (hasThreshold) ...[
@@ -320,8 +320,8 @@ class StatusCodeBadge extends StatelessWidget {
         'Code $code',
         style: TextStyle(
           color: color,
-          fontSize: 12.5,
-          fontWeight: FontWeight.w900,
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
         ),
       ),
     );
@@ -515,7 +515,7 @@ class FilterUpdatedCell extends StatelessWidget {
                       ? SignalChartColors.stale
                       : SignalChartColors.subText,
                   fontSize: 13,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),

@@ -205,7 +205,7 @@ class _CatalogFilterResultsGridState extends State<CatalogFilterResultsGrid> {
           frozenColumnsCount: showScada ? 2 : 1,
           columnWidthMode: ColumnWidthMode.none,
           gridLinesVisibility: GridLinesVisibility.horizontal,
-          headerGridLinesVisibility: GridLinesVisibility.both,
+          headerGridLinesVisibility: GridLinesVisibility.none,
           horizontalScrollPhysics: const ClampingScrollPhysics(),
           verticalScrollPhysics: const ClampingScrollPhysics(),
           columns: [
@@ -269,15 +269,15 @@ class _Header extends StatelessWidget {
     return Container(
       alignment: center ? Alignment.center : Alignment.centerLeft,
       padding: const EdgeInsets.symmetric(horizontal: 12),
-      color: const Color(0xFF16253A),
+      color: const Color(0xFF10161D),
       child: Text(
         label,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: const TextStyle(
-          color: Color(0xFFB7C8DE),
-          fontSize: 14,
-          fontWeight: FontWeight.w900,
+          color: Color(0xFF9AA4B2),
+          fontSize: 15,
+          fontWeight: FontWeight.w600,
           letterSpacing: .55,
         ),
       ),
@@ -362,7 +362,7 @@ class _FilterResultsSource extends DataGridSource {
     return DataGridRowAdapter(
       color: stale
           ? SignalChartColors.stale.withValues(alpha: .07)
-          : const Color(0xFF081321),
+          : const Color(0xFF0B0F14),
       cells: [
         for (final cell in gridRow.getCells())
           switch (cell.columnName) {
@@ -411,9 +411,9 @@ class _ScadaCell extends StatelessWidget {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(
-            color: Color(0xFFC6D4E5),
-            fontSize: 13.5,
-            fontWeight: FontWeight.w700,
+            color: Color(0xFFE6EDF3),
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
           ),
         ),
       ),

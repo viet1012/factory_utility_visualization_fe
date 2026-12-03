@@ -2,8 +2,11 @@ import 'dart:async';
 
 import 'package:factory_utility_visualization/utility_dashboard/utility_catalog/utility_catalog_tree_view.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../utility_dashboard_overview/main_layout/ucs_tokens.dart';
+import '../utility_dashboard_overview/main_layout/ucs_widgets.dart';
 import 'catalog_view_models.dart';
 import 'widgets/catalog_left_panels.dart';
 import 'widgets/catalog_signal_detail.dart';
@@ -26,6 +29,13 @@ class UtilityCatalogTabsScreen extends StatefulWidget {
 
 class _UtilityCatalogTabsScreenState extends State<UtilityCatalogTabsScreen> {
   final TextEditingController _searchController = TextEditingController();
+
+  /// Phim tat: `/` vao o tim kiem, Esc xoa / thoat, ↑ ↓ chuyen device.
+  final FocusNode _searchFocus = FocusNode(debugLabel: 'catalog-search');
+
+  /// Thu tu device dang hien o cot trai (cho ↑ ↓) + device dang mo.
+  List<(String, String)> _navOrder = const [];
+  String? _effectiveDeviceKey;
 
   Timer? _searchDebounce;
   LatestProvider? _latestProvider;
@@ -141,13 +151,29 @@ class _UtilityCatalogTabsScreenState extends State<UtilityCatalogTabsScreen> {
     List<LatestFacilityDto> source,
     int dataVersion,
   ) {
+    final base = _prepareBaseRows(source, dataVersion);
+    final status = _selectedStatus;
+
+    if (status == null) return base;
+
+    final now = DateTime.now();
+    return List<CatalogTableRow>.unmodifiable(
+      base.where((row) => row.statusLabelAt(now) == status),
+    );
+  }
+
+  /// Rows da loc theo moi thu TRU status: dung cho so dem All / Online /
+  /// Stale tren header (bam Online thi so Stale van dung, khong ve 0).
+  List<CatalogTableRow> _prepareBaseRows(
+    List<LatestFacilityDto> source,
+    int dataVersion,
+  ) {
     final filterKey = [
       _keyword,
       _selectedFacility ?? '',
       _selectedCategory ?? '',
       _selectedScada ?? '',
       _selectedBox ?? '',
-      _selectedStatus ?? '',
     ].join('|');
 
     if (_cachedDataVersion == dataVersion && filterKey == _cachedFilterKey) {
@@ -204,11 +230,6 @@ class _UtilityCatalogTabsScreenState extends State<UtilityCatalogTabsScreen> {
                   recordedAt: signal.recordedAt,
                   kind: signal.kind,
                 );
-
-                if (_selectedStatus != null &&
-                    row.statusLabelAt(now) != _selectedStatus) {
-                  continue;
-                }
 
                 if (!_matchesKeyword(row, _keyword, now)) {
                   continue;
@@ -315,72 +336,6 @@ class _UtilityCatalogTabsScreenState extends State<UtilityCatalogTabsScreen> {
 
     final result = values.toList()
       ..sort((a, b) => _categoryOrder(a).compareTo(_categoryOrder(b)));
-
-    return result;
-  }
-
-  List<String> _scadaOptions(List<LatestFacilityDto> source) {
-    final values = <String>{};
-
-    for (final facility in source) {
-      if (_selectedFacility != null && facility.fac != _selectedFacility) {
-        continue;
-      }
-
-      for (final category in facility.categories) {
-        final categoryLabel = _categoryLabel(category.cate);
-
-        if (_selectedCategory != null && categoryLabel != _selectedCategory) {
-          continue;
-        }
-
-        for (final scada in category.scadas) {
-          final value = scada.scadaId.trim();
-
-          if (value.isNotEmpty) {
-            values.add(value);
-          }
-        }
-      }
-    }
-
-    final result = values.toList()..sort(_naturalCompare);
-
-    return result;
-  }
-
-  List<String> _boxOptions(List<LatestFacilityDto> source) {
-    final values = <String>{};
-
-    for (final facility in source) {
-      if (_selectedFacility != null && facility.fac != _selectedFacility) {
-        continue;
-      }
-
-      for (final category in facility.categories) {
-        final categoryLabel = _categoryLabel(category.cate);
-
-        if (_selectedCategory != null && categoryLabel != _selectedCategory) {
-          continue;
-        }
-
-        for (final scada in category.scadas) {
-          if (_selectedScada != null && scada.scadaId != _selectedScada) {
-            continue;
-          }
-
-          for (final box in scada.boxes) {
-            final value = box.boxId.trim();
-
-            if (value.isNotEmpty) {
-              values.add(value);
-            }
-          }
-        }
-      }
-    }
-
-    final result = values.toList()..sort(_naturalCompare);
 
     return result;
   }
@@ -680,6 +635,8 @@ class _UtilityCatalogTabsScreenState extends State<UtilityCatalogTabsScreen> {
 
     _searchController.dispose();
 
+    _searchFocus.dispose();
+
     // Chỉ stop nếu polling được start riêng tại screen.
 
     super.dispose();
@@ -688,7 +645,74 @@ class _UtilityCatalogTabsScreenState extends State<UtilityCatalogTabsScreen> {
   @override
   Widget build(BuildContext context) {
     // Chart mode cua panel chi tiet (view mode, range, history series).
-    return SignalHistoryScope(child: _buildMonitor());
+    return Focus(
+      autofocus: true,
+      onKeyEvent: _onKey,
+      child: SignalHistoryScope(child: _buildMonitor()),
+    );
+  }
+
+  // ============================================================
+  // KEYBOARD
+  // ============================================================
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+
+    final key = event.logicalKey;
+
+    // Dang go tim kiem: chi bat Esc (xoa chu, lan 2 thoat o tim kiem).
+    if (_searchFocus.hasFocus) {
+      if (key != LogicalKeyboardKey.escape) return KeyEventResult.ignored;
+
+      if (_searchController.text.isNotEmpty) {
+        _searchController.clear();
+      } else {
+        _searchFocus.unfocus();
+      }
+      return KeyEventResult.handled;
+    }
+
+    if (key == LogicalKeyboardKey.slash) {
+      _searchFocus.requestFocus();
+      return KeyEventResult.handled;
+    }
+
+    if (_viewMode != UtilityCatalogViewMode.monitor) {
+      return KeyEventResult.ignored;
+    }
+
+    if (key == LogicalKeyboardKey.arrowDown) {
+      _moveDevice(1);
+      return KeyEventResult.handled;
+    }
+
+    if (key == LogicalKeyboardKey.arrowUp) {
+      _moveDevice(-1);
+      return KeyEventResult.handled;
+    }
+
+    return KeyEventResult.ignored;
+  }
+
+  /// ↑ ↓: device truoc / sau theo thu tu cot trai (qua box khac neu can).
+  void _moveDevice(int delta) {
+    final order = _navOrder;
+    if (order.isEmpty) return;
+
+    final current = order.indexWhere((e) => e.$2 == _effectiveDeviceKey);
+    final next = current < 0
+        ? (delta > 0 ? 0 : order.length - 1)
+        : (current + delta).clamp(0, order.length - 1);
+    if (next == current) return;
+
+    final (treeKey, deviceKey) = order[next];
+    setState(() {
+      _selectedTreeKey = treeKey;
+      _selectedDeviceKey = deviceKey;
+    });
   }
 
   Widget _buildMonitor() {
@@ -752,6 +776,12 @@ class _UtilityCatalogTabsScreenState extends State<UtilityCatalogTabsScreen> {
         final effectiveTreeKey = selection.treeKey;
         final effectiveDeviceKey = selection.deviceKey;
 
+        _effectiveDeviceKey = effectiveDeviceKey;
+        _navOrder = [
+          for (final group in treeGroups)
+            for (final device in group.devices) (group.key, device.key),
+        ];
+
         final devicesForTree = _devicesForTree(allDevices, effectiveTreeKey);
 
         /*
@@ -801,225 +831,198 @@ class _UtilityCatalogTabsScreenState extends State<UtilityCatalogTabsScreen> {
               ]
             : const <CatalogTableRow>[];
 
-        final summary = CatalogSummary.fromRows(rows);
+        // So dem All / Online / Stale: tren rows CHUA loc status.
+        final summary = CatalogSummary.fromRows(
+          _prepareBaseRows(vm.items, vm.dataVersion),
+        );
 
         final facilityOptions = _facilityOptions(vm.items);
 
         final categoryOptions = _categoryOptions(vm.items);
 
-        final scadaOptions = _scadaOptions(vm.items);
+        final showPagination =
+            _viewMode == UtilityCatalogViewMode.monitor &&
+            showFilterResults &&
+            _pageCount(listDevices.length) > 1;
 
-        final boxOptions = _boxOptions(vm.items);
-
-        return Container(
-          decoration: BoxDecoration(
-            color: const Color(0xFF06101D),
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: const Color(0xFF263D5D)),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: .22),
-                blurRadius: 18,
-                offset: const Offset(0, 8),
-              ),
-            ],
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            children: [
-              _SignalMonitorTopBar(
-                refreshing: vm.refreshing,
-                error: vm.error,
-                summary: summary,
-                lastUpdated: _latestTime(rows),
-                lastRefreshAt: vm.lastRefreshAt,
-                onRefresh: _refresh,
-                viewMode: _viewMode,
-                onViewModeChanged: (value) {
-                  if (_viewMode == value) return;
-
-                  setState(() {
-                    _viewMode = value;
-                  });
-                },
-              ),
-              _SignalMonitorFilters(
-                searchController: _searchController,
-                facilityOptions: facilityOptions,
-                categoryOptions: categoryOptions,
-                scadaOptions: scadaOptions,
-                boxOptions: boxOptions,
-                selectedFacility: _selectedFacility,
-                selectedCategory: _selectedCategory,
-                selectedScada: _selectedScada,
-                selectedBox: _selectedBox,
-                selectedStatus: _selectedStatus,
-                onFacilityChanged: (value) {
-                  setState(() {
-                    _selectedFacility = value;
-                    _selectedCategory = null;
-                    _selectedScada = null;
-                    _selectedBox = null;
-
-                    _resetNavigationSelection();
-                  });
-                },
-                onCategoryChanged: (value) {
-                  setState(() {
-                    _selectedCategory = value;
-                    _selectedScada = null;
-                    _selectedBox = null;
-
-                    _resetNavigationSelection();
-                  });
-                },
-                onScadaChanged: (value) {
-                  setState(() {
-                    _selectedScada = value;
-                    _selectedBox = null;
-
-                    _resetNavigationSelection();
-                  });
-                },
-                onBoxChanged: (value) {
-                  setState(() {
-                    _selectedBox = value;
-
-                    _resetNavigationSelection();
-                  });
-                },
-                onStatusChanged: (value) {
-                  setState(() {
-                    _selectedStatus = value;
-
-                    _resetNavigationSelection();
-                  });
-                },
-                onClearFilters: _clearFilters,
-              ),
-
-              Expanded(
-                child: _viewMode == UtilityCatalogViewMode.monitor
-                    ? Row(
-                        children: [
-                          SizedBox(
-                            width: 230,
-                            child: CatalogScadaBoxTreePanel(
-                              groups: treeGroups,
-                              selectedKey: effectiveTreeKey,
-                              onSelected: (key) {
-                                setState(() {
-                                  _selectedTreeKey = key;
-                                  _selectedDeviceKey = null;
-                                  _devicePage = 0;
-                                });
-                              },
-                            ),
-                          ),
-
-                          const VerticalDivider(
-                            width: 1,
-                            thickness: 1,
-                            color: Color(0xFF20344D),
-                          ),
-
-                          SizedBox(
-                            width: 310,
-                            child: CatalogDeviceListPanel(
-                              devices: pagedDevices,
-                              selectedDeviceKey: effectiveDeviceKey,
-                              totalDevices: listDevices.length,
-                              currentPage: _devicePage,
-                              pageSize: _devicePageSize,
-                              onSelected: (key) {
-                                setState(() {
-                                  _selectedDeviceKey = key;
-                                });
-                              },
-                            ),
-                          ),
-
-                          const VerticalDivider(
-                            width: 1,
-                            thickness: 1,
-                            color: Color(0xFF20344D),
-                          ),
-
-                          Expanded(
-                            child: CatalogSignalDetail(
-                              device: selectedDevice,
-                              dataSource: dataSource,
-                              globalMode: showFilterResults,
-                              rows: filterRows,
-                              pageRows: filterPageRows,
-                              deviceCount: listDevices.length,
-                              pageDeviceCount: pagedDevices.length,
-                              // Legend chart Filter results: mo panel device.
-                              onOpenDevice: (key) {
-                                setState(() {
-                                  _selectedDeviceKey = key;
-                                });
-                              },
-                              groupFilterLabel: selectedGroup == null
-                                  ? null
-                                  : 'Box: ${selectedGroup.boxId}',
-                              onClearGroupFilter: selectedGroup == null
-                                  ? null
-                                  : () {
-                                      setState(() {
-                                        _selectedTreeKey = null;
-                                        _selectedDeviceKey = null;
-                                        _devicePage = 0;
-                                      });
-                                    },
-                              // Dang xem 1 device tu Filter results: nut quay lai.
-                              onBackToResults:
-                                  isGlobalFilterMode && selectedDevice != null
-                                  ? () {
-                                      setState(() {
-                                        _selectedDeviceKey = null;
-                                      });
-                                    }
-                                  : null,
-                            ),
-                          ),
-                        ],
-                      )
-                    : UtilityCatalogTreeView(
-                        items: vm.items,
-                        dataVersion: vm.dataVersion,
-                      ),
-              ),
-
-              if (_viewMode == UtilityCatalogViewMode.monitor)
-                _DevicePaginationBar(
-                  totalItems: listDevices.length,
-                  currentPage: _devicePage,
-                  pageSize: _devicePageSize,
-                  onPrevious: _devicePage <= 0
-                      ? null
-                      : () {
-                          setState(() {
-                            _devicePage--;
-                            _selectedDeviceKey = null;
-                          });
-                        },
-                  onNext: _devicePage >= _pageCount(listDevices.length) - 1
-                      ? null
-                      : () {
-                          setState(() {
-                            _devicePage++;
-                            _selectedDeviceKey = null;
-                          });
-                        },
-                  onPageSelected: (page) {
+        return UcsTypography(
+          child: Container(
+            decoration: BoxDecoration(
+              color: Ucs.bg,
+              borderRadius: BorderRadius.circular(Ucs.radiusCard),
+              border: Border.all(color: Ucs.border),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                _SignalMonitorTopBar(
+                  refreshing: vm.refreshing,
+                  error: vm.error,
+                  summary: summary,
+                  selectedStatus: _selectedStatus,
+                  onStatusChanged: (value) {
                     setState(() {
-                      _devicePage = page;
-                      _selectedDeviceKey = null;
+                      _selectedStatus = value;
+                      _resetNavigationSelection();
+                    });
+                  },
+                  lastUpdated: _latestTime(rows),
+                  lastRefreshAt: vm.lastRefreshAt,
+                  onRefresh: _refresh,
+                  viewMode: _viewMode,
+                  onViewModeChanged: (value) {
+                    if (_viewMode == value) return;
+
+                    setState(() {
+                      _viewMode = value;
                     });
                   },
                 ),
-            ],
+                _SignalMonitorFilters(
+                  searchController: _searchController,
+                  searchFocus: _searchFocus,
+                  facilityOptions: facilityOptions,
+                  categoryOptions: categoryOptions,
+                  selectedFacility: _selectedFacility,
+                  selectedCategory: _selectedCategory,
+                  hasActiveFilter: _hasActiveSearchOrFilter,
+                  resultLabel: isGlobalFilterMode
+                      ? '${summary.devices} devices · ${summary.signals} signals match'
+                      : null,
+                  onFacilityChanged: (value) {
+                    setState(() {
+                      _selectedFacility = value;
+                      _selectedCategory = null;
+                      _selectedScada = null;
+                      _selectedBox = null;
+
+                      _resetNavigationSelection();
+                    });
+                  },
+                  onCategoryChanged: (value) {
+                    setState(() {
+                      _selectedCategory = value;
+                      _selectedScada = null;
+                      _selectedBox = null;
+
+                      _resetNavigationSelection();
+                    });
+                  },
+                  onClearFilters: _clearFilters,
+                ),
+
+                Expanded(
+                  child: _viewMode == UtilityCatalogViewMode.monitor
+                      ? Row(
+                          children: [
+                            // 1 cot dieu huong duy nhat: SCADA > Box > Device
+                            // (truoc la 2 cot Tree + Device list).
+                            SizedBox(
+                              width: 290,
+                              child: CatalogNavigatorPanel(
+                                groups: treeGroups,
+                                selectedTreeKey: effectiveTreeKey,
+                                selectedDeviceKey: effectiveDeviceKey,
+                                filtered: isGlobalFilterMode,
+                                onBoxSelected: (key) {
+                                  setState(() {
+                                    _selectedTreeKey = key;
+                                    _selectedDeviceKey = null;
+                                    _devicePage = 0;
+                                  });
+                                },
+                                onDeviceSelected: (treeKey, deviceKey) {
+                                  setState(() {
+                                    _selectedTreeKey = treeKey;
+                                    _selectedDeviceKey = deviceKey;
+                                  });
+                                },
+                              ),
+                            ),
+
+                            const VerticalDivider(
+                              width: 1,
+                              thickness: 1,
+                              color: Ucs.border,
+                            ),
+
+                            Expanded(
+                              child: CatalogSignalDetail(
+                                device: selectedDevice,
+                                dataSource: dataSource,
+                                globalMode: showFilterResults,
+                                rows: filterRows,
+                                pageRows: filterPageRows,
+                                deviceCount: listDevices.length,
+                                pageDeviceCount: pagedDevices.length,
+                                // Legend chart Filter results: mo panel device.
+                                onOpenDevice: (key) {
+                                  setState(() {
+                                    _selectedDeviceKey = key;
+                                  });
+                                },
+                                groupFilterLabel: selectedGroup == null
+                                    ? null
+                                    : 'Box: ${selectedGroup.boxId}',
+                                onClearGroupFilter: selectedGroup == null
+                                    ? null
+                                    : () {
+                                        setState(() {
+                                          _selectedTreeKey = null;
+                                          _selectedDeviceKey = null;
+                                          _devicePage = 0;
+                                        });
+                                      },
+                                // Dang xem 1 device tu Filter results: nut quay lai.
+                                onBackToResults:
+                                    isGlobalFilterMode && selectedDevice != null
+                                    ? () {
+                                        setState(() {
+                                          _selectedDeviceKey = null;
+                                        });
+                                      }
+                                    : null,
+                              ),
+                            ),
+                          ],
+                        )
+                      : UtilityCatalogTreeView(
+                          items: vm.items,
+                          dataVersion: vm.dataVersion,
+                        ),
+                ),
+
+                // Phan trang chi hien khi Filter results > 1 trang.
+                if (showPagination)
+                  _DevicePaginationBar(
+                    totalItems: listDevices.length,
+                    currentPage: _devicePage,
+                    pageSize: _devicePageSize,
+                    onPrevious: _devicePage <= 0
+                        ? null
+                        : () {
+                            setState(() {
+                              _devicePage--;
+                              _selectedDeviceKey = null;
+                            });
+                          },
+                    onNext: _devicePage >= _pageCount(listDevices.length) - 1
+                        ? null
+                        : () {
+                            setState(() {
+                              _devicePage++;
+                              _selectedDeviceKey = null;
+                            });
+                          },
+                    onPageSelected: (page) {
+                      setState(() {
+                        _devicePage = page;
+                        _selectedDeviceKey = null;
+                      });
+                    },
+                  ),
+              ],
+            ),
           ),
         );
       },
@@ -1094,30 +1097,27 @@ class _UtilityCatalogViewSwitcher extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 38,
-      padding: const EdgeInsets.all(3),
+      height: 36,
+      padding: const EdgeInsets.all(2),
       decoration: BoxDecoration(
-        color: const Color(0xFF07111F),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Colors.white.withValues(alpha: .08)),
+        color: Ucs.bg,
+        borderRadius: BorderRadius.circular(Ucs.radiusControl),
+        border: Border.all(color: Ucs.border),
       ),
       child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
           _ViewModeButton(
-            icon: Icons.view_column_rounded,
+            icon: Icons.view_sidebar_rounded,
             tooltip: 'Monitor view',
             selected: value == UtilityCatalogViewMode.monitor,
-            onTap: () {
-              onChanged(UtilityCatalogViewMode.monitor);
-            },
+            onTap: () => onChanged(UtilityCatalogViewMode.monitor),
           ),
           _ViewModeButton(
             icon: Icons.account_tree_rounded,
             tooltip: 'Tree view',
             selected: value == UtilityCatalogViewMode.tree,
-            onTap: () {
-              onChanged(UtilityCatalogViewMode.tree);
-            },
+            onTap: () => onChanged(UtilityCatalogViewMode.tree),
           ),
         ],
       ),
@@ -1144,29 +1144,30 @@ class _ViewModeButton extends StatelessWidget {
       message: tooltip,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(7),
+        borderRadius: BorderRadius.circular(6),
         child: Container(
           width: 34,
-          height: 32,
+          height: 30,
           decoration: BoxDecoration(
-            color: selected ? const Color(0xFF155E75) : Colors.transparent,
-            borderRadius: BorderRadius.circular(7),
+            color: selected ? Ucs.surface : Colors.transparent,
+            borderRadius: BorderRadius.circular(6),
+            border: selected ? Border.all(color: Ucs.border) : null,
           ),
-          child: Icon(
-            icon,
-            size: 18,
-            color: selected ? Colors.white : const Color(0xFF71869F),
-          ),
+          child: Icon(icon, size: 17, color: selected ? Ucs.text : Ucs.muted),
         ),
       ),
     );
   }
 }
 
+/// Header gon: tieu de + bo dem trang thai (bam = loc) + thoi diem cap nhat.
+/// Thay 3 o DEVICES / ONLINE / STALE (trung voi dong phu) + dropdown Status.
 class _SignalMonitorTopBar extends StatelessWidget {
   final bool refreshing;
   final Object? error;
   final CatalogSummary summary;
+  final String? selectedStatus;
+  final ValueChanged<String?> onStatusChanged;
   final DateTime? lastUpdated;
   final DateTime? lastRefreshAt;
   final Future<void> Function() onRefresh;
@@ -1177,6 +1178,8 @@ class _SignalMonitorTopBar extends StatelessWidget {
     required this.refreshing,
     required this.error,
     required this.summary,
+    required this.selectedStatus,
+    required this.onStatusChanged,
     required this.lastUpdated,
     required this.lastRefreshAt,
     required this.onRefresh,
@@ -1186,138 +1189,122 @@ class _SignalMonitorTopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final fresh = lastUpdated != null &&
+        DateTime.now().difference(lastUpdated!.toLocal()) < const Duration(minutes: 2);
+
     return Container(
-      height: 78,
-      padding: const EdgeInsets.symmetric(horizontal: 18),
+      height: 64,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
       decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          colors: [Color(0xFF102139), Color(0xFF091626)],
-        ),
-        border: Border(bottom: BorderSide(color: Color(0xFF20344D))),
+        color: Ucs.bg,
+        border: Border(bottom: BorderSide(color: Ucs.border)),
       ),
       child: Row(
         children: [
           Container(
-            width: 46,
-            height: 46,
+            width: 36,
+            height: 36,
             decoration: BoxDecoration(
-              color: const Color(0xFF22D3EE).withValues(alpha: .11),
-              borderRadius: BorderRadius.circular(13),
-              border: Border.all(
-                color: const Color(0xFF22D3EE).withValues(alpha: .25),
-              ),
+              color: Ucs.water.withValues(alpha: .10),
+              borderRadius: BorderRadius.circular(Ucs.radiusControl),
+              border: Border.all(color: Ucs.water.withValues(alpha: .30)),
             ),
-            child: const Icon(Icons.sensors_rounded, color: Color(0xFF67E8F9)),
+            child: const Icon(Icons.sensors_rounded, color: Ucs.water, size: 20),
           ),
-          const SizedBox(width: 13),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'UTILITY SIGNAL MONITOR',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: .55,
-                  ),
-                ),
-                const SizedBox(height: 5),
+                Text('Signal monitor', style: Ucs.t18()),
+                const SizedBox(height: 2),
                 Text(
-                  '${summary.devices} devices'
-                  '  •  ${summary.signals} signals'
-                  '  •  ${summary.online} online'
-                  '  •  ${summary.stale} stale',
-                  style: const TextStyle(
-                    color: Color(0xFF8FA5BF),
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  'Live PLC values  ·  ${summary.devices} devices  ·  '
+                  '${summary.signals} signals',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Ucs.t13(color: Ucs.muted),
                 ),
               ],
             ),
           ),
-          _TopStatusMetric(
-            label: 'DEVICES',
-            value: '${summary.devices}',
-            color: const Color(0xFF60A5FA),
-          ),
-          const SizedBox(width: 8),
-          _TopStatusMetric(
-            label: 'ONLINE',
-            value: '${summary.online}',
-            color: const Color(0xFF4ADE80),
-          ),
-          const SizedBox(width: 8),
-          _TopStatusMetric(
-            label: 'STALE',
-            value: '${summary.stale}',
-            color: Colors.orangeAccent,
+
+          // All / Online / Stale: vua la so dem vua la bo loc trang thai.
+          _StatusSegment(
+            summary: summary,
+            selected: selectedStatus,
+            onChanged: onStatusChanged,
           ),
           const SizedBox(width: 16),
-          _UtilityCatalogViewSwitcher(
-            value: viewMode,
-            onChanged: onViewModeChanged,
-          ),
 
-          const SizedBox(width: 14),
-          Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              const Text(
-                'LAST UPDATED',
-                style: TextStyle(
-                  color: Color(0xFF71869F),
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
+          // Cap nhat: cham xanh = du lieu moi (< 2 phut), cam = cu.
+          Tooltip(
+            message: 'Newest sample time among the listed signals',
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: fresh ? Ucs.good : Ucs.warn,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 3),
-              Text(
-                _formatTime(lastUpdated),
-                style: const TextStyle(
-                  color: Color(0xFFD2DEEC),
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
+                const SizedBox(width: 8),
+                Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      fresh ? 'LIVE' : 'DATA DELAYED',
+                      style: Ucs.t11(
+                        color: fresh ? Ucs.good : Ucs.warn,
+                        w: FontWeight.w600,
+                      ).copyWith(letterSpacing: .6),
+                    ),
+                    Text(_formatTime(lastUpdated), style: Ucs.t15()),
+                  ],
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 10),
           Tooltip(
             message: _refreshTooltip(),
             child: SizedBox.square(
-              dimension: 42,
+              dimension: 36,
               child: Material(
-                color: error == null
-                    ? const Color(0xFF12243A)
-                    : const Color(0xFF3A2116),
-                borderRadius: BorderRadius.circular(10),
+                color: error == null ? Ucs.surface : Ucs.warn.withValues(alpha: .12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(Ucs.radiusControl),
+                  side: const BorderSide(color: Ucs.border),
+                ),
                 child: InkWell(
                   onTap: refreshing ? null : onRefresh,
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(Ucs.radiusControl),
                   child: Center(
                     child: refreshing
                         ? const SizedBox.square(
-                            dimension: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
+                            dimension: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Ucs.muted,
+                            ),
                           )
                         : Icon(
-                            error == null
-                                ? Icons.refresh_rounded
-                                : Icons.cloud_off_rounded,
-                            color: error == null
-                                ? Colors.white
-                                : Colors.orangeAccent,
+                            error == null ? Icons.refresh_rounded : Icons.cloud_off_rounded,
+                            size: 18,
+                            color: error == null ? Ucs.text : Ucs.warn,
                           ),
                   ),
                 ),
               ),
             ),
           ),
+          const SizedBox(width: 10),
+          _UtilityCatalogViewSwitcher(value: viewMode, onChanged: onViewModeChanged),
         ],
       ),
     );
@@ -1356,156 +1343,169 @@ class _SignalMonitorTopBar extends StatelessWidget {
   }
 }
 
-class _TopStatusMetric extends StatelessWidget {
-  final String label;
-  final String value;
-  final Color color;
+/// [All 876] [● Online 876] [● Stale 0] - bam de loc; bam lai de bo loc.
+class _StatusSegment extends StatelessWidget {
+  final CatalogSummary summary;
+  final String? selected;
+  final ValueChanged<String?> onChanged;
 
-  const _TopStatusMetric({
-    required this.label,
-    required this.value,
-    required this.color,
+  const _StatusSegment({
+    required this.summary,
+    required this.selected,
+    required this.onChanged,
   });
 
   @override
   Widget build(BuildContext context) {
+    Widget item(String? value, String label, int count, Color? dot) {
+      final active = selected == value;
+      // Stale > 0 ma chua chon: to cam de gay chu y.
+      final alert = value == 'Stale' && count > 0;
+
+      return InkWell(
+        onTap: () => onChanged(active && value != null ? null : value),
+        borderRadius: BorderRadius.circular(6),
+        child: Container(
+          height: 32,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            color: active ? Ucs.surface : Colors.transparent,
+            borderRadius: BorderRadius.circular(6),
+            border: active ? Border.all(color: Ucs.border) : null,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (dot != null) ...[
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(shape: BoxShape.circle, color: dot),
+                ),
+                const SizedBox(width: 7),
+              ],
+              Text(
+                label,
+                style: Ucs.t13(
+                  color: active ? Ucs.text : Ucs.muted,
+                  w: active ? FontWeight.w600 : FontWeight.w500,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                '$count',
+                style: Ucs.t15(
+                  color: alert ? Ucs.warn : (active ? Ucs.text : Ucs.muted),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     return Container(
-      width: 76,
-      padding: const EdgeInsets.symmetric(vertical: 7),
+      padding: const EdgeInsets.all(2),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: .07),
-        borderRadius: BorderRadius.circular(9),
-        border: Border.all(color: color.withValues(alpha: .18)),
+        color: Ucs.bg,
+        borderRadius: BorderRadius.circular(Ucs.radiusControl),
+        border: Border.all(color: Ucs.border),
       ),
-      child: Column(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            value,
-            style: TextStyle(
-              color: color,
-              fontSize: 18,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            style: const TextStyle(
-              color: Color(0xFF7D92AA),
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
+          item(null, 'All', summary.signals, null),
+          item('Online', 'Online', summary.online, Ucs.good),
+          item('Stale', 'Stale', summary.stale, Ucs.warn),
         ],
       ),
     );
   }
 }
 
+/// Thanh loc gon: o tim kiem (chinh) + Facility + Category. SCADA / Box da
+/// co o cot dieu huong ben trai nen bo dropdown trung lap.
 class _SignalMonitorFilters extends StatelessWidget {
   final TextEditingController searchController;
+  final FocusNode searchFocus;
 
   final List<String> facilityOptions;
   final List<String> categoryOptions;
-  final List<String> scadaOptions;
-  final List<String> boxOptions;
 
   final String? selectedFacility;
   final String? selectedCategory;
-  final String? selectedScada;
-  final String? selectedBox;
-  final String? selectedStatus;
+
+  final bool hasActiveFilter;
+
+  /// "12 devices · 40 signals match" khi dang loc.
+  final String? resultLabel;
 
   final ValueChanged<String?> onFacilityChanged;
   final ValueChanged<String?> onCategoryChanged;
-  final ValueChanged<String?> onScadaChanged;
-  final ValueChanged<String?> onBoxChanged;
-  final ValueChanged<String?> onStatusChanged;
 
   final VoidCallback onClearFilters;
 
   const _SignalMonitorFilters({
     required this.searchController,
+    required this.searchFocus,
     required this.facilityOptions,
     required this.categoryOptions,
-    required this.scadaOptions,
-    required this.boxOptions,
     required this.selectedFacility,
     required this.selectedCategory,
-    required this.selectedScada,
-    required this.selectedBox,
-    required this.selectedStatus,
+    required this.hasActiveFilter,
+    required this.resultLabel,
     required this.onFacilityChanged,
     required this.onCategoryChanged,
-    required this.onScadaChanged,
-    required this.onBoxChanged,
-    required this.onStatusChanged,
     required this.onClearFilters,
   });
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 64,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-      color: const Color(0xFF091523),
+      height: 56,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      decoration: const BoxDecoration(
+        color: Ucs.bg,
+        border: Border(bottom: BorderSide(color: Ucs.border)),
+      ),
       child: Row(
         children: [
-          Expanded(child: _CatalogSearchField(controller: searchController)),
-          const SizedBox(width: 8),
+          Expanded(
+            child: _CatalogSearchField(
+              controller: searchController,
+              focusNode: searchFocus,
+            ),
+          ),
+          const SizedBox(width: 10),
           _FilterDropdown(
-            width: 160,
+            width: 170,
             label: 'Facility',
-            icon: Icons.factory_rounded,
+            icon: Icons.factory_outlined,
             value: selectedFacility,
             items: facilityOptions,
             onChanged: onFacilityChanged,
           ),
           const SizedBox(width: 8),
           _FilterDropdown(
-            width: 165,
+            width: 190,
             label: 'Category',
-            icon: Icons.category_rounded,
+            icon: Icons.category_outlined,
             value: selectedCategory,
             items: categoryOptions,
             onChanged: onCategoryChanged,
           ),
-          const SizedBox(width: 8),
-          _FilterDropdown(
-            width: 160,
-            label: 'SCADA',
-            icon: Icons.hub_rounded,
-            value: selectedScada,
-            items: scadaOptions,
-            onChanged: onScadaChanged,
-          ),
-          const SizedBox(width: 8),
-          _FilterDropdown(
-            width: 160,
-            label: 'Box',
-            icon: Icons.inventory_2_rounded,
-            value: selectedBox,
-            items: boxOptions,
-            onChanged: onBoxChanged,
-          ),
-          const SizedBox(width: 8),
-          _FilterDropdown(
-            width: 160,
-            label: 'Status',
-            icon: Icons.monitor_heart_rounded,
-            value: selectedStatus,
-            items: const ['Online', 'Stale'],
-            onChanged: onStatusChanged,
-          ),
-          const SizedBox(width: 7),
-          IconButton(
-            tooltip: 'Clear filters',
-            onPressed: onClearFilters,
-            icon: const Icon(
-              Icons.filter_alt_off_rounded,
-              color: Color(0xFFA6B8CC),
+          if (hasActiveFilter) ...[
+            const SizedBox(width: 12),
+            if (resultLabel != null)
+              Text(resultLabel!, style: Ucs.t13(color: Ucs.muted)),
+            const SizedBox(width: 8),
+            TextButton.icon(
+              onPressed: onClearFilters,
+              style: TextButton.styleFrom(foregroundColor: Ucs.text),
+              icon: const Icon(Icons.close_rounded, size: 16),
+              label: Text('Clear', style: Ucs.t13(w: FontWeight.w600)),
             ),
-          ),
+          ],
         ],
       ),
     );
@@ -1555,38 +1555,42 @@ class _DevicePaginationBar extends StatelessWidget {
     }
 
     return Container(
-      height: 50,
+      height: 48,
       padding: const EdgeInsets.symmetric(horizontal: 16),
       decoration: const BoxDecoration(
-        color: Color(0xFF091523),
-        border: Border(top: BorderSide(color: Color(0xFF20344D))),
+        color: Ucs.bg,
+        border: Border(top: BorderSide(color: Ucs.border)),
       ),
       child: Row(
         children: [
           Text(
-            'Showing $start–$end of $totalItems devices',
-            style: const TextStyle(
-              color: Color(0xFF7F94AD),
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-            ),
+            'Devices $start–$end of $totalItems',
+            style: Ucs.t13(color: Ucs.muted),
           ),
           const Spacer(),
-          TextButton(onPressed: onPrevious, child: const Text('Previous')),
-          const SizedBox(width: 4),
+          IconButton(
+            tooltip: 'Previous page',
+            onPressed: onPrevious,
+            color: Ucs.text,
+            disabledColor: Ucs.border,
+            icon: const Icon(Icons.chevron_left_rounded),
+          ),
           for (final page in visiblePages)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 2),
               child: _PageButton(
                 page: page,
                 selected: page == currentPage,
-                onTap: () {
-                  onPageSelected(page);
-                },
+                onTap: () => onPageSelected(page),
               ),
             ),
-          const SizedBox(width: 4),
-          TextButton(onPressed: onNext, child: const Text('Next')),
+          IconButton(
+            tooltip: 'Next page',
+            onPressed: onNext,
+            color: Ucs.text,
+            disabledColor: Ucs.border,
+            icon: const Icon(Icons.chevron_right_rounded),
+          ),
         ],
       ),
     );
@@ -1607,20 +1611,22 @@ class _PageButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox.square(
-      dimension: 32,
+      dimension: 30,
       child: Material(
-        color: selected ? const Color(0xFF155E75) : const Color(0xFF0C1A2A),
-        borderRadius: BorderRadius.circular(8),
+        color: selected ? Ucs.surface : Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(6),
+          side: BorderSide(color: selected ? Ucs.border : Colors.transparent),
+        ),
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(6),
           child: Center(
             child: Text(
               '${page + 1}',
-              style: TextStyle(
-                color: selected ? Colors.white : const Color(0xFF8FA5BF),
-                fontSize: 13,
-                fontWeight: FontWeight.w800,
+              style: Ucs.t13(
+                color: selected ? Ucs.text : Ucs.muted,
+                w: selected ? FontWeight.w600 : FontWeight.w500,
               ),
             ),
           ),
@@ -1633,53 +1639,77 @@ class _PageButton extends StatelessWidget {
 class _CatalogSearchField extends StatelessWidget {
   final TextEditingController controller;
 
-  const _CatalogSearchField({required this.controller});
+  final FocusNode focusNode;
+
+  const _CatalogSearchField({required this.controller, required this.focusNode});
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 46,
-      child: TextField(
-        controller: controller,
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 17,
-          fontWeight: FontWeight.w600,
+    // ValueListenableBuilder: nut × hien / an ngay khi go (truoc chi doi khi
+    // widget cha rebuild).
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: controller,
+      builder: (context, value, _) => SizedBox(
+        height: 36,
+        child: TextField(
+          controller: controller,
+          focusNode: focusNode,
+          style: Ucs.t15(w: FontWeight.w500),
+          cursorColor: Ucs.water,
+          decoration: InputDecoration(
+            hintText: 'Search device, box, PLC address or signal name…',
+            hintStyle: Ucs.t13(color: Ucs.muted.withValues(alpha: .7)),
+            prefixIcon: const Icon(Icons.search_rounded, size: 18, color: Ucs.muted),
+            // O trong: goi y phim tat `/`; co chu: nut × (Esc).
+            suffixIcon: value.text.isEmpty
+                ? const _KeyHint('/')
+                : IconButton(
+                    tooltip: 'Clear search (Esc)',
+                    onPressed: controller.clear,
+                    icon: const Icon(Icons.close_rounded, size: 16, color: Ucs.muted),
+                  ),
+            filled: true,
+            fillColor: Ucs.surface,
+            contentPadding: EdgeInsets.zero,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(Ucs.radiusControl),
+              borderSide: BorderSide.none,
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(Ucs.radiusControl),
+              borderSide: const BorderSide(color: Ucs.border),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(Ucs.radiusControl),
+              borderSide: const BorderSide(color: Ucs.water),
+            ),
+          ),
         ),
-        decoration: InputDecoration(
-          hintText:
-              'Search facility, category, SCADA, box, device, PLC, signal...',
-          hintStyle: TextStyle(
-            color: Colors.white.withValues(alpha: .35),
-            fontSize: 15,
+      ),
+    );
+  }
+}
+
+/// Phim tat nho dang "phim ban phim" (vd `/`) trong o tim kiem.
+class _KeyHint extends StatelessWidget {
+  final String label;
+
+  const _KeyHint(this.label);
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: 'Press  to search, Esc to clear, ↑ ↓ to switch device',
+      child: Center(
+        widthFactor: 1,
+        child: Container(
+          margin: const EdgeInsets.only(right: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(4),
+            border: Border.all(color: Ucs.border),
           ),
-          prefixIcon: const Icon(
-            Icons.search_rounded,
-            size: 21,
-            color: Color(0xFF8DA3BF),
-          ),
-          suffixIcon: controller.text.isEmpty
-              ? null
-              : IconButton(
-                  tooltip: 'Clear search',
-                  onPressed: controller.clear,
-                  icon: const Icon(Icons.close_rounded, size: 19),
-                ),
-          filled: true,
-          fillColor: const Color(0xFF07111F),
-          contentPadding: EdgeInsets.zero,
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide.none,
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide(color: Colors.white.withValues(alpha: .10)),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: const BorderSide(color: Color(0xFF22D3EE)),
-          ),
+          child: Text(label, style: Ucs.t11(w: FontWeight.w600)),
         ),
       ),
     );
@@ -1707,35 +1737,41 @@ class _FilterDropdown extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final active = value != null;
+
     return SizedBox(
       width: width,
-      height: 42,
+      height: 36,
       child: DropdownButtonFormField<String>(
-        value: value ?? allValue,
+        // Key theo gia tri: Clear / doi Facility thi o nay cap nhat ngay.
+        key: ValueKey('$label-${value ?? allValue}'),
+        initialValue: value ?? allValue,
         isExpanded: true,
-        dropdownColor: const Color(0xFF111F32),
-        iconEnabledColor: const Color(0xFF8DA3BF),
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 15,
-          fontWeight: FontWeight.w700,
-        ),
+        dropdownColor: Ucs.surface,
+        iconEnabledColor: Ucs.muted,
+        style: Ucs.t13(w: FontWeight.w600),
         decoration: InputDecoration(
-          prefixIcon: Icon(icon, size: 18, color: const Color(0xFF8DA3BF)),
+          prefixIcon: Icon(icon, size: 16, color: active ? Ucs.water : Ucs.muted),
+          prefixIconConstraints: const BoxConstraints(minWidth: 34),
           filled: true,
-          fillColor: const Color(0xFF07111F),
-          contentPadding: const EdgeInsets.only(right: 10),
+          fillColor: active ? Ucs.water.withValues(alpha: .08) : Ucs.surface,
+          contentPadding: const EdgeInsets.only(right: 8),
           border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(Ucs.radiusControl),
             borderSide: BorderSide.none,
           ),
           enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(10),
-            borderSide: BorderSide(color: Colors.white.withValues(alpha: .09)),
+            borderRadius: BorderRadius.circular(Ucs.radiusControl),
+            borderSide: BorderSide(
+              color: active ? Ucs.water.withValues(alpha: .5) : Ucs.border,
+            ),
           ),
         ),
         items: [
-          DropdownMenuItem<String>(value: allValue, child: Text('All $label')),
+          DropdownMenuItem<String>(
+            value: allValue,
+            child: Text('All ${label.toLowerCase()}'),
+          ),
           ...items.map(
             (item) => DropdownMenuItem<String>(
               value: item,

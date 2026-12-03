@@ -358,15 +358,15 @@ class _NarrowFilterMessage extends StatelessWidget {
             'Narrow the filter to view charts ($deviceCount devices)',
             style: const TextStyle(
               color: SignalChartColors.subText,
-              fontSize: 14,
-              fontWeight: FontWeight.w800,
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
             ),
           ),
           const SizedBox(height: 4),
           const Text(
             'Charts are available for up to '
             '${FilterChartController.maxDevices} devices.',
-            style: TextStyle(color: SignalChartColors.mutedText, fontSize: 12),
+            style: TextStyle(color: SignalChartColors.mutedText, fontSize: 13),
           ),
         ],
       ),

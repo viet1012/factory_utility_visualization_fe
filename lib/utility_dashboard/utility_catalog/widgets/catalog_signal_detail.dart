@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:syncfusion_flutter_datagrid/datagrid.dart';
 
 import '../../shared/charts/value_format.dart';
+import '../../utility_dashboard_overview/main_layout/ucs_tokens.dart';
 import '../catalog_view_models.dart';
 import '../providers/filter_chart_controller.dart';
 import '../providers/signal_history_controller.dart';
@@ -78,7 +81,7 @@ class CatalogSignalDetail extends StatelessWidget {
         : selectedDevice!.staleCount;
 
     final titleText = globalMode
-        ? 'FILTER RESULTS'
+        ? 'Filter results'
         : selectedDevice!.boxDeviceId;
 
     /*
@@ -131,15 +134,15 @@ class CatalogSignalDetail extends StatelessWidget {
     final isEmpty = globalMode ? rows.isEmpty : selectedDevice!.signals.isEmpty;
 
     return Container(
-      color: const Color(0xFF07111F),
+      color: Ucs.bg,
       child: Column(
         children: [
           Container(
-            height: 72,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            height: 64,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             decoration: const BoxDecoration(
-              color: Color(0xFF0D1B2B),
-              border: Border(bottom: BorderSide(color: Color(0xFF20344D))),
+              color: Ucs.bg,
+              border: Border(bottom: BorderSide(color: Ucs.border)),
             ),
             child: LayoutBuilder(
               builder: (context, constraints) {
@@ -153,7 +156,7 @@ class CatalogSignalDetail extends StatelessWidget {
                         onPressed: onBackToResults,
                         icon: const Icon(
                           Icons.arrow_back_rounded,
-                          color: Color(0xFFA6B8CC),
+                          color: Ucs.muted,
                         ),
                       ),
                       const SizedBox(width: 4),
@@ -170,11 +173,7 @@ class CatalogSignalDetail extends StatelessWidget {
                                   titleText,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w900,
-                                  ),
+                                  style: Ucs.t18(),
                                 ),
                               ),
                               // Signal STATUS (vd Slave ID): chip thay cho the.
@@ -194,11 +193,7 @@ class CatalogSignalDetail extends StatelessWidget {
                             subtitleText,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Color(0xFF7F94AD),
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                            ),
+                            style: Ucs.t13(color: Ucs.muted),
                           ),
                         ],
                       ),
@@ -221,6 +216,11 @@ class CatalogSignalDetail extends StatelessWidget {
                                 onClear: onClearGroupFilter!,
                               ),
                               const SizedBox(width: 10),
+                            ],
+                            // Device: "Updated 12s ago" chay theo giay.
+                            if (!globalMode) ...[
+                              _LiveAge(time: selectedDevice!.lastUpdated),
+                              const SizedBox(width: 12),
                             ],
                             HeaderPill(
                               label: '$onlineCount/$signalCount online',
@@ -297,69 +297,86 @@ class CatalogSignalGrid extends StatelessWidget {
 
   const CatalogSignalGrid({required this.source, this.globalMode = false});
 
+  // Cot co dinh; SIGNAL lay phan con lai (bang tran het be ngang, khong con
+  // khoang trong ben phai nhu truoc).
+  static const double _plc = 104;
+  static const double _value = 170;
+  static const double _updated = 150;
+  static const double _status = 120;
+  static const double _origin = 150;
+  static const double _signalMin = 280;
+
   @override
   Widget build(BuildContext context) {
-    return SfDataGrid(
-      source: source,
-      allowSorting: true,
-      allowMultiColumnSorting: true,
-      rowHeight: 56,
-      headerRowHeight: 46,
-      /*
-       * Normal mode: dong bang PLC (cot dau tien).
-       * Global mode: dong bang ca khoi nguon goc SCADA + BOX + DEVICE
-       * de van biet moi dong thuoc thiet bi nao khi cuon ngang.
-       */
-      frozenColumnsCount: globalMode ? 3 : 1,
-      columnWidthMode: ColumnWidthMode.none,
-      gridLinesVisibility: GridLinesVisibility.horizontal,
-      headerGridLinesVisibility: GridLinesVisibility.both,
-      horizontalScrollPhysics: const ClampingScrollPhysics(),
-      verticalScrollPhysics: const ClampingScrollPhysics(),
-      columns: [
-        if (globalMode) ...[
-          GridColumn(
-            columnName: 'scadaId',
-            width: 150,
-            label: const _GridHeader(label: 'SCADA'),
-          ),
-          GridColumn(
-            columnName: 'boxId',
-            width: 150,
-            label: const _GridHeader(label: 'BOX'),
-          ),
-          GridColumn(
-            columnName: 'boxDeviceId',
-            width: 180,
-            label: const _GridHeader(label: 'DEVICE'),
-          ),
-        ],
-        GridColumn(
-          columnName: 'plcAddress',
-          width: 110,
-          label: const _GridHeader(label: 'PLC'),
-        ),
-        GridColumn(
-          columnName: 'signalName',
-          width: 360,
-          label: const _GridHeader(label: 'SIGNAL'),
-        ),
-        GridColumn(
-          columnName: 'value',
-          width: 155,
-          label: const _GridHeader(label: 'VALUE'),
-        ),
-        GridColumn(
-          columnName: 'updated',
-          width: 180,
-          label: const _GridHeader(label: 'UPDATED'),
-        ),
-        GridColumn(
-          columnName: 'status',
-          width: 110,
-          label: const _GridHeader(label: 'STATUS'),
-        ),
-      ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final fixed = _plc + _value + _updated + _status + (globalMode ? _origin * 3 : 0);
+        final signalWidth = (constraints.maxWidth - fixed - 2).clamp(_signalMin, double.infinity);
+
+        return SfDataGrid(
+          source: source,
+          allowSorting: true,
+          allowMultiColumnSorting: true,
+          rowHeight: 52,
+          headerRowHeight: 40,
+          /*
+           * Normal mode: dong bang PLC (cot dau tien).
+           * Global mode: dong bang ca khoi nguon goc SCADA + BOX + DEVICE
+           * de van biet moi dong thuoc thiet bi nao khi cuon ngang.
+           */
+          frozenColumnsCount: globalMode ? 3 : 1,
+          columnWidthMode: ColumnWidthMode.none,
+          // Khong ke luoi: phan dong bang nen xen ke (gon, khong vien trang).
+          gridLinesVisibility: GridLinesVisibility.none,
+          headerGridLinesVisibility: GridLinesVisibility.none,
+          horizontalScrollPhysics: const ClampingScrollPhysics(),
+          verticalScrollPhysics: const ClampingScrollPhysics(),
+          columns: [
+            if (globalMode) ...[
+              GridColumn(
+                columnName: 'scadaId',
+                width: _origin,
+                label: const _GridHeader(label: 'SCADA'),
+              ),
+              GridColumn(
+                columnName: 'boxId',
+                width: _origin,
+                label: const _GridHeader(label: 'BOX'),
+              ),
+              GridColumn(
+                columnName: 'boxDeviceId',
+                width: _origin,
+                label: const _GridHeader(label: 'DEVICE'),
+              ),
+            ],
+            GridColumn(
+              columnName: 'plcAddress',
+              width: _plc,
+              label: const _GridHeader(label: 'PLC'),
+            ),
+            GridColumn(
+              columnName: 'signalName',
+              width: signalWidth,
+              label: const _GridHeader(label: 'SIGNAL'),
+            ),
+            GridColumn(
+              columnName: 'value',
+              width: _value,
+              label: const _GridHeader(label: 'VALUE', alignRight: true),
+            ),
+            GridColumn(
+              columnName: 'updated',
+              width: _updated,
+              label: const _GridHeader(label: 'UPDATED'),
+            ),
+            GridColumn(
+              columnName: 'status',
+              width: _status,
+              label: const _GridHeader(label: 'STATUS'),
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -373,7 +390,7 @@ class _GroupFilterChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const color = Color(0xFF67E8F9);
+    const color = Ucs.water;
 
     return Container(
       height: 30,
@@ -386,14 +403,7 @@ class _GroupFilterChip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            label,
-            style: const TextStyle(
-              color: color,
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
+          Text(label, style: Ucs.t13(color: color, w: FontWeight.w600)),
           IconButton(
             tooltip: 'Show all matching devices',
             onPressed: onClear,
@@ -409,7 +419,7 @@ class _GroupFilterChip extends StatelessWidget {
   }
 }
 
-/// Toggle Table | Chart o header panel chi tiet.
+/// Toggle Table | Chart o header panel chi tiet (kieu UcsSegmented).
 class _DetailViewToggle extends StatelessWidget {
   final CatalogDetailViewMode value;
   final ValueChanged<CatalogDetailViewMode> onChanged;
@@ -420,11 +430,11 @@ class _DetailViewToggle extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       height: 34,
-      padding: const EdgeInsets.all(3),
+      padding: const EdgeInsets.all(2),
       decoration: BoxDecoration(
-        color: const Color(0xFF07111F),
-        borderRadius: BorderRadius.circular(9),
-        border: Border.all(color: Colors.white.withValues(alpha: .08)),
+        color: Ucs.bg,
+        borderRadius: BorderRadius.circular(Ucs.radiusControl),
+        border: Border.all(color: Ucs.border),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -462,28 +472,25 @@ class _DetailViewButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = selected ? Colors.white : const Color(0xFF71869F);
+    final color = selected ? Ucs.text : Ucs.muted;
 
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(6),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
-          color: selected ? const Color(0xFF155E75) : Colors.transparent,
+          color: selected ? Ucs.surface : Colors.transparent,
           borderRadius: BorderRadius.circular(6),
+          border: selected ? Border.all(color: Ucs.border) : null,
         ),
         child: Row(
           children: [
             Icon(icon, size: 15, color: color),
-            const SizedBox(width: 5),
+            const SizedBox(width: 6),
             Text(
               label,
-              style: TextStyle(
-                color: color,
-                fontSize: 12,
-                fontWeight: FontWeight.w800,
-              ),
+              style: Ucs.t13(color: color, w: selected ? FontWeight.w600 : FontWeight.w500),
             ),
           ],
         ),
@@ -496,27 +503,32 @@ class _DetailViewButton extends StatelessWidget {
 // DATA GRID
 // ============================================================
 
+/// Nen header bang (dam hon nen trang mot bac).
+const Color _kHeadBg = Color(0xFF10161D);
+
+/// Nen dong le (xen ke voi Ucs.bg).
+const Color _kRowAlt = Color(0xFF0E1319);
+
 class _GridHeader extends StatelessWidget {
   final String label;
+  final bool alignRight;
 
-  const _GridHeader({required this.label});
+  const _GridHeader({required this.label, this.alignRight = false});
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      alignment: Alignment.centerLeft,
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      color: const Color(0xFF16253A),
+      alignment: alignRight ? Alignment.centerRight : Alignment.centerLeft,
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      decoration: const BoxDecoration(
+        color: _kHeadBg,
+        border: Border(bottom: BorderSide(color: Ucs.border)),
+      ),
       child: Text(
         label,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(
-          color: Color(0xFFB7C8DE),
-          fontSize: 15,
-          fontWeight: FontWeight.w900,
-          letterSpacing: .55,
-        ),
+        style: Ucs.t11(w: FontWeight.w600).copyWith(letterSpacing: .6),
       ),
     );
   }
@@ -595,9 +607,7 @@ class CatalogDataSource extends DataGridSource {
 
     final index = _rows.indexOf(gridRow);
 
-    final background = index.isEven
-        ? const Color(0xFF081321)
-        : const Color(0xFF0B1728);
+    final background = index.isEven ? Ucs.bg : _kRowAlt;
 
     return DataGridRowAdapter(
       color: background,
@@ -642,40 +652,34 @@ class CatalogDataSource extends DataGridSource {
 
     return Container(
       alignment: Alignment.centerLeft,
-      padding: const EdgeInsets.symmetric(horizontal: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 14),
       child: Text(
         displayText,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(
-          color: Color(0xFFC6D4E5),
-          fontSize: 16,
-          fontWeight: FontWeight.w700,
-        ),
+        style: Ucs.t13(),
       ),
     );
   }
 
+  /// Dia chi PLC: chu nho mau theo utility, nen chip trung tinh (truoc la
+  /// khoi vang sang - qua noi so voi gia tri).
   Widget _plcCell(CatalogTableRow row) {
-    final style = _categoryStyle(row.category);
+    final color = _categoryColor(row.category);
 
     return Container(
       alignment: Alignment.centerLeft,
-      padding: const EdgeInsets.symmetric(horizontal: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 12),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
         decoration: BoxDecoration(
-          color: style.color.withValues(alpha: .08),
-          borderRadius: BorderRadius.circular(7),
-          border: Border.all(color: style.color.withValues(alpha: .18)),
+          color: Ucs.surface,
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: Ucs.border),
         ),
         child: Text(
           row.plcAddress.trim().isEmpty ? '--' : row.plcAddress.trim(),
-          style: TextStyle(
-            color: style.color,
-            fontSize: 15,
-            fontWeight: FontWeight.w900,
-          ),
+          style: Ucs.t13(color: color, w: FontWeight.w600),
         ),
       ),
     );
@@ -684,7 +688,7 @@ class CatalogDataSource extends DataGridSource {
   Widget _signalCell(CatalogTableRow row) {
     return Container(
       alignment: Alignment.centerLeft,
-      padding: const EdgeInsets.symmetric(horizontal: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 14),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -693,24 +697,16 @@ class CatalogDataSource extends DataGridSource {
             row.displaySignalName,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 15,
-              fontWeight: FontWeight.w800,
-            ),
+            style: Ucs.t15(w: FontWeight.w500),
           ),
           if (row.cateId.trim().isNotEmpty)
             Padding(
-              padding: const EdgeInsets.only(top: 3),
+              padding: const EdgeInsets.only(top: 2),
               child: Text(
                 row.cateId.trim(),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: Color(0xFF6F859F),
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w600,
-                ),
+                style: Ucs.t11(),
               ),
             ),
         ],
@@ -718,128 +714,90 @@ class CatalogDataSource extends DataGridSource {
     );
   }
 
+  /// Gia tri: so trang canh phai (de so sanh cot so); cu thi cam.
+  /// Truoc to xanh la - de nham voi trang thai Online.
   Widget _valueCell(CatalogTableRow row) {
     final value = row.value;
 
     // STATUS (kind tu /latest): badge "Code N" giong Filter results.
     if (row.isStatus) {
       return Container(
-        alignment: Alignment.centerLeft,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
         child: value != null && value.isFinite
             ? StatusCodeBadge(code: value.round(), stale: row.isStale)
-            : const Text(
-                kMissingValue,
-                style: TextStyle(color: Color(0xFF6F859F)),
-              ),
+            : Text(kMissingValue, style: Ucs.t13(color: Ucs.muted)),
       );
     }
 
     return Container(
-      alignment: Alignment.centerLeft,
-      padding: const EdgeInsets.symmetric(horizontal: 12),
+      alignment: Alignment.centerRight,
+      padding: const EdgeInsets.symmetric(horizontal: 14),
       child: Text(
         row.displayValue,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          color: row.isStale ? Colors.orangeAccent : const Color(0xFF4ADE80),
-          fontSize: 15,
-          fontWeight: FontWeight.w900,
-        ),
+        style: Ucs.t15(color: row.isStale ? Ucs.warn : Ucs.text),
       ),
     );
   }
 
+  /// Hom nay: chi gio (11:18:09); ngay khac: ngay + gio. Tooltip day du.
   Widget _updatedCell(CatalogTableRow row) {
+    final time = row.recordedAt?.toLocal();
+    final now = DateTime.now();
+    String two(int v) => v.toString().padLeft(2, '0');
+
+    final text = time == null
+        ? '--'
+        : (time.year == now.year && time.month == now.month && time.day == now.day)
+        ? '${two(time.hour)}:${two(time.minute)}:${two(time.second)}'
+        : '${two(time.day)}/${two(time.month)} ${two(time.hour)}:${two(time.minute)}';
+
     return Container(
       alignment: Alignment.centerLeft,
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      child: Text(
-        row.displayTime,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: const TextStyle(
-          color: Color(0xFF9AAEC5),
-          fontSize: 13,
-          fontWeight: FontWeight.w700,
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      child: Tooltip(
+        message: row.displayTime,
+        child: Text(
+          text,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Ucs.t13(color: Ucs.muted),
         ),
       ),
     );
   }
 
   Widget _statusCell(CatalogTableRow row) {
-    final color = row.isStale ? Colors.orangeAccent : const Color(0xFF4ADE80);
+    final color = row.isStale ? Ucs.warn : Ucs.good;
 
     return Container(
       alignment: Alignment.centerLeft,
-      padding: const EdgeInsets.symmetric(horizontal: 10),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: .09),
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: color.withValues(alpha: .22)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 7,
-              height: 7,
-              decoration: BoxDecoration(shape: BoxShape.circle, color: color),
-            ),
-            const SizedBox(width: 6),
-            Text(
-              row.statusLabel.toUpperCase(),
-              style: TextStyle(
-                color: color,
-                fontSize: 10,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-          ],
-        ),
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 7,
+            height: 7,
+            decoration: BoxDecoration(shape: BoxShape.circle, color: color),
+          ),
+          const SizedBox(width: 7),
+          Text(row.statusLabel, style: Ucs.t13(color: color, w: FontWeight.w600)),
+        ],
       ),
     );
   }
 
-  _CategoryVisualStyle _categoryStyle(String category) {
+  Color _categoryColor(String category) {
     final value = category.trim().toUpperCase();
 
-    if (value.contains('ELECTRIC')) {
-      return const _CategoryVisualStyle(
-        color: Color(0xFFFBBF24),
-        icon: Icons.bolt_rounded,
-      );
-    }
-
-    if (value.contains('WATER')) {
-      return const _CategoryVisualStyle(
-        color: Color(0xFF22D3EE),
-        icon: Icons.water_drop_rounded,
-      );
-    }
-
-    if (value.contains('AIR') || value.contains('COMPRESSED')) {
-      return const _CategoryVisualStyle(
-        color: Color(0xFFA78BFA),
-        icon: Icons.air_rounded,
-      );
-    }
-
-    return const _CategoryVisualStyle(
-      color: Color(0xFF94A3B8),
-      icon: Icons.category_rounded,
-    );
+    if (value.contains('ELECTRIC')) return Ucs.elec;
+    if (value.contains('WATER')) return Ucs.water;
+    if (value.contains('AIR') || value.contains('COMPRESSED')) return Ucs.air;
+    return Ucs.muted;
   }
-}
-
-class _CategoryVisualStyle {
-  final Color color;
-  final IconData icon;
-
-  const _CategoryVisualStyle({required this.color, required this.icon});
 }
 
 class _NoDeviceSelected extends StatelessWidget {
@@ -847,26 +805,19 @@ class _NoDeviceSelected extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.touch_app_rounded, color: Color(0xFF526A84), size: 44),
-          SizedBox(height: 12),
-          Text(
-            'Select a device',
-            style: TextStyle(
-              color: Color(0xFFB7C8DE),
-              fontSize: 17,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          SizedBox(height: 5),
-          Text(
-            'Signals will appear here',
-            style: TextStyle(color: Color(0xFF71869F), fontSize: 13),
-          ),
-        ],
+    return ColoredBox(
+      color: Ucs.bg,
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.touch_app_outlined, color: Ucs.muted, size: 36),
+            const SizedBox(height: 12),
+            Text('Select a device on the left', style: Ucs.t15()),
+            const SizedBox(height: 4),
+            Text('Its live signals will appear here', style: Ucs.t13(color: Ucs.muted)),
+          ],
+        ),
       ),
     );
   }
@@ -881,27 +832,78 @@ class _CatalogEmptyState extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
-            Icons.table_rows_outlined,
-            color: Colors.white.withValues(alpha: .28),
-            size: 52,
-          ),
+          const Icon(Icons.search_off_rounded, color: Ucs.muted, size: 36),
           const SizedBox(height: 12),
-          Text(
-            'No utility signals found',
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: .66),
-              fontSize: 15,
-              fontWeight: FontWeight.w800,
-            ),
+          Text('No signals found', style: Ucs.t15()),
+          const SizedBox(height: 4),
+          Text('Try another keyword or clear the filters', style: Ucs.t13(color: Ucs.muted)),
+        ],
+      ),
+    );
+  }
+}
+
+/// "Updated 12s ago" - tu dem moi giay (chi widget nho nay rebuild, bang
+/// khong bi ve lai). Xanh < 2 phut, cam khi du lieu da cu.
+class _LiveAge extends StatefulWidget {
+  final DateTime? time;
+
+  const _LiveAge({required this.time});
+
+  @override
+  State<_LiveAge> createState() => _LiveAgeState();
+}
+
+class _LiveAgeState extends State<_LiveAge> {
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  static String _ago(Duration d) {
+    if (d.isNegative || d.inSeconds < 5) return 'just now';
+    if (d.inSeconds < 60) return '${d.inSeconds}s ago';
+    if (d.inMinutes < 60) return '${d.inMinutes}m ago';
+    if (d.inHours < 24) return '${d.inHours}h ago';
+    return '${d.inDays}d ago';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final time = widget.time?.toLocal();
+    if (time == null) {
+      return Text('No data yet', style: Ucs.t13(color: Ucs.muted));
+    }
+
+    final age = DateTime.now().difference(time);
+    final stale = age > const Duration(minutes: 2);
+
+    return Tooltip(
+      message: 'Newest sample of this device',
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.schedule_rounded,
+            size: 14,
+            color: stale ? Ucs.warn : Ucs.muted,
           ),
-          const SizedBox(height: 5),
+          const SizedBox(width: 5),
+          Text('Updated ', style: Ucs.t13(color: Ucs.muted)),
           Text(
-            'Try changing or clearing the filters',
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: .38),
-              fontSize: 12,
-            ),
+            _ago(age),
+            style: Ucs.t13(color: stale ? Ucs.warn : Ucs.text, w: FontWeight.w600),
           ),
         ],
       ),

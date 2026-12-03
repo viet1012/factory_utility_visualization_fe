@@ -152,7 +152,7 @@ class _FilterChartCartesianState extends State<FilterChartCartesian> {
         majorTickLines: const MajorTickLines(size: 0),
         labelStyle: const TextStyle(
           color: SignalChartColors.mutedText,
-          fontSize: 10.5,
+          fontSize: 11,
         ),
       ),
       primaryYAxis: NumericAxis(
@@ -161,14 +161,14 @@ class _FilterChartCartesianState extends State<FilterChartCartesian> {
         interval: axis.interval,
         axisLabelFormatter: (details) => ChartAxisLabel(
           axis.label(details.value),
-          const TextStyle(color: SignalChartColors.mutedText, fontSize: 10.5),
+          const TextStyle(color: SignalChartColors.mutedText, fontSize: 11),
         ),
         title: isCounter
             ? AxisTitle(
                 text: unit.isEmpty ? 'Δ / bucket' : '$unit / bucket',
                 textStyle: const TextStyle(
                   color: SignalChartColors.mutedText,
-                  fontSize: 10,
+                  fontSize: 11,
                 ),
               )
             : const AxisTitle(),
