@@ -1,48 +1,57 @@
 import 'package:flutter/material.dart';
 
+import '../../utility_dashboard_overview/main_layout/ucs_tokens.dart';
+
 class EditToggleButton extends StatelessWidget {
   final bool editMode;
   final VoidCallback onTap;
 
-  const EditToggleButton({required this.editMode, required this.onTap});
+  const EditToggleButton({
+    super.key,
+    required this.editMode,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final color = editMode ? Colors.amberAccent : Colors.white;
+    final color = editMode ? Ucs.warn : Ucs.muted;
 
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-        decoration: BoxDecoration(
-          color: editMode
-              ? Colors.amber.withValues(alpha: 0.16)
-              : Colors.white.withValues(alpha: 0.06),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: editMode
-                ? Colors.amberAccent
-                : Colors.white.withValues(alpha: 0.14),
+    return Tooltip(
+      message: editMode
+          ? 'Finish editing the layout'
+          : 'Edit panel positions on the map',
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(Ucs.radiusControl),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          height: 36,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            color: editMode ? Ucs.warn.withValues(alpha: .12) : Ucs.surface,
+            borderRadius: BorderRadius.circular(Ucs.radiusControl),
+            border: Border.all(
+              color: editMode ? Ucs.warn.withValues(alpha: .6) : Ucs.border,
+            ),
           ),
-        ),
-        child: Row(
-          children: [
-            Icon(
-              editMode ? Icons.edit_off_rounded : Icons.edit_rounded,
-              size: 17,
-              color: color,
-            ),
-            const SizedBox(width: 5),
-            Text(
-              editMode ? 'Editing' : 'Edit',
-              style: TextStyle(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                editMode ? Icons.check_rounded : Icons.edit_outlined,
+                size: 16,
                 color: color,
-                fontWeight: FontWeight.w700,
-                fontSize: 12,
               ),
-            ),
-          ],
+              const SizedBox(width: 6),
+              Text(
+                editMode ? 'Done' : 'Edit layout',
+                style: Ucs.t13(
+                  color: editMode ? Ucs.warn : Ucs.text,
+                  w: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -9,16 +9,17 @@ class EditActions extends StatelessWidget {
   final ValueChanged<ArrowDirection> onChangeDirection;
 
   const EditActions({
+    super.key,
     required this.selectedDirection,
     required this.onPickColor,
     required this.onChangeDirection,
   });
 
   static const _buttons = [
-    (Icons.arrow_left, ArrowDirection.left),
-    (Icons.keyboard_arrow_up, ArrowDirection.up),
-    (Icons.keyboard_arrow_down, ArrowDirection.down),
-    (Icons.arrow_right, ArrowDirection.right),
+    (Icons.arrow_left_rounded, ArrowDirection.left, 'Arrow left'),
+    (Icons.keyboard_arrow_up_rounded, ArrowDirection.up, 'Arrow up'),
+    (Icons.keyboard_arrow_down_rounded, ArrowDirection.down, 'Arrow down'),
+    (Icons.arrow_right_rounded, ArrowDirection.right, 'Arrow right'),
   ];
 
   @override
@@ -27,18 +28,19 @@ class EditActions extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         AppBarIconButton(
-          icon: Icons.palette,
+          icon: Icons.palette_outlined,
           selected: false,
+          tooltip: 'Label color',
           onTap: onPickColor,
         ),
         const SizedBox(width: 6),
-        for (final button in _buttons)
+        for (final (icon, direction, tip) in _buttons)
           AppBarIconButton(
-            icon: button.$1,
-            selected: selectedDirection == button.$2,
-            onTap: () => onChangeDirection(button.$2),
+            icon: icon,
+            selected: selectedDirection == direction,
+            tooltip: tip,
+            onTap: () => onChangeDirection(direction),
           ),
-        const SizedBox(width: 8),
       ],
     );
   }

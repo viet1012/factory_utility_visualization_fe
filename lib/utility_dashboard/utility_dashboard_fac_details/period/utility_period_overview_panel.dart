@@ -1,43 +1,82 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:syncfusion_flutter_charts/charts.dart';
 
-import '../../utility_dashboard_common/chart_theme.dart';
-import '../models/period/utility_period_dashboard.dart';
+import '../../shared/charts/chart_hover_style.dart';
+import '../../utility_dashboard_overview/main_layout/ucs_tokens.dart';
+import '../../utility_dashboard_overview/main_layout/ucs_widgets.dart';
 import '../api/utility_period_api.dart';
+import '../models/period/utility_period_dashboard.dart';
 
-class _RankedUtilityBox {
-  final int rank;
+/// Mau / nhan / icon theo utility - dong bo voi Overview (Ucs).
+class _UtilityLook {
+  final String label;
+  final Color accent;
+  final Color chart;
 
-  final UtilityPeriodBox box;
+  const _UtilityLook(this.label, this.accent, this.chart);
 
-  const _RankedUtilityBox({required this.rank, required this.box});
+  static _UtilityLook of(String type) {
+    final v = type.trim().toUpperCase();
+    if (v.contains('WATER')) {
+      return const _UtilityLook('Water', Ucs.water, Ucs.water);
+    }
+    if (v.contains('AIR') || v.contains('COMPRESSED')) {
+      return const _UtilityLook('Compressed air', Ucs.air, Ucs.chartAir);
+    }
+    return const _UtilityLook('Electricity', Ucs.elec, Ucs.chartElec);
+  }
 }
 
-String _formatCompactValue(double value) {
-  if (value >= 1000000) {
-    final n = value / 1000000;
+/// So lieu tong hop tu dashboard (tinh 1 lan / build).
+class _PeriodStats {
+  final double average;
+  final int activeDays;
+  final UtilityPeriodTrend? peak;
+  final List<UtilityPeriodBox> ranked;
+  final double boxSum;
 
-    return '${_trimNumber(n, 2)}M';
+  const _PeriodStats({
+    required this.average,
+    required this.activeDays,
+    required this.peak,
+    required this.ranked,
+    required this.boxSum,
+  });
+
+  factory _PeriodStats.of(UtilityPeriodDashboard data) {
+    final points = data.trend
+        .where((t) => t.value.isFinite && t.value > 0)
+        .toList(growable: false);
+
+    UtilityPeriodTrend? peak;
+    var sum = 0.0;
+    for (final p in points) {
+      sum += p.value;
+      if (peak == null || p.value > peak.value) peak = p;
+    }
+
+    final ranked =
+        data.byBox
+            .where((b) => b.boxId.trim().isNotEmpty && b.total > 0)
+            .toList()
+          ..sort((a, b) => b.total.compareTo(a.total));
+
+    return _PeriodStats(
+      average: points.isEmpty ? 0 : sum / points.length,
+      activeDays: points.length,
+      peak: peak,
+      ranked: ranked,
+      boxSum: ranked.fold<double>(0, (acc, b) => acc + b.total),
+    );
   }
 
-  if (value >= 1000) {
-    final n = value / 1000;
+  UtilityPeriodBox? get top => ranked.isEmpty ? null : ranked.first;
 
-    return '${_trimNumber(n, 2)}K';
-  }
-
-  return _trimNumber(value, 1);
-}
-
-String _trimNumber(double value, int decimals) {
-  var text = value.toStringAsFixed(decimals);
-
-  text = text.replaceFirst(RegExp(r'\.?0+$'), '');
-
-  return text;
+  double shareOf(double value) => boxSum <= 0 ? 0 : value / boxSum * 100;
 }
 
 class UtilityPeriodOverviewPanel extends StatefulWidget {
@@ -68,15 +107,6 @@ class _UtilityPeriodOverviewPanelState
   static const String _week = 'WEEK';
   static const String _month = 'MONTH';
 
-  static const Color _background = Color(0xFF06111F);
-  static const Color _panel = Color(0xFF0A1B2D);
-  static const Color _border = Color(0xFF17354B);
-
-  static const Color _positiveColor = Color(0xFF22C55E);
-  static const Color _negativeColor = Colors.orangeAccent;
-
-  static const double _panelRadius = 10;
-
   // ============================================================
   // STATE
   // ============================================================
@@ -94,21 +124,7 @@ class _UtilityPeriodOverviewPanelState
 
   int _requestToken = 0;
 
-  // ============================================================
-  // DERIVED STATE
-  // ============================================================
-
-  ChartTheme get _theme {
-    return ChartThemes.byCate(widget.utilityType);
-  }
-
-  bool get _isMonth {
-    return _period == _month;
-  }
-
-  bool get _hasData {
-    return _data != null;
-  }
+  bool get _isMonth => _period == _month;
 
   // ============================================================
   // INIT
@@ -130,7 +146,7 @@ class _UtilityPeriodOverviewPanelState
       return;
     }
 
-    // reload khi FacDetailBody đổi utilityType
+    // reload khi FacDetailBody doi utilityType
     if (oldWidget.utilityType != widget.utilityType) {
       unawaited(_load());
     }
@@ -147,7 +163,7 @@ class _UtilityPeriodOverviewPanelState
     try {
       final UtilityPeriodDashboard result = await widget.api.getDashboard(
         facId: widget.facId,
-        type: widget.utilityType, // <-- đổi từ _utilityType
+        type: widget.utilityType,
         period: _period,
         date: _selectedDate,
       );
@@ -161,10 +177,7 @@ class _UtilityPeriodOverviewPanelState
         _error = null;
       });
 
-      // ============================================================
-      // ĐẨY ĐÚNG DASHBOARD ĐANG HIỂN THỊ LÊN PARENT
-      // ============================================================
-
+      // Day dung dashboard dang hien thi len parent (rank tren ban do).
       widget.onDataChanged?.call(result);
     } catch (error, stackTrace) {
       debugPrint('[UTILITY PERIOD] load failed: $error');
@@ -181,14 +194,12 @@ class _UtilityPeriodOverviewPanelState
   }
 
   void _beginLoading({required bool mainLoading}) {
-    if (!mounted) {
-      return;
-    }
+    if (!mounted) return;
 
     setState(() {
       _error = null;
 
-      if (!_hasData || mainLoading) {
+      if (_data == null || mainLoading) {
         _loading = true;
         _refreshing = false;
       } else {
@@ -197,36 +208,18 @@ class _UtilityPeriodOverviewPanelState
     });
   }
 
-  bool _isRequestValid(int token) {
-    return mounted && token == _requestToken;
-  }
+  bool _isRequestValid(int token) => mounted && token == _requestToken;
 
   // ============================================================
   // PERIOD
   // ============================================================
 
   void _setPeriod(String value) {
-    if (_period == value) {
-      return;
-    }
+    if (_period == value) return;
 
-    setState(() {
-      _period = value;
-    });
+    setState(() => _period = value);
 
     unawaited(_load());
-  }
-
-  // ============================================================
-  // DATE NAVIGATION
-  // ============================================================
-
-  void _previousPeriod() {
-    _changePeriodDate(-1);
-  }
-
-  void _nextPeriod() {
-    _changePeriodDate(1);
   }
 
   void _changePeriodDate(int direction) {
@@ -245,148 +238,15 @@ class _UtilityPeriodOverviewPanelState
     unawaited(_load());
   }
 
-  // ============================================================
-  // BUILD
-  // ============================================================
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: _background,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: _border),
-      ),
-      child: Column(
-        children: [
-          _buildHeader(),
-
-          Expanded(child: _buildBody()),
-        ],
-      ),
-    );
-  }
-
-  // ============================================================
-  // HEADER
-  // ============================================================
-
-  Widget _buildHeader() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8.0),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              const Text(
-                'UTILITY OVERVIEW',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-
-              const SizedBox(width: 16),
-
-              _periodButton(value: _week, title: '7 DAYS'),
-
-              const SizedBox(width: 6),
-
-              _periodButton(value: _month, title: 'MONTH'),
-
-              const Spacer(),
-
-              _buildPeriodSelector(),
-
-              const SizedBox(width: 6),
-
-              if (_refreshing) ...[
-                SizedBox.square(
-                  dimension: 14,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: _theme.line,
-                  ),
-                ),
-
-                const SizedBox(width: 6),
-              ],
-
-              SizedBox(
-                width: 34,
-                height: 34,
-                child: IconButton(
-                  padding: EdgeInsets.zero,
-                  tooltip: 'Refresh',
-                  onPressed: _refreshing ? null : () => _load(),
-                  icon: const Icon(
-                    Icons.refresh_rounded,
-                    color: Colors.white70,
-                    size: 18,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ============================================================
-  // PERIOD BUTTON
-  // ============================================================
-
-  Widget _periodButton({required String value, required String title}) {
-    final bool selected = _period == value;
-
-    final Color accent = _theme.line;
-
-    return InkWell(
-      onTap: () => _setPeriod(value),
-      borderRadius: BorderRadius.circular(7),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        height: 32,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: selected
-              ? accent.withValues(alpha: .12)
-              : Colors.white.withValues(alpha: .035),
-          borderRadius: BorderRadius.circular(7),
-          border: Border.all(
-            color: selected ? accent.withValues(alpha: .75) : _border,
-          ),
-        ),
-        child: Text(
-          title,
-          style: TextStyle(
-            color: selected ? accent : Colors.white60,
-            fontSize: 14,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-      ),
-    );
-  }
-
-  // ============================================================
-  // PERIOD SELECTOR
-  // ============================================================
   bool get _canGoNext {
-    if (_isMonth) {
-      final now = DateTime.now();
+    final now = DateTime.now();
 
+    if (_isMonth) {
       return _selectedDate.year < now.year ||
           (_selectedDate.year == now.year && _selectedDate.month < now.month);
     }
 
-    final now = DateTime.now();
-
     final today = DateTime(now.year, now.month, now.day);
-
     final selected = DateTime(
       _selectedDate.year,
       _selectedDate.month,
@@ -396,388 +256,172 @@ class _UtilityPeriodOverviewPanelState
     return selected.isBefore(today);
   }
 
-  Widget _buildPeriodSelector() {
-    return Container(
-      height: 32,
-      decoration: BoxDecoration(
-        color: _panel,
-        borderRadius: BorderRadius.circular(7),
-        border: Border.all(color: _border),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _periodArrow(
-            icon: Icons.chevron_left_rounded,
-            onTap: _previousPeriod,
-          ),
+  String _periodLabel() {
+    final data = _data;
+    final from =
+        data?.fromDate ??
+        (_isMonth
+            ? DateTime(_selectedDate.year, _selectedDate.month)
+            : _selectedDate.subtract(const Duration(days: 6)));
+    final to = data?.toDate ?? _selectedDate;
 
-          Container(
-            constraints: const BoxConstraints(minWidth: 120),
-            alignment: Alignment.center,
+    if (_isMonth) return DateFormat('MMMM yyyy').format(from);
+
+    return '${DateFormat('dd MMM').format(from)} – '
+        '${DateFormat('dd MMM').format(to)}';
+  }
+
+  // ============================================================
+  // BUILD
+  // ============================================================
+
+  @override
+  Widget build(BuildContext context) {
+    final look = _UtilityLook.of(widget.utilityType);
+
+    return Column(
+      children: [
+        _buildToolbar(look),
+        const SizedBox(height: Ucs.gap),
+        Expanded(child: _buildBody(look)),
+      ],
+    );
+  }
+
+  // ============================================================
+  // TOOLBAR
+  // ============================================================
+
+  Widget _buildToolbar(_UtilityLook look) {
+    return Container(
+      height: 52,
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      decoration: Ucs.card(),
+      child: Row(
+        children: [
+          _AccentBar(color: look.accent),
+          const SizedBox(width: 10),
+          Text('Consumption report', style: Ucs.t15()),
+          const SizedBox(width: 8),
+          Flexible(
             child: Text(
-              _periodLabel(),
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-              ),
+              '· ${look.label}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Ucs.t13(color: Ucs.muted),
             ),
           ),
-
-          _periodArrow(
-            icon: Icons.chevron_right_rounded,
-            onTap: _canGoNext ? _nextPeriod : null,
+          const Spacer(),
+          _Segmented(
+            accent: look.accent,
+            selected: _period,
+            options: const [(_week, '7 days'), (_month, 'Month')],
+            onChanged: _setPeriod,
+          ),
+          const SizedBox(width: 10),
+          _PeriodNavigator(
+            label: _periodLabel(),
+            onPrevious: () => _changePeriodDate(-1),
+            onNext: _canGoNext ? () => _changePeriodDate(1) : null,
+          ),
+          const SizedBox(width: 6),
+          SizedBox.square(
+            dimension: 32,
+            child: _refreshing
+                ? Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: look.accent,
+                    ),
+                  )
+                : IconButton(
+                    padding: EdgeInsets.zero,
+                    tooltip: 'Refresh',
+                    onPressed: () => _load(),
+                    icon: const Icon(
+                      Icons.refresh_rounded,
+                      color: Ucs.muted,
+                      size: 18,
+                    ),
+                  ),
           ),
         ],
       ),
     );
-  }
-
-  Widget _periodArrow({required IconData icon, required VoidCallback? onTap}) {
-    final enabled = onTap != null;
-
-    return InkWell(
-      onTap: onTap,
-      child: SizedBox(
-        width: 30,
-        height: 32,
-        child: Icon(
-          icon,
-          color: enabled ? Colors.white70 : Colors.white24,
-          size: 20,
-        ),
-      ),
-    );
-  }
-
-  String _periodLabel() {
-    final data = _data;
-
-    // ============================================================
-    // DATA TỪ API
-    // ============================================================
-
-    if (data != null) {
-      if (_isMonth) {
-        return DateFormat('MM/yyyy').format(data.fromDate);
-      }
-
-      return '${DateFormat('dd/MM').format(data.fromDate)}'
-          ' - '
-          '${DateFormat('dd/MM').format(data.toDate)}';
-    }
-
-    // ============================================================
-    // CHƯA CÓ DATA
-    // ============================================================
-
-    if (_isMonth) {
-      return DateFormat('MM/yyyy').format(_selectedDate);
-    }
-
-    // selectedDate = ngày cuối
-    final fromDate = _selectedDate.subtract(const Duration(days: 6));
-
-    return '${DateFormat('dd/MM').format(fromDate)}'
-        ' - '
-        '${DateFormat('dd/MM').format(_selectedDate)}';
   }
 
   // ============================================================
   // BODY
   // ============================================================
 
-  Widget _buildBody() {
-    if (_loading && _data == null) {
-      return Center(child: CircularProgressIndicator(color: _theme.line));
-    }
-
-    if (_error != null && _data == null) {
-      return _buildError();
-    }
-
+  Widget _buildBody(_UtilityLook look) {
     final data = _data;
 
-    if (data == null) {
-      return const SizedBox.shrink();
-    }
+    if (_loading && data == null) return const _ReportSkeleton();
 
-    return Column(
-      children: [
-        Expanded(
-          flex: 4,
-          child: Row(
-            children: [
-              Expanded(child: _buildByBoxPanel(data)),
+    if (_error != null && data == null) return _buildError();
 
-              const SizedBox(width: 4),
+    if (data == null) return const SizedBox.shrink();
 
-              Expanded(child: _buildTrendPanel(data)),
-            ],
+    final stats = _PeriodStats.of(data);
+
+    return AnimatedOpacity(
+      duration: const Duration(milliseconds: 200),
+      opacity: _refreshing ? .55 : 1,
+      child: Column(
+        children: [
+          SizedBox(height: 100, child: _buildKpis(data, stats, look)),
+          const SizedBox(height: Ucs.gap),
+          Expanded(
+            flex: 4,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(flex: 5, child: _buildByPanel(data, stats, look)),
+                const SizedBox(width: Ucs.gap),
+                Expanded(flex: 6, child: _buildTrend(data, stats, look)),
+              ],
+            ),
           ),
-        ),
-
-        const SizedBox(height: 4),
-
-        Expanded(flex: 5, child: _buildHeatmap(data)),
-      ],
+          const SizedBox(height: Ucs.gap),
+          Expanded(flex: 5, child: _buildHeatmap(data, look)),
+        ],
+      ),
     );
   }
 
   Widget _buildError() {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(
-            Icons.error_outline_rounded,
-            color: Colors.redAccent,
-            size: 26,
-          ),
-
-          const SizedBox(height: 8),
-
-          Text(
-            _error ?? 'Unable to load data',
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: Colors.redAccent),
-          ),
-
-          const SizedBox(height: 10),
-
-          ElevatedButton.icon(
-            onPressed: () => _load(mainLoading: true),
-            icon: const Icon(Icons.refresh_rounded),
-            label: const Text('Retry'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ============================================================
-  // TREND
-  // ============================================================
-
-  Widget _buildTrendPanel(UtilityPeriodDashboard data) {
-    final ChartTheme theme = _theme;
-
-    final double? change = data.changePercent;
-
-    final bool hasChange = change != null;
-
-    final bool decreased = hasChange && change < 0;
-
-    final Color changeColor = !hasChange
-        ? Colors.white54
-        : decreased
-        ? _positiveColor
-        : _negativeColor;
-
-    return _panelBox(
-      title: 'TOTAL ${theme.title} CONSUMPTION (${data.unit})',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Text(
-                _formatNumber(data.total),
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 21,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-
-              const SizedBox(width: 5),
-
-              Text(
-                data.unit,
-                style: const TextStyle(
-                  color: Colors.white60,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-
-              const SizedBox(width: 10),
-
-              _changeBadge(change: change, color: changeColor),
-
-              const Spacer(),
-
-              _trendBadge(theme: theme),
-            ],
-          ),
-
-          const SizedBox(height: 8),
-
-          Expanded(
-            child: SfCartesianChart(
-              margin: EdgeInsets.zero,
-              plotAreaBorderWidth: 0,
-
-              primaryXAxis: DateTimeAxis(
-                dateFormat: DateFormat(_isMonth ? 'dd' : 'dd/MM'),
-                intervalType: DateTimeIntervalType.days,
-                majorGridLines: const MajorGridLines(width: 0),
-                majorTickLines: const MajorTickLines(width: 0),
-                axisLine: AxisLine(
-                  color: Colors.white.withValues(alpha: .08),
-                  width: 1,
-                ),
-                labelStyle: const TextStyle(
-                  color: Colors.white54,
-                  fontSize: 11,
-                ),
-              ),
-
-              primaryYAxis: NumericAxis(
-                numberFormat: NumberFormat.compact(),
-                labelStyle: const TextStyle(
-                  color: Colors.white54,
-                  fontSize: 11,
-                ),
-                axisLine: const AxisLine(width: 0),
-                majorTickLines: const MajorTickLines(width: 0),
-                majorGridLines: MajorGridLines(
-                  color: Colors.white.withValues(alpha: .055),
-                  width: 1,
-                  dashArray: const [4, 4],
-                ),
-              ),
-
-              trackballBehavior: TrackballBehavior(
-                enable: true,
-                activationMode: ActivationMode.singleTap,
-                lineType: TrackballLineType.vertical,
-                lineColor: Colors.white.withValues(alpha: .20),
-                lineWidth: 1,
-                tooltipDisplayMode: TrackballDisplayMode.floatAllPoints,
-                tooltipSettings: const InteractiveTooltip(
-                  enable: true,
-                  format: 'point.x : point.y',
-                ),
-              ),
-
-              series: <CartesianSeries>[
-                SplineAreaSeries<UtilityPeriodTrend, DateTime>(
-                  name: 'Consumption',
-
-                  dataSource: data.trend,
-
-                  xValueMapper: (item, _) => item.date,
-
-                  yValueMapper: (item, _) => item.value,
-
-                  borderColor: theme.line,
-
-                  borderWidth: 2.2,
-
-                  splineType: SplineType.natural,
-
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [theme.fillTop, theme.fillBottom],
-                  ),
-
-                  markerSettings: MarkerSettings(
-                    isVisible: true,
-                    width: 5,
-                    height: 5,
-                    color: theme.line,
-                    borderColor: _panel,
-                    borderWidth: 1.5,
-                  ),
-
-                  dataLabelSettings: const DataLabelSettings(isVisible: false),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _changeBadge({required double? change, required Color color}) {
-    final bool hasValue = change != null;
-
-    final bool decreased = hasValue && change < 0;
-
-    return Tooltip(
-      message: 'Compared with the same progress of the previous period',
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: .10),
-          borderRadius: BorderRadius.circular(6),
-          border: Border.all(color: color.withValues(alpha: .25)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (hasValue) ...[
-              Icon(
-                decreased
-                    ? Icons.arrow_downward_rounded
-                    : change == 0
-                    ? Icons.remove_rounded
-                    : Icons.arrow_upward_rounded,
-                size: 12,
-                color: color,
-              ),
-
-              const SizedBox(width: 2),
-            ],
-
-            Text(
-              hasValue ? '${change.abs().toStringAsFixed(1)}%' : '--',
-              style: TextStyle(
-                color: color,
-                fontSize: 10,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _trendBadge({required ChartTheme theme}) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: theme.line.withValues(alpha: .07),
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: theme.line.withValues(alpha: .16)),
-      ),
-      child: Row(
+      decoration: Ucs.card(),
+      alignment: Alignment.center,
+      padding: const EdgeInsets.all(24),
+      child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: 14,
-            height: 2,
-            decoration: BoxDecoration(
-              color: theme.line,
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-
-          const SizedBox(width: 5),
-
+          const Icon(Icons.cloud_off_rounded, color: Ucs.limit, size: 30),
+          const SizedBox(height: 10),
+          Text('Unable to load consumption data', style: Ucs.t15()),
+          const SizedBox(height: 4),
           Text(
-            _isMonth ? 'Daily Trend' : '7-Day Trend',
-            style: const TextStyle(
-              color: Colors.white60,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
+            _error ?? '',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: Ucs.t11(),
+          ),
+          const SizedBox(height: 14),
+          OutlinedButton.icon(
+            onPressed: () => _load(mainLoading: true),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: Ucs.text,
+              side: const BorderSide(color: Ucs.border),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(Ucs.radiusControl),
+              ),
             ),
+            icon: const Icon(Icons.refresh_rounded, size: 16),
+            label: Text('Retry', style: Ucs.t13()),
           ),
         ],
       ),
@@ -785,118 +429,283 @@ class _UtilityPeriodOverviewPanelState
   }
 
   // ============================================================
-  // BY PANEL
+  // KPI
   // ============================================================
 
-  Widget _buildByBoxPanel(UtilityPeriodDashboard data) {
-    final ChartTheme theme = _theme;
+  Widget _buildKpis(
+    UtilityPeriodDashboard data,
+    _PeriodStats stats,
+    _UtilityLook look,
+  ) {
+    final unit = data.unit;
+    final peak = stats.peak;
+    final top = stats.top;
 
-    // ============================================================
-    // SORT DESC
-    // ============================================================
+    final peakVsAvg = peak == null || stats.average <= 0
+        ? null
+        : (peak.value / stats.average - 1) * 100;
 
-    final sortedBoxes = [...data.byBox]
-      ..sort((a, b) => b.total.compareTo(a.total));
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: _KpiTile(
+            label: _isMonth ? 'Total · month' : 'Total · 7 days',
+            accent: look.accent,
+            value: formatNumber(data.total),
+            unit: unit,
+            footer: Tooltip(
+              message: 'Compared with the same progress of the previous period',
+              child: UcsDeltaPill(
+                percent: data.changePercent,
+                suffix: ' vs prev.',
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: Ucs.gap),
+        Expanded(
+          child: _KpiTile(
+            label: 'Daily average',
+            value: formatNumber(stats.average),
+            unit: unit,
+            footer: Text(
+              '${stats.activeDays} day${stats.activeDays == 1 ? '' : 's'} with data',
+              style: Ucs.t11(),
+            ),
+          ),
+        ),
+        const SizedBox(width: Ucs.gap),
+        Expanded(
+          child: _KpiTile(
+            label: 'Peak day',
+            value: peak == null ? '—' : formatNumber(peak.value),
+            unit: peak == null ? '' : unit,
+            footer: Text(
+              peak == null
+                  ? 'No data'
+                  : '${DateFormat('EEE dd/MM').format(peak.date)}'
+                        '${peakVsAvg == null ? '' : ' · +${peakVsAvg.toStringAsFixed(0)}% vs avg'}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Ucs.t11(),
+            ),
+          ),
+        ),
+        const SizedBox(width: Ucs.gap),
+        Expanded(
+          child: _KpiTile(
+            label: 'Top panel',
+            value: top?.boxId.trim() ?? '—',
+            valueStyle: Ucs.t18(),
+            unit: '',
+            footer: Text(
+              top == null
+                  ? 'No data'
+                  : '${stats.shareOf(top.total).toStringAsFixed(1)}% of total · '
+                        '${formatNumber(top.total)} $unit',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Ucs.t11(),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 
-    // ============================================================
-    // WRAP DATA WITH RANK
-    // ============================================================
+  // ============================================================
+  // BY PANEL (ranked bars)
+  // ============================================================
 
-    final rankedBoxes = List<_RankedUtilityBox>.generate(sortedBoxes.length, (
-      index,
-    ) {
-      final item = sortedBoxes[index];
+  Widget _buildByPanel(
+    UtilityPeriodDashboard data,
+    _PeriodStats stats,
+    _UtilityLook look,
+  ) {
+    final ranked = stats.ranked;
+    final max = ranked.isEmpty ? 0.0 : ranked.first.total;
 
-      return _RankedUtilityBox(rank: index + 1, box: item);
-    }, growable: false);
+    return _Section(
+      title: 'By panel',
+      subtitle: '${ranked.length} panels · ${data.unit}',
+      accent: look.accent,
+      child: ranked.isEmpty
+          ? const _EmptyNote('No panel consumption in this period')
+          : ListView.builder(
+              itemCount: ranked.length,
+              itemExtent: 30,
+              itemBuilder: (context, index) {
+                final box = ranked[index];
+                return _RankRow(
+                  rank: index + 1,
+                  name: box.boxId.trim(),
+                  value: box.total,
+                  ratio: max <= 0 ? 0 : box.total / max,
+                  share: stats.shareOf(box.total),
+                  unit: data.unit,
+                  color: look.chart,
+                  accent: look.accent,
+                );
+              },
+            ),
+    );
+  }
 
-    return _panelBox(
-      title: '${theme.title} CONSUMPTION BY PANEL (${data.unit})',
+  // ============================================================
+  // DAILY TREND
+  // ============================================================
 
+  Widget _buildTrend(
+    UtilityPeriodDashboard data,
+    _PeriodStats stats,
+    _UtilityLook look,
+  ) {
+    final unit = data.unit;
+    final average = stats.average;
+    final peak = stats.peak;
+
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    bool isToday(DateTime d) =>
+        d.year == now.year && d.month == now.month && d.day == now.day;
+
+    final from = DateTime(
+      data.fromDate.year,
+      data.fromDate.month,
+      data.fromDate.day,
+    );
+    final to = DateTime(data.toDate.year, data.toDate.month, data.toDate.day);
+    final todayInRange = !today.isBefore(from) && !today.isAfter(to);
+
+    final axisLabel = Ucs.t11();
+
+    LinearGradient gradient(Color c, {double low = .4}) => LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: [
+        c,
+        c.withValues(alpha: low),
+      ],
+    );
+
+    return _Section(
+      title: 'Daily consumption',
+      subtitle: unit,
+      accent: look.accent,
+      trailing: _TrendLegend(color: look.chart, peakColor: look.accent),
       child: SfCartesianChart(
         margin: EdgeInsets.zero,
-
         plotAreaBorderWidth: 0,
+        enableAxisAnimation: false,
+        enableSideBySideSeriesPlacement: false,
 
-        // ========================================================
-        // CATEGORY AXIS
-        // ========================================================
-        primaryXAxis: CategoryAxis(
-          isInversed: true,
-
-          labelStyle: const TextStyle(color: Colors.white70, fontSize: 12),
-
-          majorGridLines: const MajorGridLines(width: 0),
-
-          majorTickLines: const MajorTickLines(width: 0),
-        ),
-
-        // ========================================================
-        // VALUE AXIS
-        // ========================================================
-        primaryYAxis: NumericAxis(
-          numberFormat: NumberFormat.compact(),
-
-          labelStyle: const TextStyle(color: Colors.white54, fontSize: 12),
-
-          majorGridLines: MajorGridLines(
-            color: Colors.white.withValues(alpha: .05),
-          ),
-        ),
-
-        // ========================================================
-        // TOOLTIP
-        // ========================================================
         tooltipBehavior: TooltipBehavior(
           enable: true,
-          header: '',
-          format: 'point.x : point.y ${data.unit}',
+          builder: (point, _, _, _, _) {
+            final e = point as UtilityPeriodTrend;
+            final vsAvg = average <= 0 ? null : (e.value / average - 1) * 100;
+
+            return ChartHoverCard(
+              title:
+                  DateFormat('EEE dd MMM yyyy').format(e.date) +
+                  (isToday(e.date) ? ' (today, partial)' : ''),
+              rows: [
+                ('Consumption', '${formatNumber(e.value)} $unit'),
+                if (vsAvg != null)
+                  (
+                    'vs average',
+                    '${vsAvg >= 0 ? '+' : '−'}${vsAvg.abs().toStringAsFixed(1)}%',
+                  ),
+              ],
+              swatches: [look.chart, null],
+            );
+          },
         ),
 
-        // ========================================================
-        // SERIES
-        // ========================================================
-        series: [
-          BarSeries<_RankedUtilityBox, String>(
-            name: theme.title,
+        primaryXAxis: DateTimeAxis(
+          minimum: from.subtract(const Duration(hours: 12)),
+          maximum: to.add(const Duration(hours: 12)),
+          intervalType: DateTimeIntervalType.days,
+          interval: 1,
+          dateFormat: DateFormat(_isMonth ? 'd' : 'EEE d'),
+          labelStyle: axisLabel,
+          labelIntersectAction: AxisLabelIntersectAction.hide,
+          majorGridLines: const MajorGridLines(width: 0),
+          majorTickLines: const MajorTickLines(size: 0),
+          axisLine: const AxisLine(color: Ucs.border),
+          plotBands: [
+            if (todayInRange)
+              PlotBand(
+                start: today.subtract(const Duration(hours: 12)),
+                end: today.add(const Duration(hours: 12)),
+                color: Ucs.text,
+                opacity: .05,
+              ),
+          ],
+        ),
 
-            dataSource: rankedBoxes,
+        primaryYAxis: NumericAxis(
+          minimum: 0,
+          desiredIntervals: 4,
+          axisLabelFormatter: (details) =>
+              ChartAxisLabel(compactAxis(details.value.toDouble()), axisLabel),
+          labelStyle: axisLabel,
+          majorGridLines: MajorGridLines(
+            color: Ucs.border.withValues(alpha: .6),
+            width: 1,
+          ),
+          axisLine: const AxisLine(width: 0),
+          majorTickLines: const MajorTickLines(size: 0),
+          plotBands: [
+            if (average > 0)
+              PlotBand(
+                start: average,
+                end: average,
+                borderWidth: 1.2,
+                borderColor: Ucs.text.withValues(alpha: .55),
+                dashArray: const <double>[5, 4],
+                shouldRenderAboveSeries: true,
+              ),
+          ],
+        ),
 
-            // ====================================================
-            // HIỆN RANK TRƯỚC BOX ID
-            //
-            // 1  DP-P8
-            // 2  DPA-AC1
-            // ====================================================
-            xValueMapper: (item, _) => '${item.rank}  ${item.box.boxId}',
+        series: <CartesianSeries<UtilityPeriodTrend, DateTime>>[
+          ColumnSeries<UtilityPeriodTrend, DateTime>(
+            name: 'Daily',
+            dataSource: data.trend,
+            xValueMapper: (e, _) => e.date,
+            yValueMapper: (e, _) => e.value,
+            gradient: gradient(look.chart),
+            borderColor: look.chart.withValues(alpha: .95),
+            borderWidth: 1,
+            width: _isMonth ? .62 : .5,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(3)),
+            animationDuration: 0,
+          ),
 
-            yValueMapper: (item, _) => item.box.total,
-
-            color: theme.line,
-
-            borderRadius: const BorderRadius.horizontal(
-              right: Radius.circular(3),
-            ),
-
-            // ====================================================
-            // VALUE TRÊN BAR
-            // ====================================================
-            dataLabelMapper: (item, _) => _formatCompactValue(item.box.total),
-
-            dataLabelSettings: const DataLabelSettings(
-              isVisible: true,
-
-              labelAlignment: ChartDataLabelAlignment.outer,
-
-              textStyle: TextStyle(
-                color: Colors.white,
-
-                fontSize: 11,
-
-                fontWeight: FontWeight.w700,
+          // Ngay cao nhat: phu len cung vi tri, mau accent + nhan gia tri.
+          if (peak != null)
+            ColumnSeries<UtilityPeriodTrend, DateTime>(
+              name: 'Peak',
+              dataSource: [peak],
+              xValueMapper: (e, _) => e.date,
+              yValueMapper: (e, _) => e.value,
+              gradient: gradient(look.accent, low: .55),
+              borderColor: look.accent,
+              borderWidth: 1,
+              width: _isMonth ? .62 : .5,
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(3),
+              ),
+              animationDuration: 0,
+              dataLabelMapper: (e, _) => compactAxis(e.value),
+              dataLabelSettings: DataLabelSettings(
+                isVisible: true,
+                labelAlignment: ChartDataLabelAlignment.outer,
+                textStyle: Ucs.t11(color: Ucs.text, w: FontWeight.w600),
               ),
             ),
-          ),
         ],
       ),
     );
@@ -906,385 +715,807 @@ class _UtilityPeriodOverviewPanelState
   // HEATMAP
   // ============================================================
 
-  Widget _buildHeatmap(UtilityPeriodDashboard data) {
-    final range = _heatRange(data);
+  Widget _buildHeatmap(UtilityPeriodDashboard data, _UtilityLook look) {
+    var max = 0.0;
+    for (final row in data.boxTrend) {
+      for (final v in row.values) {
+        if (v.isFinite && v > max) max = v;
+      }
+    }
 
-    return _panelBox(
-      title: '${_theme.title} CONSUMPTION HEATMAP (${data.unit})',
-      child: Column(
-        children: [
-          SizedBox(
-            height: 22,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [_buildHeatLegend()],
-            ),
-          ),
+    return _Section(
+      title: 'Panel × day heatmap',
+      subtitle: data.unit,
+      accent: look.accent,
+      trailing: _HeatLegend(color: look.chart),
+      child: data.boxTrend.isEmpty
+          ? const _EmptyNote('No panel data in this period')
+          : LayoutBuilder(
+              builder: (context, constraints) {
+                const nameW = 112.0;
+                const totalW = 76.0;
+                final cols = math.max(1, data.columns.length);
+                final cellW = (constraints.maxWidth - nameW - totalW) / cols;
+                final showValues = cellW >= 40;
 
-          const SizedBox(height: 4),
-
-          _buildHeatmapHeader(data),
-
-          Expanded(
-            child: ListView.builder(
-              itemCount: data.boxTrend.length,
-              itemBuilder: (context, index) {
-                final row = data.boxTrend[index];
-
-                return _heatmapRow(row, range.min, range.max);
+                return Column(
+                  children: [
+                    _HeatHeader(
+                      columns: data.columns,
+                      nameWidth: nameW,
+                      totalWidth: totalW,
+                    ),
+                    Expanded(
+                      child: ListView.builder(
+                        itemCount: data.boxTrend.length,
+                        itemExtent: 32,
+                        itemBuilder: (context, index) {
+                          final row = data.boxTrend[index];
+                          return _HeatRow(
+                            row: row,
+                            columns: data.columns,
+                            max: max,
+                            color: look.chart,
+                            unit: data.unit,
+                            showValues: showValues,
+                            nameWidth: nameW,
+                            totalWidth: totalW,
+                          );
+                        },
+                      ),
+                    ),
+                    _HeatTotalRow(
+                      totals: data.columnTotals,
+                      columns: data.columns,
+                      grandTotal: data.grandTotal,
+                      unit: data.unit,
+                      accent: look.accent,
+                      showValues: showValues,
+                      nameWidth: nameW,
+                      totalWidth: totalW,
+                    ),
+                  ],
+                );
               },
             ),
-          ),
+    );
+  }
+}
 
-          _heatmapTotalRow(data),
+// ============================================================
+// BUILDING BLOCKS
+// ============================================================
+
+class _AccentBar extends StatelessWidget {
+  final Color color;
+
+  const _AccentBar({required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 3,
+      height: 16,
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(2),
+      ),
+    );
+  }
+}
+
+/// Khung section: tieu de + mo ta muted + phan bo tro ben phai, noi dung
+/// chiem phan con lai.
+class _Section extends StatelessWidget {
+  final String title;
+  final String? subtitle;
+  final Color accent;
+  final Widget? trailing;
+  final Widget child;
+
+  const _Section({
+    required this.title,
+    required this.accent,
+    required this.child,
+    this.subtitle,
+    this.trailing,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final sub = subtitle?.trim() ?? '';
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: Ucs.card(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            height: 24,
+            child: Row(
+              children: [
+                _AccentBar(color: accent),
+                const SizedBox(width: 10),
+                Text(title, style: Ucs.t15()),
+                if (sub.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      '· $sub',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Ucs.t13(color: Ucs.muted),
+                    ),
+                  ),
+                ],
+                const Spacer(),
+                ?trailing,
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          Expanded(child: child),
         ],
       ),
     );
   }
+}
 
-  Widget _buildHeatmapHeader(UtilityPeriodDashboard data) {
+class _KpiTile extends StatelessWidget {
+  final String label;
+  final String value;
+  final String unit;
+  final Widget footer;
+  final Color? accent;
+  final TextStyle? valueStyle;
+
+  const _KpiTile({
+    required this.label,
+    required this.value,
+    required this.unit,
+    required this.footer,
+    this.accent,
+    this.valueStyle,
+  });
+
+  @override
+  Widget build(BuildContext context) {
     return Container(
-      height: 36,
-      color: Colors.white.withValues(alpha: .025),
-      child: Row(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: Ucs.card(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          const SizedBox(
-            width: 130,
-            child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: 6),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  'Panel',
-                  style: TextStyle(color: Colors.white70, fontSize: 14),
-                ),
-              ),
-            ),
-          ),
-
-          ...data.columns.map(
-            (column) => Expanded(
-              child: Center(
-                child: Text(
-                  column,
-                  style: const TextStyle(
-                    color: Colors.white70,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
+          Row(
+            children: [
+              if (accent != null) ...[
+                Container(
+                  width: 6,
+                  height: 6,
+                  decoration: BoxDecoration(
+                    color: accent,
+                    shape: BoxShape.circle,
                   ),
                 ),
+                const SizedBox(width: 6),
+              ],
+              Expanded(
+                child: Text(
+                  label.toUpperCase(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Ucs.t11(
+                    w: FontWeight.w600,
+                  ).copyWith(letterSpacing: .6),
+                ),
               ),
+            ],
+          ),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Text(value, style: valueStyle ?? Ucs.t24()),
+                if (unit.trim().isNotEmpty) ...[
+                  const SizedBox(width: 5),
+                  Text(unit, style: Ucs.t13(color: Ucs.muted)),
+                ],
+              ],
             ),
           ),
-
-          const SizedBox(
-            width: 70,
-            child: Center(
-              child: Text(
-                'Total',
-                style: TextStyle(color: Colors.white70, fontSize: 12),
-              ),
-            ),
-          ),
+          footer,
         ],
       ),
     );
   }
+}
 
-  Widget _heatmapRow(UtilityPeriodBoxTrend row, double min, double max) {
-    return SizedBox(
-      height: 40,
+class _Segmented extends StatelessWidget {
+  final Color accent;
+  final String selected;
+  final List<(String, String)> options;
+  final ValueChanged<String> onChanged;
+
+  const _Segmented({
+    required this.accent,
+    required this.selected,
+    required this.options,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 32,
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: Ucs.bg,
+        borderRadius: BorderRadius.circular(Ucs.radiusControl),
+        border: Border.all(color: Ucs.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final (value, label) in options)
+            _SegmentItem(
+              label: label,
+              selected: value == selected,
+              accent: accent,
+              onTap: () => onChanged(value),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SegmentItem extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final Color accent;
+  final VoidCallback onTap;
+
+  const _SegmentItem({
+    required this.label,
+    required this.selected,
+    required this.accent,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: selected ? null : onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected
+                ? accent.withValues(alpha: .14)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(Ucs.radiusControl - 2),
+          ),
+          child: Text(
+            label,
+            style: Ucs.t13(
+              color: selected ? accent : Ucs.muted,
+              w: FontWeight.w600,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PeriodNavigator extends StatelessWidget {
+  final String label;
+  final VoidCallback onPrevious;
+  final VoidCallback? onNext;
+
+  const _PeriodNavigator({
+    required this.label,
+    required this.onPrevious,
+    required this.onNext,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    Widget arrow(IconData icon, VoidCallback? onTap, String tip) => Tooltip(
+      message: tip,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(Ucs.radiusControl),
+        child: SizedBox(
+          width: 28,
+          height: 30,
+          child: Icon(
+            icon,
+            size: 18,
+            color: onTap == null ? Ucs.border : Ucs.muted,
+          ),
+        ),
+      ),
+    );
+
+    return Container(
+      height: 32,
+      decoration: BoxDecoration(
+        color: Ucs.bg,
+        borderRadius: BorderRadius.circular(Ucs.radiusControl),
+        border: Border.all(color: Ucs.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          arrow(Icons.chevron_left_rounded, onPrevious, 'Previous'),
+          ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 116),
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              style: Ucs.t13(w: FontWeight.w600),
+            ),
+          ),
+          arrow(Icons.chevron_right_rounded, onNext, 'Next'),
+        ],
+      ),
+    );
+  }
+}
+
+class _RankRow extends StatelessWidget {
+  final int rank;
+  final String name;
+  final double value;
+  final double ratio;
+  final double share;
+  final String unit;
+  final Color color;
+  final Color accent;
+
+  const _RankRow({
+    required this.rank,
+    required this.name,
+    required this.value,
+    required this.ratio,
+    required this.share,
+    required this.unit,
+    required this.color,
+    required this.accent,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final first = rank == 1;
+
+    return Tooltip(
+      message:
+          '#$rank $name\n${formatNumber(value)} $unit · '
+          '${share.toStringAsFixed(1)}% of total',
+      waitDuration: const Duration(milliseconds: 400),
       child: Row(
         children: [
           SizedBox(
-            width: 130,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Tooltip(
-                  message: row.boxId,
-                  child: Text(
-                    row.boxId,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
+            width: 24,
+            child: Text(
+              '$rank',
+              style: Ucs.t11(
+                color: rank <= 3 ? accent : Ucs.muted,
+                w: FontWeight.w700,
+              ),
+            ),
+          ),
+          SizedBox(
+            width: 92,
+            child: Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Ucs.t13(w: first ? FontWeight.w600 : FontWeight.w500),
+            ),
+          ),
+          Expanded(
+            child: Container(
+              height: 8,
+              alignment: Alignment.centerLeft,
+              decoration: BoxDecoration(
+                color: Ucs.border.withValues(alpha: .55),
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: FractionallySizedBox(
+                widthFactor: ratio.clamp(0.0, 1.0),
+                child: Container(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(4),
+                    gradient: LinearGradient(
+                      colors: first
+                          ? [accent.withValues(alpha: .55), accent]
+                          : [
+                              color.withValues(alpha: .3),
+                              color.withValues(alpha: .8),
+                            ],
                     ),
                   ),
                 ),
               ),
             ),
           ),
-
-          for (final value in row.values)
-            Expanded(
-              child: Container(
-                margin: const EdgeInsets.all(.5),
-                alignment: Alignment.center,
-                color: _heatColor(value, min, max),
-                child: Text(
-                  _formatInteger(value),
-                  style: TextStyle(
-                    color: value <= 0 ? Colors.white30 : Colors.white,
-                    fontSize: 12,
-                    fontWeight: value > 0 ? FontWeight.w600 : FontWeight.w400,
-                  ),
-                ),
-              ),
-            ),
-
           SizedBox(
-            width: 70,
-            child: Center(
-              child: Text(
-                _formatInteger(row.total),
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
+            width: 72,
+            child: Text(
+              formatNumber(value),
+              textAlign: TextAlign.right,
+              style: Ucs.t13(w: FontWeight.w600),
+            ),
+          ),
+          SizedBox(
+            width: 50,
+            child: Text(
+              '${share.toStringAsFixed(1)}%',
+              textAlign: TextAlign.right,
+              style: Ucs.t11(),
             ),
           ),
         ],
       ),
     );
   }
+}
 
-  Widget _heatmapTotalRow(UtilityPeriodDashboard data) {
-    return Container(
-      height: 38,
+class _TrendLegend extends StatelessWidget {
+  final Color color;
+  final Color peakColor;
+
+  const _TrendLegend({required this.color, required this.peakColor});
+
+  @override
+  Widget build(BuildContext context) {
+    Widget swatch(Color c) => Container(
+      width: 10,
+      height: 10,
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: .04),
-        border: Border(
-          top: BorderSide(color: Colors.white.withValues(alpha: .08)),
-        ),
+        color: c,
+        borderRadius: BorderRadius.circular(2),
       ),
+    );
+
+    Widget item(Widget mark, String label) => Padding(
+      padding: const EdgeInsets.only(left: 12),
       child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          const SizedBox(
-            width: 130,
-            child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: 6),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  'TOTAL',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-            ),
-          ),
-
-          for (final value in data.columnTotals)
-            Expanded(
-              child: Center(
-                child: Text(
-                  _formatInteger(value),
-                  style: const TextStyle(color: Colors.white, fontSize: 12),
-                ),
-              ),
-            ),
-
-          SizedBox(
-            width: 70,
-            child: Center(
-              child: Text(
-                _formatInteger(data.grandTotal),
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-            ),
-          ),
+          mark,
+          const SizedBox(width: 6),
+          Text(label, style: Ucs.t11()),
         ],
       ),
     );
-  }
 
-  // ============================================================
-  // HEAT LEGEND
-  // ============================================================
+    final dash = Ucs.text.withValues(alpha: .6);
 
-  Widget _buildHeatLegend() {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const Text(
-          'Low',
-          style: TextStyle(color: Colors.white60, fontSize: 10),
+        item(swatch(color), 'Daily'),
+        item(swatch(peakColor), 'Peak'),
+        item(
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(width: 5, height: 1.5, color: dash),
+              const SizedBox(width: 2),
+              Container(width: 5, height: 1.5, color: dash),
+            ],
+          ),
+          'Average',
         ),
+      ],
+    );
+  }
+}
 
+// ============================================================
+// HEATMAP PARTS
+// ============================================================
+
+/// 1 tong mau theo utility: dam dan theo gia tri / max (0 -> trong).
+Color _heatColor(double value, double max, Color color) {
+  if (!value.isFinite || value <= 0 || max <= 0) return Colors.transparent;
+  final r = (value / max).clamp(0.0, 1.0);
+  return Color.alphaBlend(color.withValues(alpha: .10 + .75 * r), Ucs.surface);
+}
+
+class _HeatLegend extends StatelessWidget {
+  final Color color;
+
+  const _HeatLegend({required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text('Low', style: Ucs.t11()),
         const SizedBox(width: 6),
-
         Container(
-          width: 110,
-          height: 10,
+          width: 90,
+          height: 8,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(3),
-            gradient: const LinearGradient(
-              colors: [
-                Color(0xFF174F37),
-                Color(0xFF4A8F38),
-                Color(0xFFC7A51C),
-                Color(0xFFD66A18),
-                Color(0xFFC93232),
-              ],
+            borderRadius: BorderRadius.circular(4),
+            gradient: LinearGradient(
+              colors: [_heatColor(1, 100, color), _heatColor(1, 1, color)],
             ),
           ),
         ),
-
         const SizedBox(width: 6),
+        Text('High', style: Ucs.t11()),
+      ],
+    );
+  }
+}
 
-        const Text(
-          'High',
-          style: TextStyle(color: Colors.white60, fontSize: 10),
+class _HeatHeader extends StatelessWidget {
+  final List<String> columns;
+  final double nameWidth;
+  final double totalWidth;
+
+  const _HeatHeader({
+    required this.columns,
+    required this.nameWidth,
+    required this.totalWidth,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final style = Ucs.t11(w: FontWeight.w600).copyWith(letterSpacing: .4);
+
+    return Container(
+      height: 28,
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: Ucs.border)),
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: nameWidth,
+            child: Text('PANEL', style: style),
+          ),
+          for (final c in columns)
+            Expanded(
+              child: Text(
+                c,
+                maxLines: 1,
+                overflow: TextOverflow.clip,
+                textAlign: TextAlign.center,
+                style: style,
+              ),
+            ),
+          SizedBox(
+            width: totalWidth,
+            child: Text('TOTAL', textAlign: TextAlign.right, style: style),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HeatRow extends StatelessWidget {
+  final UtilityPeriodBoxTrend row;
+  final List<String> columns;
+  final double max;
+  final Color color;
+  final String unit;
+  final bool showValues;
+  final double nameWidth;
+  final double totalWidth;
+
+  const _HeatRow({
+    required this.row,
+    required this.columns,
+    required this.max,
+    required this.color,
+    required this.unit,
+    required this.showValues,
+    required this.nameWidth,
+    required this.totalWidth,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final name = row.boxId.trim();
+
+    return Row(
+      children: [
+        SizedBox(
+          width: nameWidth,
+          child: Tooltip(
+            message: name,
+            waitDuration: const Duration(milliseconds: 400),
+            child: Text(
+              name.isEmpty ? '--' : name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Ucs.t13(),
+            ),
+          ),
+        ),
+        for (var i = 0; i < row.values.length; i++)
+          Expanded(child: _cell(row.values[i], i)),
+        SizedBox(
+          width: totalWidth,
+          child: Text(
+            formatNumber(row.total),
+            textAlign: TextAlign.right,
+            style: Ucs.t13(w: FontWeight.w600),
+          ),
         ),
       ],
     );
   }
 
-  // ============================================================
-  // PANEL
-  // ============================================================
+  Widget _cell(double value, int index) {
+    final empty = !value.isFinite || value <= 0;
+    final ratio = max <= 0 ? 0.0 : value / max;
+    final column = index < columns.length ? columns[index] : '';
 
-  Widget _panelBox({
-    required String title,
-    required Widget child,
-    Widget? trailing,
-  }) {
-    return Container(
-      padding: const EdgeInsets.all(8),
-      decoration: BoxDecoration(
-        color: _panel,
-        borderRadius: BorderRadius.circular(_panelRadius),
-        border: Border.all(color: _border),
+    return Tooltip(
+      message: empty
+          ? '${row.boxId.trim()} · $column\nNo consumption'
+          : '${row.boxId.trim()} · $column\n${formatNumber(value)} $unit',
+      waitDuration: const Duration(milliseconds: 250),
+      child: Container(
+        margin: const EdgeInsets.all(1.5),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: _heatColor(value, max, color),
+          borderRadius: BorderRadius.circular(4),
+          border: empty
+              ? Border.all(color: Ucs.border.withValues(alpha: .6))
+              : null,
+        ),
+        child: showValues
+            ? Text(
+                empty ? '–' : compactAxis(value),
+                maxLines: 1,
+                overflow: TextOverflow.clip,
+                style: Ucs.t11(
+                  color: empty
+                      ? Ucs.muted.withValues(alpha: .5)
+                      : ratio > .6
+                      ? Ucs.bg
+                      : Ucs.text,
+                  w: FontWeight.w600,
+                ),
+              )
+            : null,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    );
+  }
+}
+
+class _HeatTotalRow extends StatelessWidget {
+  final List<double> totals;
+  final List<String> columns;
+  final double grandTotal;
+  final String unit;
+  final Color accent;
+  final bool showValues;
+  final double nameWidth;
+  final double totalWidth;
+
+  const _HeatTotalRow({
+    required this.totals,
+    required this.columns,
+    required this.grandTotal,
+    required this.unit,
+    required this.accent,
+    required this.showValues,
+    required this.nameWidth,
+    required this.totalWidth,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 34,
+      decoration: const BoxDecoration(
+        border: Border(top: BorderSide(color: Ucs.border)),
+      ),
+      child: Row(
         children: [
-          Row(
-            children: [
-              Expanded(
+          SizedBox(
+            width: nameWidth,
+            child: Text('Total', style: Ucs.t13(w: FontWeight.w600)),
+          ),
+          for (var i = 0; i < totals.length; i++)
+            Expanded(
+              child: Tooltip(
+                message:
+                    '${i < columns.length ? columns[i] : ''}\n'
+                    '${formatNumber(totals[i])} $unit',
                 child: Text(
-                  title,
+                  showValues ? compactAxis(totals[i]) : '',
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
-                  ),
+                  overflow: TextOverflow.clip,
+                  textAlign: TextAlign.center,
+                  style: Ucs.t11(color: Ucs.text, w: FontWeight.w600),
                 ),
               ),
-
-              if (trailing != null) ...[const SizedBox(width: 8), trailing],
-            ],
+            ),
+          SizedBox(
+            width: totalWidth,
+            child: Text(
+              formatNumber(grandTotal),
+              textAlign: TextAlign.right,
+              style: Ucs.t13(color: accent, w: FontWeight.w700),
+            ),
           ),
-
-          const SizedBox(height: 6),
-
-          Expanded(child: child),
         ],
       ),
     );
   }
+}
 
-  // ============================================================
-  // FORMAT
-  // ============================================================
+class _EmptyNote extends StatelessWidget {
+  final String text;
 
-  String _formatNumber(num value) {
-    return NumberFormat('#,##0').format(value);
+  const _EmptyNote(this.text);
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Text(text, style: Ucs.t13(color: Ucs.muted)),
+    );
   }
+}
 
-  String _formatInteger(num value) {
-    return NumberFormat('#,##0').format(value);
-  }
+class _ReportSkeleton extends StatelessWidget {
+  const _ReportSkeleton();
 
-  // ============================================================
-  // HEAT RANGE
-  // ============================================================
+  @override
+  Widget build(BuildContext context) {
+    const block = UcsSkeleton(height: double.infinity, radius: Ucs.radiusCard);
 
-  ({double min, double max}) _heatRange(UtilityPeriodDashboard data) {
-    double? min;
-    double? max;
-
-    for (final row in data.boxTrend) {
-      for (final value in row.values) {
-        if (!value.isFinite || value <= 0) {
-          continue;
-        }
-
-        min = min == null
-            ? value
-            : value < min
-            ? value
-            : min;
-
-        max = max == null
-            ? value
-            : value > max
-            ? value
-            : max;
-      }
-    }
-
-    return (min: min ?? 0, max: max ?? 0);
-  }
-
-  // ============================================================
-  // HEAT COLOR
-  // ============================================================
-
-  Color _heatColor(double value, double min, double max) {
-    if (!value.isFinite || value <= 0) {
-      return Colors.white.withValues(alpha: .025);
-    }
-
-    if (max <= min) {
-      return const Color(0xFF3F8F4D).withValues(alpha: .72);
-    }
-
-    final double ratio = ((value - min) / (max - min)).clamp(0.0, 1.0);
-
-    if (ratio <= .25) {
-      return Color.lerp(
-        const Color(0xFF174F37),
-        const Color(0xFF4A8F38),
-        ratio / .25,
-      )!.withValues(alpha: .82);
-    }
-
-    if (ratio <= .50) {
-      return Color.lerp(
-        const Color(0xFF4A8F38),
-        const Color(0xFFC7A51C),
-        (ratio - .25) / .25,
-      )!.withValues(alpha: .84);
-    }
-
-    if (ratio <= .75) {
-      return Color.lerp(
-        const Color(0xFFC7A51C),
-        const Color(0xFFD66A18),
-        (ratio - .50) / .25,
-      )!.withValues(alpha: .86);
-    }
-
-    return Color.lerp(
-      const Color(0xFFD66A18),
-      const Color(0xFFC93232),
-      (ratio - .75) / .25,
-    )!.withValues(alpha: .90);
+    return UcsShimmer(
+      child: Column(
+        children: [
+          SizedBox(
+            height: 100,
+            child: Row(
+              children: [
+                for (var i = 0; i < 4; i++) ...[
+                  if (i > 0) const SizedBox(width: Ucs.gap),
+                  const Expanded(child: block),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: Ucs.gap),
+          const Expanded(
+            flex: 4,
+            child: Row(
+              children: [
+                Expanded(flex: 5, child: block),
+                SizedBox(width: Ucs.gap),
+                Expanded(flex: 6, child: block),
+              ],
+            ),
+          ),
+          const SizedBox(height: Ucs.gap),
+          const Expanded(flex: 5, child: block),
+        ],
+      ),
+    );
   }
 }

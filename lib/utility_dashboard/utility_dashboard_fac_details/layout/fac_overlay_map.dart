@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../shared/theme/theme_filter_exempt.dart';
 import '../helpers/map_geometry_helper.dart';
 import '../models/fac_box_view_data.dart';
 import '../models/fac_detail_callbacks.dart';
@@ -78,12 +79,10 @@ class _FacOverlayMapState extends State<FacOverlayMap> {
         '${widget.facId.toLowerCase()}.png';
   }
 
+  /// Khung ngoai (vien, bo goc, tieu de) do _MapCard dam nhan; o day chi
+  /// la nen toi phang cho anh mat bang.
   BoxDecoration get _mapDecoration {
-    return BoxDecoration(
-      color: Colors.black.withValues(alpha: .18),
-      borderRadius: BorderRadius.circular(18),
-      border: Border.all(color: Colors.white.withValues(alpha: .08)),
-    );
+    return const BoxDecoration(color: Color(0xFF0B0F14));
   }
 
   @override
@@ -435,11 +434,13 @@ class _FacOverlayMapState extends State<FacOverlayMap> {
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
                       onTap: _handleMapTap,
-                      child: Image.asset(
-                        _imagePath,
-                        fit: BoxFit.fill,
-                        filterQuality: FilterQuality.high,
-                        gaplessPlayback: true,
+                      child: ThemeFilterExempt(
+                        child: Image.asset(
+                          _imagePath,
+                          fit: BoxFit.fill,
+                          filterQuality: FilterQuality.high,
+                          gaplessPlayback: true,
+                        ),
                       ),
                     ),
                   ),

@@ -14,7 +14,8 @@ import '../controllers/fac_detail_edit_controller.dart';
 import '../helpers/fac_detail_formatters.dart';
 import '../layout/fac_overlay_map.dart';
 import '../layout/overlay_layout_store.dart';
-import '../layout/scada_style.dart';
+import '../../utility_dashboard_overview/main_layout/ucs_tokens.dart';
+import '../../utility_dashboard_overview/main_layout/ucs_widgets.dart';
 import '../mappers/fac_box_group_mapper.dart';
 import '../mappers/latest_tree_device_mapper.dart';
 import '../models/fac_box_view_data.dart';
@@ -23,7 +24,6 @@ import '../models/panel_rank_info.dart';
 import '../models/period/utility_period_dashboard.dart';
 import '../period/utility_period_overview_panel.dart';
 import '../widgets/color_picker_dialog.dart';
-import '../widgets/scada_gradient.dart';
 import '../widgets/top_header.dart';
 
 // ============================================================
@@ -420,176 +420,180 @@ class _FacDetailBodyState extends State<FacDetailBody> {
     // SCREEN
     // ==========================================================
 
-    return Scaffold(
-      // ========================================================
-      // APP BAR
-      // ========================================================
-      appBar: AppBar(
-        backgroundColor: ScadaStyle.dark,
+    return UcsTypography(
+      child: Scaffold(
+        backgroundColor: Ucs.bg,
+        // ========================================================
+        // APP BAR
+        // ========================================================
+        appBar: AppBar(
+          backgroundColor: Ucs.bg,
 
-        elevation: 0,
+          surfaceTintColor: Colors.transparent,
 
-        toolbarHeight: 60,
+          elevation: 0,
 
-        titleSpacing: 0,
+          scrolledUnderElevation: 0,
 
-        leading: IconButton(
-          tooltip: 'Back',
+          toolbarHeight: 64,
 
-          icon: const Icon(Icons.arrow_back, color: Colors.white),
+          titleSpacing: 0,
 
-          onPressed: () {
-            Navigator.of(context).pop();
-          },
+          shape: const Border(bottom: BorderSide(color: Ucs.border)),
+
+          leading: IconButton(
+            tooltip: 'Back',
+
+            icon: const Icon(Icons.arrow_back_rounded, color: Ucs.muted),
+
+            onPressed: () {
+              Navigator.of(context).pop();
+            },
+          ),
+
+          title: TopHeader(
+            // =========================================================
+            // FAC
+            // =========================================================
+            facId: widget.facId,
+
+            lastText: FacDetailFormatters.time(lastUpdated),
+
+            // =========================================================
+            // UTILITY
+            // =========================================================
+            utilityType: _utilityType,
+
+            onUtilityChanged: _setUtility,
+
+            // =========================================================
+            // EDIT
+            // =========================================================
+            editMode: editController.editMode,
+
+            onToggleEdit: editController.toggleEditMode,
+
+            selectedDirection: editingBoxId == null
+                ? ArrowDirection.right
+                : directions[editingBoxId] ?? ArrowDirection.right,
+
+            onPickColor: _pickColor,
+
+            onChangeDirection: (direction) {
+              final currentBoxId = editController.editingBoxDeviceId;
+
+              if (currentBoxId == null) {
+                return;
+              }
+
+              unawaited(
+                _saveDirection(boxId: currentBoxId, direction: direction),
+              );
+            },
+          ),
         ),
 
-        title: TopHeader(
-          // =========================================================
-          // FAC
-          // =========================================================
-          facId: widget.facId,
+        // ========================================================
+        // BODY
+        //
+        // Không còn utility selector ở đây.
+        // ========================================================
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(Ucs.gap),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final width = constraints.maxWidth;
 
-          lastText: FacDetailFormatters.time(lastUpdated),
+                // ================================================
+                // FACTORY MAP = 50%
+                // ================================================
 
-          // =========================================================
-          // UTILITY
-          // =========================================================
-          utilityType: _utilityType,
+                final mapWidth = (width - Ucs.gap) * .5;
 
-          onUtilityChanged: _setUtility,
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
 
-          // =========================================================
-          // EDIT
-          // =========================================================
-          editMode: editController.editMode,
+                  children: [
+                    // ===========================================
+                    // LEFT
+                    // FACTORY LAYOUT
+                    // ===========================================
+                    SizedBox(
+                      width: mapWidth,
 
-          onToggleEdit: editController.toggleEditMode,
-
-          selectedDirection: editingBoxId == null
-              ? ArrowDirection.right
-              : directions[editingBoxId] ?? ArrowDirection.right,
-
-          onPickColor: _pickColor,
-
-          onChangeDirection: (direction) {
-            final currentBoxId = editController.editingBoxDeviceId;
-
-            if (currentBoxId == null) {
-              return;
-            }
-
-            unawaited(
-              _saveDirection(boxId: currentBoxId, direction: direction),
-            );
-          },
-        ),
-      ),
-
-      // ========================================================
-      // BODY
-      //
-      // Không còn utility selector ở đây.
-      // ========================================================
-      body: ScadaGradient(
-        child: SafeArea(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final width = constraints.maxWidth;
-
-              // ================================================
-              // FACTORY MAP = 51%
-              // ================================================
-
-              final mapWidth = width * .51;
-
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-
-                children: [
-                  // ===========================================
-                  // LEFT
-                  // FACTORY LAYOUT
-                  // ===========================================
-                  SizedBox(
-                    width: mapWidth,
-
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: .10),
-
-                        borderRadius: BorderRadius.circular(14),
-
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: .08),
-                        ),
-                      ),
-
-                      clipBehavior: Clip.antiAlias,
-
-                      child: FacOverlayMap(
-                        facId: widget.facId,
-
-                        boxIds: boxIds,
-
-                        boxesById: boxesById,
-
-                        // ✅ thêm
-                        panelRanks: panelRanks,
-
-                        groupLayout: groupLayout,
-
-                        directions: directions,
-
-                        colors: groupColors,
+                      child: _MapCard(
+                        panelCount: boxIds.length,
 
                         editMode: editController.editMode,
 
-                        editingBoxId: editingBoxId,
+                        utilityType: _utilityType,
 
-                        onPickEditingBox: (boxId) {
-                          editController.selectDevice(boxId);
-                        },
+                        child: FacOverlayMap(
+                          facId: widget.facId,
 
-                        onUpdateGroupPosition:
-                            ({required boxDeviceId, required position}) {
-                              final boxId = boxDeviceId.trim();
+                          boxIds: boxIds,
 
-                              final direction =
-                                  directions[boxId] ?? ArrowDirection.right;
+                          boxesById: boxesById,
 
-                              return _savePosition(
-                                boxId: boxId,
-                                position: position,
-                                direction: direction,
-                              );
-                            },
+                          // ✅ thêm
+                          panelRanks: panelRanks,
+
+                          groupLayout: groupLayout,
+
+                          directions: directions,
+
+                          colors: groupColors,
+
+                          editMode: editController.editMode,
+
+                          editingBoxId: editingBoxId,
+
+                          onPickEditingBox: (boxId) {
+                            editController.selectDevice(boxId);
+                          },
+
+                          onUpdateGroupPosition:
+                              ({required boxDeviceId, required position}) {
+                                final boxId = boxDeviceId.trim();
+
+                                final direction =
+                                    directions[boxId] ?? ArrowDirection.right;
+
+                                return _savePosition(
+                                  boxId: boxId,
+                                  position: position,
+                                  direction: direction,
+                                );
+                              },
+                        ),
                       ),
                     ),
-                  ),
 
-                  // ===========================================
-                  // GAP
-                  // ===========================================
-                  const SizedBox(width: 2),
+                    // ===========================================
+                    // GAP
+                    // ===========================================
+                    const SizedBox(width: Ucs.gap),
 
-                  // ===========================================
-                  // RIGHT
-                  // UTILITY OVERVIEW
-                  // ===========================================
-                  Expanded(
-                    child: UtilityPeriodOverviewPanel(
-                      facId: widget.facId,
+                    // ===========================================
+                    // RIGHT
+                    // UTILITY OVERVIEW
+                    // ===========================================
+                    Expanded(
+                      child: UtilityPeriodOverviewPanel(
+                        facId: widget.facId,
 
-                      utilityType: _utilityType,
+                        utilityType: _utilityType,
 
-                      // Không tạo API mới mỗi build.
-                      api: _periodApi,
-                      onDataChanged: _onPeriodDashboardChanged,
+                        // Không tạo API mới mỗi build.
+                        api: _periodApi,
+                        onDataChanged: _onPeriodDashboardChanged,
+                      ),
                     ),
-                  ),
-                ],
-              );
-            },
+                  ],
+                );
+              },
+            ),
           ),
         ),
       ),
@@ -624,5 +628,105 @@ class _FacDetailBodyState extends State<FacDetailBody> {
 
       controller.ensureSelected(boxIds);
     });
+  }
+}
+
+// ============================================================
+// MAP CARD
+//
+// Khung ban do theo style Overview: tieu de + so panel + goi y thao tac
+// (che do edit: goi y keo tha, mau cam).
+// ============================================================
+
+class _MapCard extends StatelessWidget {
+  final int panelCount;
+  final bool editMode;
+  final String utilityType;
+  final Widget child;
+
+  const _MapCard({
+    required this.panelCount,
+    required this.editMode,
+    required this.utilityType,
+    required this.child,
+  });
+
+  Color get _accent {
+    final v = utilityType.trim().toUpperCase();
+    if (v.contains('WATER')) return Ucs.water;
+    if (v.contains('AIR')) return Ucs.air;
+    return Ucs.elec;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hint = editMode
+        ? 'Drag a label to move it · pick color / arrow in the top bar'
+        : 'Click a label for live signals · scroll to zoom';
+
+    return Container(
+      decoration: Ucs.card(
+        borderColor: editMode ? Ucs.warn.withValues(alpha: .55) : null,
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            height: 48,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            decoration: const BoxDecoration(
+              border: Border(bottom: BorderSide(color: Ucs.border)),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 3,
+                  height: 16,
+                  decoration: BoxDecoration(
+                    color: _accent,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Text('Factory layout', style: Ucs.t15()),
+                const SizedBox(width: 8),
+                Text(
+                  '· $panelCount panel${panelCount == 1 ? '' : 's'}',
+                  style: Ucs.t13(color: Ucs.muted),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      Icon(
+                        editMode
+                            ? Icons.open_with_rounded
+                            : Icons.touch_app_outlined,
+                        size: 14,
+                        color: editMode ? Ucs.warn : Ucs.muted,
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          hint,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Ucs.t11(
+                            color: editMode ? Ucs.warn : Ucs.muted,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(child: child),
+        ],
+      ),
+    );
   }
 }

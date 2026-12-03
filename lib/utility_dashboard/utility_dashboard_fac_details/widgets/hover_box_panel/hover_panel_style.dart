@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../../../utility_dashboard_overview/main_layout/ucs_tokens.dart';
+
+/// Popup bang tin hieu tren ban do - token Ucs (dong bo Overview).
 class PanelStyle {
-  static const panelBg = Color(0xF20B1324);
-  static const headerBg = Color(0xFF13223A);
-  static const accent = Color(0xFF38BDF8);
+  static const panelBg = Color(0xF2141A21); // Ucs.surface, hoi trong
+  static const headerBg = Color(0xFF1A212A);
+  static const accent = Ucs.water;
 
   static const double scadaW = 72;
   static const double plcW = 78;
@@ -11,46 +14,28 @@ class PanelStyle {
   static const double timeW = 92;
   static const double gap = 12;
 
-  static final radius = BorderRadius.circular(18);
+  static final radius = BorderRadius.circular(Ucs.radiusCard);
 
   static final panelDecoration = BoxDecoration(
     color: panelBg,
     borderRadius: radius,
-    border: Border.all(color: accent.withValues(alpha: 0.36)),
-    boxShadow: [
-      const BoxShadow(
-        color: Colors.black54,
+    border: Border.all(color: Ucs.border),
+    boxShadow: const [
+      BoxShadow(
+        color: Color(0x99000000),
         blurRadius: 24,
         offset: Offset(0, 12),
-      ),
-      BoxShadow(
-        color: accent.withValues(alpha: 0.16),
-        blurRadius: 18,
-        spreadRadius: 1,
       ),
     ],
   );
 }
 
 class TextStyles {
-  static final header = TextStyle(
-    color: Colors.white.withValues(alpha: 0.74),
-    fontWeight: FontWeight.w800,
-    fontSize: 14.5,
-    letterSpacing: 0.2,
-  );
+  static final header = Ucs.t11(
+    w: FontWeight.w600,
+  ).copyWith(fontSize: 13, letterSpacing: .4);
 
-  static final cell = TextStyle(
-    color: Colors.white.withValues(alpha: 0.90),
-    fontWeight: FontWeight.w800,
-    fontSize: 15.5,
-    height: 1.0,
-  );
+  static final cell = Ucs.t15(w: FontWeight.w500).copyWith(height: 1.0);
 
-  static const value = TextStyle(
-    color: PanelStyle.accent,
-    fontWeight: FontWeight.w900,
-    fontSize: 16,
-    letterSpacing: 0.3,
-  );
+  static final value = Ucs.t15(color: PanelStyle.accent).copyWith(height: 1.0);
 }
