@@ -390,9 +390,9 @@ class _UtilityCatalogTreeViewState extends State<UtilityCatalogTreeView> {
 
     return Container(
       decoration: BoxDecoration(
-        color: const Color(0xFF07111F),
+        color: const Color(0xFF0B0F14),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFF20344D)),
+        border: Border.all(color: const Color(0xFF232A33)),
       ),
       clipBehavior: Clip.antiAlias,
       child: Row(
@@ -402,7 +402,7 @@ class _UtilityCatalogTreeViewState extends State<UtilityCatalogTreeView> {
           const VerticalDivider(
             width: 1,
             thickness: 1,
-            color: Color(0xFF20344D),
+            color: Color(0xFF232A33),
           ),
 
           Expanded(
@@ -415,7 +415,7 @@ class _UtilityCatalogTreeViewState extends State<UtilityCatalogTreeView> {
                 const Divider(
                   height: 1,
                   thickness: 1,
-                  color: Color(0xFF20344D),
+                  color: Color(0xFF232A33),
                 ),
 
                 Expanded(
@@ -445,7 +445,7 @@ class _UtilityCatalogTreeViewState extends State<UtilityCatalogTreeView> {
     final facilities = _filteredFacilitiesForNavigation();
 
     return Container(
-      color: const Color(0xFF081321),
+      color: const Color(0xFF0B0F14),
       child: Column(
         children: [
           _NavigationHeader(facilityCount: widget.items.length),
@@ -463,7 +463,7 @@ class _UtilityCatalogTreeViewState extends State<UtilityCatalogTreeView> {
 
           _buildFacilityQuickList(facilities),
 
-          const Divider(height: 1, color: Color(0xFF20344D)),
+          const Divider(height: 1, color: Color(0xFF232A33)),
 
           Expanded(
             child: facilities.isEmpty
@@ -780,9 +780,9 @@ class _UtilityCatalogTreeViewState extends State<UtilityCatalogTreeView> {
       padding: const EdgeInsets.only(left: 52, right: 8, bottom: 6),
       child: Container(
         decoration: BoxDecoration(
-          color: const Color(0xFF091625),
+          color: const Color(0xFF0B0F14),
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: const Color(0xFF182C43)),
+          border: Border.all(color: const Color(0xFF1C2630)),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -801,9 +801,9 @@ class _UtilityCatalogTreeViewState extends State<UtilityCatalogTreeView> {
                   Text(
                     'Signals (${path.device.signals.length})',
                     style: const TextStyle(
-                      color: Color(0xFFB8C7D9),
-                      fontSize: 14,
-                      fontWeight: FontWeight.w900,
+                      color: Color(0xFFC5CDD6),
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ],
@@ -832,27 +832,27 @@ class _UtilityCatalogTreeViewState extends State<UtilityCatalogTreeView> {
       height: 42,
       padding: const EdgeInsets.symmetric(horizontal: 10),
       decoration: const BoxDecoration(
-        color: Color(0xFF0D1B2B),
-        border: Border(top: BorderSide(color: Color(0xFF20344D))),
+        color: Color(0xFF141A21),
+        border: Border(top: BorderSide(color: Color(0xFF232A33))),
       ),
       child: Row(
         children: [
           _FooterStatus(
             label: 'Online',
             value: counts.online,
-            color: const Color(0xFF22C55E),
+            color: const Color(0xFF3FB68B),
           ),
           const SizedBox(width: 12),
           _FooterStatus(
             label: 'Warning',
             value: counts.warning,
-            color: Colors.orangeAccent,
+            color: const Color(0xFFF08A3C),
           ),
           const SizedBox(width: 12),
           _FooterStatus(
             label: 'Offline',
             value: counts.offline,
-            color: Colors.redAccent,
+            color: const Color(0xFFF26D6D),
           ),
         ],
       ),
@@ -884,8 +884,8 @@ class _UtilityCatalogTreeViewState extends State<UtilityCatalogTreeView> {
       height: 46,
       padding: const EdgeInsets.symmetric(horizontal: 16),
       decoration: const BoxDecoration(
-        color: Color(0xFF0D1B2B),
-        border: Border(bottom: BorderSide(color: Color(0xFF20344D))),
+        color: Color(0xFF141A21),
+        border: Border(bottom: BorderSide(color: Color(0xFF232A33))),
       ),
       child: Row(
         children: [
@@ -898,9 +898,9 @@ class _UtilityCatalogTreeViewState extends State<UtilityCatalogTreeView> {
                 style: TextStyle(
                   color: index == parts.length - 1
                       ? const Color(0xFF67E8F9)
-                      : const Color(0xFFB8C7D9),
+                      : const Color(0xFFC5CDD6),
                   fontSize: 13,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),
@@ -911,7 +911,7 @@ class _UtilityCatalogTreeViewState extends State<UtilityCatalogTreeView> {
                 child: Icon(
                   Icons.chevron_right_rounded,
                   size: 17,
-                  color: Color(0xFF526A84),
+                  color: Color(0xFF6B7480),
                 ),
               ),
           ],
@@ -930,7 +930,7 @@ class _UtilityCatalogTreeViewState extends State<UtilityCatalogTreeView> {
     }
 
     return Container(
-      color: const Color(0xFF081321),
+      color: const Color(0xFF0B0F14),
       child: Column(
         children: [
           const _PanelTitle(
@@ -1026,7 +1026,7 @@ class _UtilityCatalogTreeViewState extends State<UtilityCatalogTreeView> {
     required int end,
   }) {
     return Container(
-      color: const Color(0xFF07111F),
+      color: const Color(0xFF0B0F14),
       child: Column(
         children: [
           _SignalsToolbar(
@@ -1042,7 +1042,7 @@ class _UtilityCatalogTreeViewState extends State<UtilityCatalogTreeView> {
                 : ListView.separated(
                     itemCount: pagedSignals.length,
                     separatorBuilder: (_, __) {
-                      return const Divider(height: 1, color: Color(0xFF20344D));
+                      return const Divider(height: 1, color: Color(0xFF232A33));
                     },
                     itemBuilder: (context, index) {
                       return _SignalTableRow(
@@ -1221,9 +1221,9 @@ class _UtilityCatalogTreeViewState extends State<UtilityCatalogTreeView> {
 
   Color _statusColor(_StructureStatus status) {
     return switch (status) {
-      _StructureStatus.online => const Color(0xFF22C55E),
-      _StructureStatus.warning => Colors.orangeAccent,
-      _StructureStatus.offline => Colors.redAccent,
+      _StructureStatus.online => const Color(0xFF3FB68B),
+      _StructureStatus.warning => const Color(0xFFF08A3C),
+      _StructureStatus.offline => const Color(0xFFF26D6D),
     };
   }
 
@@ -1422,7 +1422,7 @@ class _UtilityCatalogTreeViewState extends State<UtilityCatalogTreeView> {
     }
 
     return const _CategoryStyle(
-      color: Color(0xFF64748B),
+      color: Color(0xFF6B7480),
       icon: Icons.category_rounded,
     );
   }
@@ -1484,8 +1484,8 @@ class _NavigationHeader extends StatelessWidget {
       height: 50,
       padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: const BoxDecoration(
-        color: Color(0xFF0D1B2B),
-        border: Border(bottom: BorderSide(color: Color(0xFF20344D))),
+        color: Color(0xFF141A21),
+        border: Border(bottom: BorderSide(color: Color(0xFF232A33))),
       ),
       child: Row(
         children: [
@@ -1496,8 +1496,8 @@ class _NavigationHeader extends StatelessWidget {
               'FACTORIES ($facilityCount)',
               style: const TextStyle(
                 color: Colors.white,
-                fontSize: 14,
-                fontWeight: FontWeight.w900,
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
                 letterSpacing: .45,
               ),
             ),
@@ -1528,26 +1528,26 @@ class _SearchBox extends StatelessWidget {
         style: const TextStyle(color: Colors.white, fontSize: 13),
         decoration: InputDecoration(
           hintText: hintText,
-          hintStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 13),
+          hintStyle: const TextStyle(color: Color(0xFF6B7480), fontSize: 13),
           prefixIcon: const Icon(
             Icons.search_rounded,
             size: 16,
-            color: Color(0xFF64748B),
+            color: Color(0xFF6B7480),
           ),
           suffixIcon: IconButton(
             onPressed: onClear,
             icon: const Icon(Icons.close_rounded, size: 14),
           ),
           filled: true,
-          fillColor: const Color(0xFF07111F),
+          fillColor: const Color(0xFF0B0F14),
           contentPadding: EdgeInsets.zero,
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(7),
-            borderSide: const BorderSide(color: Color(0xFF20344D)),
+            borderSide: const BorderSide(color: Color(0xFF232A33)),
           ),
           enabledBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(7),
-            borderSide: const BorderSide(color: Color(0xFF20344D)),
+            borderSide: const BorderSide(color: Color(0xFF232A33)),
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(7),
@@ -1575,9 +1575,9 @@ class _FacilityQuickTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = switch (status) {
-      _StructureStatus.online => const Color(0xFF22C55E),
-      _StructureStatus.warning => Colors.orangeAccent,
-      _StructureStatus.offline => Colors.redAccent,
+      _StructureStatus.online => const Color(0xFF3FB68B),
+      _StructureStatus.warning => const Color(0xFFF08A3C),
+      _StructureStatus.offline => const Color(0xFFF26D6D),
     };
 
     final label = switch (status) {
@@ -1589,7 +1589,7 @@ class _FacilityQuickTile extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 5),
       child: Material(
-        color: selected ? const Color(0xFF123247) : const Color(0xFF0B1828),
+        color: selected ? const Color(0xFF1C2630) : const Color(0xFF141A21),
         borderRadius: BorderRadius.circular(8),
         child: InkWell(
           onTap: onTap,
@@ -1617,9 +1617,9 @@ class _FacilityQuickTile extends StatelessWidget {
                   child: Text(
                     facility,
                     style: const TextStyle(
-                      color: Color(0xFFD2DEEC),
+                      color: Color(0xFFE6EDF3),
                       fontSize: 13,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
@@ -1638,7 +1638,7 @@ class _FacilityQuickTile extends StatelessWidget {
                     style: TextStyle(
                       color: color,
                       fontSize: 11,
-                      fontWeight: FontWeight.w900,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
@@ -1698,7 +1698,7 @@ class _TreeExpansionNode extends StatelessWidget {
                     child: const Icon(
                       Icons.chevron_right_rounded,
                       size: 15,
-                      color: Color(0xFF71869F),
+                      color: Color(0xFF9AA4B2),
                     ),
                   ),
                   const SizedBox(width: 4),
@@ -1710,18 +1710,18 @@ class _TreeExpansionNode extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        color: Color(0xFFC5D2E2),
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
+                        color: Color(0xFFE6EDF3),
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
                   Text(
                     '($trailingText)',
                     style: const TextStyle(
-                      color: Color(0xFF64748B),
+                      color: Color(0xFF6B7480),
                       fontSize: 11,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ],
@@ -1760,7 +1760,7 @@ class _DeviceTreeTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: selected ? const Color(0xFF123247) : Colors.transparent,
+      color: selected ? const Color(0xFF1C2630) : Colors.transparent,
       child: InkWell(
         onTap: onTap,
         child: Container(
@@ -1783,7 +1783,7 @@ class _DeviceTreeTile extends StatelessWidget {
                   child: const Icon(
                     Icons.chevron_right_rounded,
                     size: 15,
-                    color: Color(0xFF71869F),
+                    color: Color(0xFF9AA4B2),
                   ),
                 ),
               ),
@@ -1800,9 +1800,9 @@ class _DeviceTreeTile extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    color: Color(0xFFC5D2E2),
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
+                    color: Color(0xFFE6EDF3),
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
@@ -1818,9 +1818,9 @@ class _DeviceTreeTile extends StatelessWidget {
               Text(
                 '(${device.signals.length})',
                 style: const TextStyle(
-                  color: Color(0xFF64748B),
+                  color: Color(0xFF6B7480),
                   fontSize: 11,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ],
@@ -1849,7 +1849,7 @@ class _NavigationSignalTile extends StatelessWidget {
         DateTime.now().difference(signal.recordedAt!.toLocal()) >
             const Duration(minutes: 2);
 
-    final color = stale ? Colors.orangeAccent : const Color(0xFF22C55E);
+    final color = stale ? const Color(0xFFF08A3C) : const Color(0xFF3FB68B);
 
     final name = signal.nameEn.trim().isNotEmpty
         ? signal.nameEn.trim()
@@ -1881,16 +1881,16 @@ class _NavigationSignalTile extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        color: Color(0xFFB8C7D9),
+                        color: Color(0xFFC5CDD6),
                         fontSize: 11,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                     Text(
                       signal.plcAddress,
                       maxLines: 1,
                       style: const TextStyle(
-                        color: Color(0xFF64748B),
+                        color: Color(0xFF6B7480),
                         fontSize: 11,
                       ),
                     ),
@@ -1929,9 +1929,9 @@ class _FooterStatus extends StatelessWidget {
         Text(
           '$label $value',
           style: const TextStyle(
-            color: Color(0xFF71869F),
+            color: Color(0xFF9AA4B2),
             fontSize: 11,
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w600,
           ),
         ),
       ],
@@ -1955,8 +1955,8 @@ class _PanelTitle extends StatelessWidget {
       height: 48,
       padding: const EdgeInsets.symmetric(horizontal: 16),
       decoration: const BoxDecoration(
-        color: Color(0xFF0D1B2B),
-        border: Border(bottom: BorderSide(color: Color(0xFF20344D))),
+        color: Color(0xFF141A21),
+        border: Border(bottom: BorderSide(color: Color(0xFF232A33))),
       ),
       child: Row(
         children: [
@@ -1966,8 +1966,8 @@ class _PanelTitle extends StatelessWidget {
             title,
             style: const TextStyle(
               color: Colors.white,
-              fontSize: 14,
-              fontWeight: FontWeight.w900,
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
               letterSpacing: .45,
             ),
           ),
@@ -2000,9 +2000,9 @@ class _StructureCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final statusColor = switch (status) {
-      _StructureStatus.online => const Color(0xFF22C55E),
-      _StructureStatus.warning => Colors.orangeAccent,
-      _StructureStatus.offline => Colors.redAccent,
+      _StructureStatus.online => const Color(0xFF3FB68B),
+      _StructureStatus.warning => const Color(0xFFF08A3C),
+      _StructureStatus.offline => const Color(0xFFF26D6D),
     };
 
     final statusText = switch (status) {
@@ -2017,7 +2017,7 @@ class _StructureCard extends StatelessWidget {
         height: 100,
         padding: const EdgeInsets.all(11),
         decoration: BoxDecoration(
-          color: const Color(0xFF0B1828),
+          color: const Color(0xFF141A21),
           borderRadius: BorderRadius.circular(10),
           border: Border.all(color: color.withValues(alpha: .50)),
           boxShadow: [
@@ -2048,9 +2048,9 @@ class _StructureCard extends StatelessWidget {
                   Text(
                     typeLabel,
                     style: const TextStyle(
-                      color: Color(0xFF71869F),
+                      color: Color(0xFF9AA4B2),
                       fontSize: 11,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                   const SizedBox(height: 3),
@@ -2060,8 +2060,8 @@ class _StructureCard extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       color: Colors.white,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w900,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                   const SizedBox(height: 6),
@@ -2082,7 +2082,7 @@ class _StructureCard extends StatelessWidget {
                       style: TextStyle(
                         color: statusColor,
                         fontSize: 11,
-                        fontWeight: FontWeight.w900,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
@@ -2122,7 +2122,7 @@ class _StructureLegend extends StatelessWidget {
       height: 36,
       padding: const EdgeInsets.symmetric(horizontal: 16),
       decoration: const BoxDecoration(
-        border: Border(top: BorderSide(color: Color(0xFF20344D))),
+        border: Border(top: BorderSide(color: Color(0xFF232A33))),
       ),
       child: const Row(
         children: [
@@ -2160,9 +2160,9 @@ class _LegendItem extends StatelessWidget {
         Text(
           label,
           style: const TextStyle(
-            color: Color(0xFF71869F),
+            color: Color(0xFF9AA4B2),
             fontSize: 11,
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w600,
           ),
         ),
       ],
@@ -2186,8 +2186,8 @@ class _SignalsToolbar extends StatelessWidget {
       height: 52,
       padding: const EdgeInsets.symmetric(horizontal: 14),
       decoration: const BoxDecoration(
-        color: Color(0xFF0D1B2B),
-        border: Border(bottom: BorderSide(color: Color(0xFF20344D))),
+        color: Color(0xFF141A21),
+        border: Border(bottom: BorderSide(color: Color(0xFF232A33))),
       ),
       child: Row(
         children: [
@@ -2201,8 +2201,8 @@ class _SignalsToolbar extends StatelessWidget {
             'SIGNALS ($signalCount)',
             style: const TextStyle(
               color: Colors.white,
-              fontSize: 14,
-              fontWeight: FontWeight.w900,
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
               letterSpacing: .4,
             ),
           ),
@@ -2228,7 +2228,7 @@ class _SignalTableHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       height: 40,
-      color: const Color(0xFF102033),
+      color: const Color(0xFF141A21),
       child: const Row(
         children: [
           _SignalHeaderCell(width: 70, text: 'STATUS'),
@@ -2259,9 +2259,9 @@ class _SignalHeaderCell extends StatelessWidget {
       child: Text(
         text,
         style: const TextStyle(
-          color: Color(0xFF94A3B8),
+          color: Color(0xFF9AA4B2),
           fontSize: 11,
-          fontWeight: FontWeight.w900,
+          fontWeight: FontWeight.w600,
           letterSpacing: .3,
         ),
       ),
@@ -2288,7 +2288,7 @@ class _SignalTableRow extends StatelessWidget {
         DateTime.now().difference(signal.recordedAt!.toLocal()) >
             const Duration(minutes: 2);
 
-    final statusColor = stale ? Colors.orangeAccent : const Color(0xFF22C55E);
+    final statusColor = stale ? const Color(0xFFF08A3C) : const Color(0xFF3FB68B);
 
     final name = signal.nameEn.trim().isNotEmpty
         ? signal.nameEn.trim()
@@ -2304,7 +2304,7 @@ class _SignalTableRow extends StatelessWidget {
 
     return Container(
       height: 44,
-      color: isEven ? const Color(0xFF081321) : const Color(0xFF0A1625),
+      color: isEven ? const Color(0xFF0B0F14) : const Color(0xFF141A21),
       child: Row(
         children: [
           SizedBox(
@@ -2327,7 +2327,7 @@ class _SignalTableRow extends StatelessWidget {
             width: 110,
             text: valueText,
             color: const Color(0xFF3B82F6),
-            fontWeight: FontWeight.w900,
+            fontWeight: FontWeight.w600,
           ),
           _SignalValueCell(width: 70, text: signal.unit),
           _SignalValueCell(
@@ -2385,8 +2385,8 @@ class _SignalValueCell extends StatelessWidget {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
-          color: color ?? const Color(0xFFB8C7D9),
-          fontSize: 14,
+          color: color ?? const Color(0xFFC5CDD6),
+          fontSize: 15,
           fontWeight: fontWeight ?? FontWeight.w600,
         ),
       ),
@@ -2429,15 +2429,15 @@ class _SignalPagination extends StatelessWidget {
       height: 46,
       padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: const BoxDecoration(
-        color: Color(0xFF091523),
-        border: Border(top: BorderSide(color: Color(0xFF20344D))),
+        color: Color(0xFF0B0F14),
+        border: Border(top: BorderSide(color: Color(0xFF232A33))),
       ),
       child: Row(
         children: [
           Text(
             'Showing $start to $end of $total signals',
             style: const TextStyle(
-              color: Color(0xFF71869F),
+              color: Color(0xFF9AA4B2),
               fontSize: 11,
               fontWeight: FontWeight.w600,
             ),
@@ -2461,7 +2461,7 @@ class _SignalPagination extends StatelessWidget {
               style: const TextStyle(
                 color: Colors.white,
                 fontSize: 13,
-                fontWeight: FontWeight.w900,
+                fontWeight: FontWeight.w600,
               ),
             ),
           ),
@@ -2475,16 +2475,16 @@ class _SignalPagination extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 9),
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: const Color(0xFF07111F),
+              color: const Color(0xFF0B0F14),
               borderRadius: BorderRadius.circular(6),
-              border: Border.all(color: const Color(0xFF20344D)),
+              border: Border.all(color: const Color(0xFF232A33)),
             ),
             child: Text(
               '$pageSize / page',
               style: const TextStyle(
-                color: Color(0xFF94A3B8),
+                color: Color(0xFF9AA4B2),
                 fontSize: 11,
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w600,
               ),
             ),
           ),
@@ -2507,9 +2507,9 @@ class _TreeEmptyState extends StatelessWidget {
       child: Text(
         'No utility data',
         style: TextStyle(
-          color: Color(0xFF71869F),
+          color: Color(0xFF9AA4B2),
           fontSize: 15,
-          fontWeight: FontWeight.w700,
+          fontWeight: FontWeight.w600,
         ),
       ),
     );
@@ -2525,9 +2525,9 @@ class _NavigationEmptyState extends StatelessWidget {
       child: Text(
         'No factories found',
         style: TextStyle(
-          color: Color(0xFF71869F),
+          color: Color(0xFF9AA4B2),
           fontSize: 13,
-          fontWeight: FontWeight.w700,
+          fontWeight: FontWeight.w600,
         ),
       ),
     );
@@ -2543,9 +2543,9 @@ class _StructureEmptyState extends StatelessWidget {
       child: Text(
         'Select a device',
         style: TextStyle(
-          color: Color(0xFF71869F),
-          fontSize: 14,
-          fontWeight: FontWeight.w700,
+          color: Color(0xFF9AA4B2),
+          fontSize: 15,
+          fontWeight: FontWeight.w600,
         ),
       ),
     );
@@ -2561,14 +2561,14 @@ class _SignalsEmptyState extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.sensors_off_rounded, color: Color(0xFF526A84), size: 32),
+          Icon(Icons.sensors_off_rounded, color: Color(0xFF6B7480), size: 32),
           SizedBox(height: 8),
           Text(
             'No signals found',
             style: TextStyle(
-              color: Color(0xFF71869F),
+              color: Color(0xFF9AA4B2),
               fontSize: 13,
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w600,
             ),
           ),
         ],

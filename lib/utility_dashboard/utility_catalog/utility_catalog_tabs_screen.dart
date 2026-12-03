@@ -9,6 +9,7 @@ import '../utility_dashboard_overview/main_layout/ucs_tokens.dart';
 import '../utility_dashboard_overview/main_layout/ucs_widgets.dart';
 import 'catalog_view_models.dart';
 import 'widgets/catalog_left_panels.dart';
+import 'widgets/catalog_search_highlight.dart';
 import 'widgets/catalog_signal_detail.dart';
 import 'models/latest_tree_response.dart';
 import 'providers/latest_provider.dart';
@@ -913,7 +914,9 @@ class _UtilityCatalogTabsScreenState extends State<UtilityCatalogTabsScreen> {
 
                 Expanded(
                   child: _viewMode == UtilityCatalogViewMode.monitor
-                      ? Row(
+                      ? CatalogSearchQuery(
+                        query: _keyword,
+                        child: Row(
                           children: [
                             // 1 cot dieu huong duy nhat: SCADA > Box > Device
                             // (truoc la 2 cot Tree + Device list).
@@ -985,7 +988,8 @@ class _UtilityCatalogTabsScreenState extends State<UtilityCatalogTabsScreen> {
                               ),
                             ),
                           ],
-                        )
+                        ),
+                      )
                       : UtilityCatalogTreeView(
                           items: vm.items,
                           dataVersion: vm.dataVersion,

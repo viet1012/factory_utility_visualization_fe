@@ -9,6 +9,7 @@ import '../../utility_dashboard_overview/main_layout/ucs_tokens.dart';
 import '../catalog_view_models.dart';
 import '../providers/filter_chart_controller.dart';
 import '../providers/signal_history_controller.dart';
+import 'catalog_search_highlight.dart';
 import 'filter_results/catalog_filter_results_grid.dart';
 import 'filter_results/chart/filter_chart_groups.dart' show pluralize;
 import 'filter_results/chart/filter_chart_view.dart';
@@ -670,16 +671,19 @@ class CatalogDataSource extends DataGridSource {
     return Container(
       alignment: Alignment.centerLeft,
       padding: const EdgeInsets.symmetric(horizontal: 12),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: Ucs.surface,
-          borderRadius: BorderRadius.circular(6),
-          border: Border.all(color: Ucs.border),
-        ),
-        child: Text(
-          row.plcAddress.trim().isEmpty ? '--' : row.plcAddress.trim(),
-          style: Ucs.t13(color: color, w: FontWeight.w600),
+      child: CopyOnTap(
+        value: row.plcAddress.trim(),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          decoration: BoxDecoration(
+            color: Ucs.surface,
+            borderRadius: BorderRadius.circular(6),
+            border: Border.all(color: Ucs.border),
+          ),
+          child: HighlightedText(
+            row.plcAddress.trim().isEmpty ? '--' : row.plcAddress.trim(),
+            style: Ucs.t13(color: color, w: FontWeight.w600),
+          ),
         ),
       ),
     );
@@ -693,21 +697,11 @@ class CatalogDataSource extends DataGridSource {
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            row.displaySignalName,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Ucs.t15(w: FontWeight.w500),
-          ),
+          HighlightedText(row.displaySignalName, style: Ucs.t15(w: FontWeight.w500)),
           if (row.cateId.trim().isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 2),
-              child: Text(
-                row.cateId.trim(),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Ucs.t11(),
-              ),
+              child: HighlightedText(row.cateId.trim(), style: Ucs.t11()),
             ),
         ],
       ),

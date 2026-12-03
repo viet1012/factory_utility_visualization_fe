@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../utility_dashboard_overview/main_layout/ucs_tokens.dart';
 import '../catalog_view_models.dart';
+import 'catalog_search_highlight.dart';
 
 /// Cot dieu huong DUY NHAT cua Signal monitor (gop 2 cot cu "SCADA / Box
 /// tree" + "Device list"):
@@ -303,10 +304,8 @@ class _BoxRow extends StatelessWidget {
                 ),
                 const SizedBox(width: 4),
                 Expanded(
-                  child: Text(
+                  child: HighlightedText(
                     group.boxId,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     style: Ucs.t13(
                       color: selected ? Ucs.text : Ucs.text.withValues(alpha: .85),
                       w: selected ? FontWeight.w600 : FontWeight.w500,
@@ -373,10 +372,8 @@ class _DeviceRow extends StatelessWidget {
             child: Row(
               children: [
                 Expanded(
-                  child: Text(
+                  child: HighlightedText(
                     device.boxDeviceId,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     style: Ucs.t13(
                       color: selected ? Ucs.text : Ucs.muted,
                       w: selected ? FontWeight.w600 : FontWeight.w500,

@@ -8,6 +8,7 @@ import '../../catalog_value_format.dart';
 import '../../catalog_view_models.dart';
 import '../../models/signal_history_models.dart';
 import '../../providers/filter_sparkline_controller.dart';
+import '../catalog_search_highlight.dart';
 import '../signal_chart/signal_chart_format.dart';
 import '../signal_chart/signal_chart_palette.dart';
 import 'signal_sparkline.dart';
@@ -86,19 +87,9 @@ class FilterDeviceCell extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                box,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: _boxStyle,
-              ),
+              HighlightedText(box, style: _boxStyle),
               const SizedBox(height: 2),
-              Text(
-                device,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: _deviceStyle,
-              ),
+              HighlightedText(device, style: _deviceStyle),
             ],
           );
 
@@ -144,19 +135,18 @@ class FilterPlcCell extends StatelessWidget {
     return Container(
       alignment: Alignment.centerLeft,
       padding: const EdgeInsets.symmetric(horizontal: 10),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: .08),
-          borderRadius: BorderRadius.circular(7),
-          border: Border.all(color: color.withValues(alpha: .18)),
-        ),
-        child: Text(
-          plc.isEmpty ? '--' : plc,
-          style: TextStyle(
-            color: color,
-            fontSize: 15,
-            fontWeight: FontWeight.w600,
+      child: CopyOnTap(
+        value: plc,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          decoration: BoxDecoration(
+            color: SignalChartColors.card,
+            borderRadius: BorderRadius.circular(6),
+            border: Border.all(color: SignalChartColors.cardBorder),
+          ),
+          child: HighlightedText(
+            plc.isEmpty ? '--' : plc,
+            style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.w600),
           ),
         ),
       ),
@@ -180,23 +170,19 @@ class FilterSignalCell extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
+          HighlightedText(
             row.displaySignalName,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
             style: const TextStyle(
-              color: Colors.white,
+              color: SignalChartColors.text,
               fontSize: 15,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w500,
             ),
           ),
           if (code.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.only(top: 3),
-              child: Text(
+              padding: const EdgeInsets.only(top: 2),
+              child: HighlightedText(
                 code,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   color: SignalChartColors.mutedText,
                   fontSize: 11,
