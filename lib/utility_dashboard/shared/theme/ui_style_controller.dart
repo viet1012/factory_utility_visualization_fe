@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart';
-import 'package:web/web.dart' as web;
+import '../storage/web_storage.dart';
 
 import 'app_theme_controller.dart';
 
@@ -48,7 +48,7 @@ class UiStyleController extends ChangeNotifier {
 
   static UiStyle _readStored() {
     try {
-      return web.window.localStorage.getItem(_storageKey) == 'classic'
+      return storageGet(_storageKey) == 'classic'
           ? UiStyle.classic
           : UiStyle.modern;
     } catch (_) {
@@ -58,7 +58,7 @@ class UiStyleController extends ChangeNotifier {
 
   static void _writeStored(UiStyle value) {
     try {
-      web.window.localStorage.setItem(_storageKey, value.name);
+      storageSet(_storageKey, value.name);
     } catch (_) {
       // localStorage bi chan: chi mat ghi nho.
     }

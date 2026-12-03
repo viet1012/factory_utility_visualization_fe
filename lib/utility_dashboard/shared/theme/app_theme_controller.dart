@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart';
-import 'package:web/web.dart' as web;
+import '../storage/web_storage.dart';
 
 /// Ham chay hieu ung chuyen theme (rem cua). [apply] phai duoc goi dung 1 lan
 /// khi rem da dong kin.
@@ -74,7 +74,7 @@ class AppThemeController extends ChangeNotifier {
 
   static bool _readStored() {
     try {
-      return web.window.localStorage.getItem(_storageKey) == 'light';
+      return storageGet(_storageKey) == 'light';
     } catch (_) {
       return false;
     }
@@ -82,7 +82,7 @@ class AppThemeController extends ChangeNotifier {
 
   static void _writeStored(bool isLight) {
     try {
-      web.window.localStorage.setItem(_storageKey, isLight ? 'light' : 'dark');
+      storageSet(_storageKey, isLight ? 'light' : 'dark');
     } catch (_) {
       // localStorage bi chan (private mode...): chi mat ghi nho, khong loi.
     }
