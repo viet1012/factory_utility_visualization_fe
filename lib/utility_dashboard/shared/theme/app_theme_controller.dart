@@ -37,18 +37,28 @@ class AppThemeController extends ChangeNotifier {
   Future<void> toggle() => setLight(!_isLight);
 
   Future<void> setLight(bool value) async {
-    if (value == _isLight || _transitioning) return;
+    if (value == _isLight) return;
+    await runWithCurtain(toLight: value, apply: () => _apply(value));
+  }
+
+  /// Chay hieu ung rem cho thay doi khac theme (vd. doi UI moi / cu):
+  /// [apply] goi khi rem dong kin. [toLight] = mau rem.
+  Future<void> runWithCurtain({
+    required bool toLight,
+    required VoidCallback apply,
+  }) async {
+    if (_transitioning) return;
 
     final runner = _runner;
     if (runner == null) {
-      _apply(value);
+      apply();
       return;
     }
 
     _transitioning = true;
     notifyListeners();
     try {
-      await runner(toLight: value, apply: () => _apply(value));
+      await runner(toLight: toLight, apply: apply);
     } finally {
       _transitioning = false;
       notifyListeners();

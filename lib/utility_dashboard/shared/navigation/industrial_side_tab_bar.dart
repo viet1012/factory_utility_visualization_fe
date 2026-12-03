@@ -63,6 +63,9 @@ class IndustrialSideTabBar extends StatelessWidget {
   /// Giu cho tuong thich API cu; nhan chu nay da mo dan theo chieu rong.
   final double expandBreakpoint;
 
+  /// Nut phu dat tren footer (vd. doi sang UI moi).
+  final Widget? footerAction;
+
   const IndustrialSideTabBar({
     super.key,
     required this.controller,
@@ -75,6 +78,7 @@ class IndustrialSideTabBar extends StatelessWidget {
     this.title = 'FAC UTILITY',
     this.brandIcon = Icons.factory_outlined,
     this.expandBreakpoint = 150,
+    this.footerAction,
   });
 
   /// 0 khi thu gon -> 1 khi mo het; nhan chu chi bat dau hien tu ~40%.
@@ -151,6 +155,7 @@ class IndustrialSideTabBar extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (footerAction != null) footerAction!,
                 const _GlowDivider(),
                 _Footer(labelOpacity: labelOpacity, iconSlot: iconSlot),
               ],

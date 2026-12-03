@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'app_theme_controller.dart';
 import 'smart_invert_filter.dart';
+import 'ui_style_controller.dart';
 
 /// Goc app: ap che do sang / toi cho toan bo cay (moi route, dialog, tooltip)
 /// va chay hieu ung "keo rem cua" khi doi che do:
@@ -29,6 +30,7 @@ class _CurtainThemeHostState extends State<CurtainThemeHost>
   static const Duration _openDuration = Duration(milliseconds: 900);
 
   final AppThemeController _theme = AppThemeController.instance;
+  final UiStyleController _uiStyle = UiStyleController.instance;
   late final AnimationController _curtain = AnimationController(vsync: this);
 
   /// true = dang keo vao (dong), false = dang keo ra (mo): quyet dinh chieu
@@ -42,10 +44,12 @@ class _CurtainThemeHostState extends State<CurtainThemeHost>
     _theme
       ..addListener(_onThemeChanged)
       ..attachRunner(_runTransition);
+    _uiStyle.addListener(_onThemeChanged);
   }
 
   @override
   void dispose() {
+    _uiStyle.removeListener(_onThemeChanged);
     _theme
       ..detachRunner(_runTransition)
       ..removeListener(_onThemeChanged);
@@ -93,7 +97,11 @@ class _CurtainThemeHostState extends State<CurtainThemeHost>
       fit: StackFit.expand,
       textDirection: TextDirection.ltr,
       children: [
-        SmartInvertFilter(enabled: _theme.isLight, child: widget.child),
+        // UI cu (classic) chi co che do toi.
+        SmartInvertFilter(
+          enabled: _theme.isLight && !_uiStyle.isClassic,
+          child: widget.child,
+        ),
         AnimatedBuilder(
           animation: _curtain,
           builder: (context, _) {
