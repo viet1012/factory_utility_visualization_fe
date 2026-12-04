@@ -1,11 +1,12 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' hide TextDirection;
 import 'package:provider/provider.dart';
 import 'package:syncfusion_flutter_charts/charts.dart';
 
-import '../models/utility_hourly_dashboard_response.dart' show HourlyTouBand, TouBand;
+import '../models/utility_hourly_dashboard_response.dart'
+    show HourlyTouBand, TouBand;
 import '../../shared/widgets/glyph_spans.dart';
 import 'overview_metrics.dart';
 import 'overview_series_store.dart';
@@ -25,10 +26,12 @@ const double kTodayCardHeight = 214;
 bool showTodayCard(UtilityKind utility, TrendRange range) =>
     !(utility == UtilityKind.elec && range == TrendRange.hourly);
 
-Set<SeriesKey> todayKeys({required UtilityKind utility, required String site}) =>
-    utility == UtilityKind.elec
-        ? {SeriesKey.hourly(site)}
-        : {for (final f in FactoryId.values) SeriesKey.hourly(f.facId)};
+Set<SeriesKey> todayKeys({
+  required UtilityKind utility,
+  required String site,
+}) => utility == UtilityKind.elec
+    ? {SeriesKey.hourly(site)}
+    : {for (final f in FactoryId.values) SeriesKey.hourly(f.facId)};
 
 class TodayCard extends StatelessWidget {
   final UtilityKind utility;
@@ -50,14 +53,20 @@ class TodayCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final keys = todayKeys(utility: utility, site: site);
     // Chi rebuild (ve lai chart) khi cac key cua the doi.
-    context.select<OverviewSeriesStore, SeriesSnapshot>((s) => s.snapshotOf(keys));
+    context.select<OverviewSeriesStore, SeriesSnapshot>(
+      (s) => s.snapshotOf(keys),
+    );
     final store = context.read<OverviewSeriesStore>();
     final hasData = keys.any(store.hasData);
     final loading = !hasData && keys.any(store.isLoading);
 
     final Widget body = utility == UtilityKind.elec
         ? _ElecToday(store: store, site: site)
-        : _SensorToday(store: store, utility: utility, selected: selectedFactory);
+        : _SensorToday(
+            store: store,
+            utility: utility,
+            selected: selectedFactory,
+          );
 
     return Container(
       height: kTodayCardHeight,
@@ -152,7 +161,10 @@ class _ElecToday extends StatelessWidget {
                 Text.rich(
                   TextSpan(
                     children: [
-                      TextSpan(text: 'Peak ', style: Ucs.t13(color: Ucs.muted)),
+                      TextSpan(
+                        text: 'Peak ',
+                        style: Ucs.t13(color: Ucs.muted),
+                      ),
                       TextSpan(
                         text: DateFormat('HH:00').format(peak.x),
                         style: Ucs.t13(color: Ucs.elec, w: FontWeight.w600),
@@ -167,7 +179,8 @@ class _ElecToday extends StatelessWidget {
               const SizedBox(height: 2),
               if (pct != null && pct.isFinite)
                 Tooltip(
-                  message: 'Same ${cmp!.days} hours: today ${formatNumber(cmp.current)} '
+                  message:
+                      'Same ${cmp!.days} hours: today ${formatNumber(cmp.current)} '
                       'vs yesterday ${formatNumber(cmp.previous)} kWh',
                   child: Text.rich(
                     TextSpan(
@@ -194,7 +207,12 @@ class _ElecToday extends StatelessWidget {
         const SizedBox(height: 6),
         Expanded(
           child: today.isEmpty && yesterday.isEmpty
-              ? Center(child: Text('No data today', style: Ucs.t13(color: Ucs.muted)))
+              ? Center(
+                  child: Text(
+                    'No data today',
+                    style: Ucs.t13(color: Ucs.muted),
+                  ),
+                )
               : RepaintBoundary(
                   child: _HourChart(
                     today: today,
@@ -260,11 +278,13 @@ List<TouRun> touBandRuns(List<HourlyTouBand> bands) {
       continue;
     }
     var last = first;
-    while (last.scaleHour + 1 < 24 && byHour[last.scaleHour + 1]?.band == first.band) {
+    while (last.scaleHour + 1 < 24 &&
+        byHour[last.scaleHour + 1]?.band == first.band) {
       last = byHour[last.scaleHour + 1]!;
     }
     final single = identical(first, last);
-    final start = first.scaleHour + (single ? 0.0 : 1 - first.fraction.clamp(0.0, 1.0));
+    final start =
+        first.scaleHour + (single ? 0.0 : 1 - first.fraction.clamp(0.0, 1.0));
     final end = last.scaleHour + (single ? 1.0 : last.fraction.clamp(0.0, 1.0));
     runs.add(TouRun(first.band, start, end));
     h = last.scaleHour + 1;
@@ -383,7 +403,10 @@ class _HourChart extends StatelessWidget {
             ChartAxisLabel(compactAxis(args.value.toDouble()), axisLabel),
         axisLine: const AxisLine(width: 0),
         majorTickLines: const MajorTickLines(size: 0),
-        majorGridLines: MajorGridLines(width: 1, color: Ucs.border.withValues(alpha: .6)),
+        majorGridLines: MajorGridLines(
+          width: 1,
+          color: Ucs.border.withValues(alpha: .6),
+        ),
       ),
       series: <CartesianSeries<TrendPoint, DateTime>>[
         ColumnSeries<TrendPoint, DateTime>(
@@ -434,9 +457,14 @@ class _SensorToday extends StatelessWidget {
   final UtilityKind utility;
   final FactoryId? selected;
 
-  const _SensorToday({required this.store, required this.utility, required this.selected});
+  const _SensorToday({
+    required this.store,
+    required this.utility,
+    required this.selected,
+  });
 
-  String _fmt(double v) => v.toStringAsFixed(utility == UtilityKind.air ? 2 : 1);
+  String _fmt(double v) =>
+      v.toStringAsFixed(utility == UtilityKind.air ? 2 : 1);
 
   @override
   Widget build(BuildContext context) {
@@ -450,10 +478,17 @@ class _SensorToday extends StatelessWidget {
       for (final f in FactoryId.values)
         () {
           final h = store.hourly(f.facId);
-          final pts = hourlySensorSeries((water ? h?.water : h?.air) ?? const []);
+          final pts = hourlySensorSeries(
+            (water ? h?.water : h?.air) ?? const [],
+          );
           if (pts.isEmpty) return _FacRange(f, null, null, null);
           final ys = [for (final p in pts) p.y];
-          return _FacRange(f, ys.reduce(math.min), ys.reduce(math.max), ys.last);
+          return _FacRange(
+            f,
+            ys.reduce(math.min),
+            ys.reduce(math.max),
+            ys.last,
+          );
         }(),
     ];
 
@@ -480,7 +515,9 @@ class _SensorToday extends StatelessWidget {
     _FacRange? hottest;
     if (water) {
       for (final r in rows) {
-        if (r.hasData && (hottest == null || r.now! > hottest.now!)) hottest = r;
+        if (r.hasData && (hottest == null || r.now! > hottest.now!)) {
+          hottest = r;
+        }
       }
     }
 
@@ -489,13 +526,18 @@ class _SensorToday extends StatelessWidget {
       children: [
         _Header(
           title: 'Today · by factory',
-          subtitle: 'Bar = today min–max  ·  dot = now',
+          subtitle: water
+              ? 'Cooling water now, and its lowest – highest today'
+              : 'Air pressure now, and its lowest – highest today',
           trailing: kvhBounds.isEmpty
               ? null
               : Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    CustomPaint(size: const Size(2, 14), painter: _DashPainter()),
+                    CustomPaint(
+                      size: const Size(2, 14),
+                      painter: _DashPainter(),
+                    ),
                     const SizedBox(width: 6),
                     Text(
                       kvhBounds.label(utility.unit),
@@ -506,33 +548,55 @@ class _SensorToday extends StatelessWidget {
         ),
         const SizedBox(height: 4),
         Expanded(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: [
-              for (final r in rows)
-                _FacRow(
-                  row: r,
-                  utility: utility,
-                  lo: lo,
-                  hi: hi,
-                  bounds: boundsOf(r.fac),
-                  dimmed: selected != null && selected != r.fac,
-                  flag: identical(r, hottest),
-                  fmt: _fmt,
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final list = [
+                for (final r in rows)
+                  _FacRow(
+                    row: r,
+                    utility: utility,
+                    lo: lo,
+                    hi: hi,
+                    bounds: boundsOf(r.fac),
+                    dimmed: selected != null && selected != r.fac,
+                    flag: identical(r, hottest),
+                    fmt: _fmt,
+                  ),
+              ];
+              // Du cao: dan deu; man thap: thu nho ca khoi, khong tran.
+              if (box.maxHeight >= rows.length * _FacRow.height) {
+                return Column(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: list,
+                );
+              }
+              return FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.topCenter,
+                child: SizedBox(
+                  width: box.maxWidth,
+                  child: Column(mainAxisSize: MainAxisSize.min, children: list),
                 ),
-            ],
+              );
+            },
           ),
         ),
+        const SizedBox(height: 4),
+        _RangeLegend(utility: utility, hasLimit: !kvhBounds.isEmpty),
       ],
     );
   }
 }
 
 class _FacRow extends StatelessWidget {
+  /// Thanh (22) + so min / max ben duoi.
+  static const double height = 36;
+
   final _FacRange row;
   final UtilityKind utility;
   final double lo;
   final double hi;
+
   /// Nguong 2 phia cua fac (BE).
   final LimitBounds bounds;
   final bool dimmed;
@@ -581,7 +645,7 @@ class _FacRow extends StatelessWidget {
             ),
             Expanded(
               child: SizedBox(
-                height: 22,
+                height: 34,
                 child: CustomPaint(
                   painter: _RangeBarPainter(
                     lo: lo,
@@ -591,6 +655,8 @@ class _FacRow extends StatelessWidget {
                     now: now,
                     bounds: bounds,
                     color: color,
+                    labelStyle: Ucs.t11(),
+                    fmt: fmt,
                   ),
                 ),
               ),
@@ -603,17 +669,37 @@ class _FacRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.baseline,
                 textBaseline: TextBaseline.alphabetic,
                 children: [
-                  if (flag)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 4),
-                      child: Icon(Icons.arrow_upward_rounded, size: 13, color: valueColor),
-                    ),
-                  Text(
-                    now == null ? '—' : fmt(now),
-                    style: Ucs.t18(color: valueColor),
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text.rich(
+                        TextSpan(
+                          children: [
+                            TextSpan(
+                              text: now == null ? '—' : fmt(now),
+                              style: Ucs.t18(color: valueColor),
+                            ),
+                            TextSpan(
+                              text: ' ${utility.unit}',
+                              style: Ucs.t11(),
+                            ),
+                          ],
+                        ),
+                      ),
+                      // Nuoc: xuong dang nong nhat (truoc la mui ten kho hieu).
+                      if (flag)
+                        Text(
+                          'HOTTEST',
+                          style: Ucs.t11(
+                            color: valueColor == Ucs.text
+                                ? Ucs.muted
+                                : valueColor,
+                            w: FontWeight.w700,
+                          ).copyWith(fontSize: 9, letterSpacing: .6),
+                        ),
+                    ],
                   ),
-                  const SizedBox(width: 3),
-                  Text(utility.unit, style: Ucs.t11()),
                 ],
               ),
             ),
@@ -630,9 +716,14 @@ class _RangeBarPainter extends CustomPainter {
   final double? min;
   final double? max;
   final double? now;
+
   /// To vung gan nguong (cam) / vuot nguong (do) tren ray, ca 2 phia.
   final LimitBounds bounds;
   final Color color;
+
+  /// Chu so min / max duoi 2 dau dai.
+  final TextStyle labelStyle;
+  final String Function(double) fmt;
 
   const _RangeBarPainter({
     required this.lo,
@@ -642,15 +733,21 @@ class _RangeBarPainter extends CustomPainter {
     required this.now,
     required this.bounds,
     required this.color,
+    required this.labelStyle,
+    required this.fmt,
   });
+
+  /// Chieu cao phan thanh (tren); phan duoi cho so min / max.
+  static const double _barArea = 22;
 
   @override
   void paint(Canvas canvas, Size size) {
     const dotR = 6.0;
     final left = dotR;
     final width = size.width - dotR * 2;
-    double xOf(double v) => left + width * ((v - lo) / (hi - lo)).clamp(0.0, 1.0);
-    final cy = size.height / 2;
+    double xOf(double v) =>
+        left + width * ((v - lo) / (hi - lo)).clamp(0.0, 1.0);
+    const cy = _barArea / 2;
 
     // Ray nen.
     const trackH = 6.0;
@@ -671,11 +768,15 @@ class _RangeBarPainter extends CustomPainter {
       Rect strip(double x0, double x1) =>
           Rect.fromLTRB(x0, cy - trackH / 2, x1, cy + trackH / 2);
       if (high != null) {
-        if (nearBand > 0) canvas.drawRect(strip(xOf(high - nearBand), xOf(high)), warn);
+        if (nearBand > 0) {
+          canvas.drawRect(strip(xOf(high - nearBand), xOf(high)), warn);
+        }
         canvas.drawRect(strip(xOf(high), left + width), over);
       }
       if (low != null) {
-        if (nearBand > 0) canvas.drawRect(strip(xOf(low), xOf(low + nearBand)), warn);
+        if (nearBand > 0) {
+          canvas.drawRect(strip(xOf(low), xOf(low + nearBand)), warn);
+        }
         canvas.drawRect(strip(left, xOf(low)), over);
       }
       canvas.restore();
@@ -711,8 +812,38 @@ class _RangeBarPainter extends CustomPainter {
       ..strokeWidth = 1.5;
     for (final l in bounds.values) {
       final x = xOf(l);
-      for (var y = 0.0; y < size.height; y += 5) {
-        canvas.drawLine(Offset(x, y), Offset(x, math.min(y + 3, size.height)), dash);
+      for (var y = 0.0; y < _barArea; y += 5) {
+        canvas.drawLine(
+          Offset(x, y),
+          Offset(x, math.min(y + 3, _barArea)),
+          dash,
+        );
+      }
+    }
+
+    // So min / max hom nay duoi 2 dau dai (sat nhau thi gop "min – max").
+    if (mn != null && mx != null) {
+      TextPainter tp(String t) => TextPainter(
+        text: TextSpan(text: t, style: labelStyle),
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+      )..layout();
+      const ty = _barArea + 1;
+      final x0 = xOf(mn), x1 = xOf(mx);
+      final a = tp(fmt(mn)), b = tp(fmt(mx));
+      double clampX(double x, double w) =>
+          x.clamp(0.0, math.max(0.0, size.width - w));
+      final ax = clampX(x0 - a.width / 2, a.width);
+      final bx = clampX(x1 - b.width / 2, b.width);
+      if (ax + a.width + 6 <= bx) {
+        a.paint(canvas, Offset(ax, ty));
+        b.paint(canvas, Offset(bx, ty));
+      } else {
+        final both = tp('${fmt(mn)} – ${fmt(mx)}');
+        both.paint(
+          canvas,
+          Offset(clampX((x0 + x1) / 2 - both.width / 2, both.width), ty),
+        );
       }
     }
 
@@ -720,7 +851,11 @@ class _RangeBarPainter extends CustomPainter {
     final n = now;
     if (n != null) {
       final c = Offset(xOf(n), cy);
-      canvas.drawCircle(c, dotR + 3, Paint()..color = color.withValues(alpha: .25));
+      canvas.drawCircle(
+        c,
+        dotR + 3,
+        Paint()..color = color.withValues(alpha: .25),
+      );
       canvas.drawCircle(c, dotR, Paint()..color = color);
       canvas.drawCircle(
         c,
@@ -741,7 +876,61 @@ class _RangeBarPainter extends CustomPainter {
       old.max != max ||
       old.now != now ||
       old.bounds != bounds ||
-      old.color != color;
+      old.color != color ||
+      old.labelStyle != labelStyle;
+}
+
+/// Chu giai duoi o: `▬ lowest – highest today  ● now  ■ near limit  ┆ limit`.
+class _RangeLegend extends StatelessWidget {
+  final UtilityKind utility;
+  final bool hasLimit;
+
+  const _RangeLegend({required this.utility, required this.hasLimit});
+
+  @override
+  Widget build(BuildContext context) {
+    Widget item(Widget mark, String text) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        mark,
+        const SizedBox(width: 5),
+        Text(text, style: Ucs.t11()),
+      ],
+    );
+    Widget box(Color c, {double w = 14, double h = 6}) => Container(
+      width: w,
+      height: h,
+      decoration: BoxDecoration(
+        color: c,
+        borderRadius: BorderRadius.circular(3),
+      ),
+    );
+
+    return Wrap(
+      spacing: 14,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        item(box(Ucs.muted.withValues(alpha: .6)), 'lowest – highest today'),
+        item(
+          Container(
+            width: 9,
+            height: 9,
+            decoration: BoxDecoration(
+              color: Ucs.muted,
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.white, width: 1.5),
+            ),
+          ),
+          'now',
+        ),
+        if (hasLimit) ...[
+          item(box(Ucs.warn.withValues(alpha: .55)), 'near limit'),
+          item(box(Ucs.limit.withValues(alpha: .55)), 'over limit'),
+        ],
+      ],
+    );
+  }
 }
 
 /// Mau nho "net dut do" canh chu Limit.

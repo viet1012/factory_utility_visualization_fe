@@ -40,7 +40,7 @@ const double _kDockHeight = 84;
 };
 
 /// Footer KVH cao hon dock: so lon (18) doc duoc tu xa tren TV.
-const double _kFooterHeight = 96;
+const double _kFooterHeight = 80;
 
 /// Nut tron "Assistant" o goc phai footer / dock. Tam an (tro ly chua co,
 /// mascot tren ban do da dam nhan vai tro nay); bat lai = true.
@@ -1895,22 +1895,12 @@ class _SiteFooter extends StatelessWidget {
         color: Ucs.bg.withValues(alpha: .94),
         border: Border(top: BorderSide(color: utility.color, width: 1)),
       ),
+      // Bo khoi "KVH / All factories" (khong mang so lieu) -> danh het be
+      // ngang cho so cua 3 xuong.
       child: Row(
         children: [
-          SizedBox(
-            width: 92,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('KVH', style: Ucs.t24()),
-                const SizedBox(height: 2),
-                Text('All factories', style: Ucs.t13(color: Ucs.muted)),
-              ],
-            ),
-          ),
-          for (final f in FactoryId.values) ...[
-            const _VDivider(),
+          for (final (i, f) in FactoryId.values.indexed) ...[
+            if (i > 0) const _VDivider(),
             Expanded(child: _cell(f)),
           ],
           if (_kShowAssistantButton) ...[
@@ -1982,71 +1972,83 @@ class _SiteFooter extends StatelessWidget {
       child: InkWell(
         borderRadius: BorderRadius.circular(Ucs.radiusControl),
         onTap: () => onSelect(f),
+        // Gon: ten xuong (+ cham trang thai) 1 cot trai, so lieu 1 hang
+        // ben phai - bo dong tieu de rieng va mui ten ›; so to (24) doc tu xa.
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Row(
             children: [
-              Row(
-                children: [
-                  Text(f.label, style: Ucs.t15()),
-                  const SizedBox(width: 8),
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: statusColor,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const Spacer(),
-                  const Icon(
-                    Icons.chevron_right_rounded,
-                    size: 18,
-                    color: Ucs.muted,
-                  ),
-                ],
+              // Cham trang thai + ten xuong tren 1 dong.
+              Container(
+                width: 9,
+                height: 9,
+                decoration: BoxDecoration(
+                  color: statusColor,
+                  shape: BoxShape.circle,
+                ),
               ),
-              const SizedBox(height: 4),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  for (final (label, value, unit, color, labelColor) in stats)
-                    Expanded(
-                      flex: label == 'NG' ? 2 : 4,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            label,
-                            style: Ucs.t13(
-                              color: labelColor,
-                              w: FontWeight.w600,
-                            ),
-                          ),
-                          // So lon (18) + don vi nho: FittedBox thu nho khi o hep.
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: Alignment.centerLeft,
-                            child: Text.rich(
-                              TextSpan(
-                                children: [
-                                  TextSpan(
-                                    text: value,
-                                    style: Ucs.t18(color: color),
-                                  ),
-                                  if (unit.isNotEmpty && value != '—')
-                                    TextSpan(text: ' $unit', style: Ucs.t11()),
-                                ],
+              const SizedBox(width: 6),
+              // Chi chu cai (A / B / C) - giong chu son tren mai, gon hon.
+              Tooltip(
+                message: f.label,
+                child: Text(
+                  f.name.toUpperCase(),
+                  maxLines: 1,
+                  style: Ucs.t24(w: FontWeight.w700),
+                ),
+              ),
+              const SizedBox(width: 10),
+              // Icon mau loai thay nhan chu (ten day du o tooltip). Ca cum so
+              // la 1 khoi: chi co lai CUNG NHAU khi thieu cho (truoc moi so co
+              // rieng -> so kWh dai bi thu nho hon so khac).
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (final (i, (label, value, unit, color, labelColor))
+                          in stats.indexed) ...[
+                        if (i > 0) const SizedBox(width: 14),
+                        Tooltip(
+                          message: label == 'NG' ? 'NG registers' : label,
+                          waitDuration: const Duration(milliseconds: 400),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                _footerIcon(label),
+                                size: 18,
+                                color: label == 'NG' ? color : labelColor,
                               ),
-                              maxLines: 1,
-                            ),
+                              const SizedBox(width: 4),
+                              Text.rich(
+                                TextSpan(
+                                  children: [
+                                    TextSpan(
+                                      text: value,
+                                      style: Ucs.t24(
+                                        color: color,
+                                        w: FontWeight.w700,
+                                      ).copyWith(fontSize: 28),
+                                    ),
+                                    if (unit.isNotEmpty && value != '—')
+                                      TextSpan(
+                                        text: ' $unit',
+                                        style: Ucs.t11(),
+                                      ),
+                                  ],
+                                ),
+                                maxLines: 1,
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
-                    ),
-                ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
               ),
             ],
           ),
@@ -2056,14 +2058,21 @@ class _SiteFooter extends StatelessWidget {
   }
 }
 
+IconData _footerIcon(String label) => switch (label) {
+  'Elec MTD' => UtilityKind.elec.icon,
+  'Water' => UtilityKind.water.icon,
+  'Air' => UtilityKind.air.icon,
+  _ => Icons.report_problem_outlined,
+};
+
 class _VDivider extends StatelessWidget {
   const _VDivider();
 
   @override
   Widget build(BuildContext context) => Container(
     width: 1,
-    height: 60,
-    margin: const EdgeInsets.symmetric(horizontal: 14),
+    height: 48,
+    margin: const EdgeInsets.symmetric(horizontal: 10),
     color: Ucs.border,
   );
 }
