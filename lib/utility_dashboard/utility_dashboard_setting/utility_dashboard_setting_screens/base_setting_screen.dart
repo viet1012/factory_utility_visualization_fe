@@ -1,4 +1,3 @@
-import 'dart:ui';
 
 import 'package:flutter/material.dart' hide SearchBar;
 
@@ -433,16 +432,16 @@ class _AddButton extends StatelessWidget {
           borderRadius: BorderRadius.circular(16),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(16),
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-              child: Container(
+            // (bo BackdropFilter: nen dac hon thay cho blur)
+            child: Builder(
+              builder: (context) => Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 16,
                   vertical: 12,
                 ),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(16),
-                  color: Colors.white.withValues(alpha: 0.06),
+                  color: Colors.white.withValues(alpha: 0.10),
                   border: Border.all(
                     color: Colors.white.withValues(alpha: 0.50),
                   ),

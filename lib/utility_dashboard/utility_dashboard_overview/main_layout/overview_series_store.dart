@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../../shared/network/request_retry.dart';
+import '../../shared/state/list_snapshot.dart';
 import '../../shared/state/safe_change_notifier.dart';
 import '../api/utility_dashboard_overview_api.dart';
 import '../models/utility_daily_dashboard_response.dart';
@@ -87,6 +88,17 @@ class OverviewSeriesStore extends ChangeNotifier with SafeChangeNotifier {
 
   bool hasData(SeriesKey key) => _entries[key]?.data != null;
 
+  /// Trang thai so sanh duoc cua [keys] (data / loi / dang tai). Dung voi
+  /// `context.select` de widget chi rebuild khi CHINH cac key no ve doi,
+  /// khong phai moi lan bat ky key nao trong store cap nhat.
+  SeriesSnapshot snapshotOf(Iterable<SeriesKey> keys) => SeriesSnapshot([
+    for (final key in keys) ...[
+      _entries[key]?.data,
+      _entries[key]?.error,
+      _entries[key]?.inFlight != null,
+    ],
+  ]);
+
   /// Lan tai thanh cong gan nhat trong cac key dang xem ("Updated HH:mm").
   DateTime? get lastFetchedAt {
     DateTime? latest;
@@ -162,11 +174,17 @@ class OverviewSeriesStore extends ChangeNotifier with SafeChangeNotifier {
     entry.lastAttemptAt = DateTime.now();
     final future = _fetch(key, entry);
     entry.inFlight = future;
-    safeNotify();
+    // Chi bao "dang tai" khi chua co so (UI hien skeleton). Da co so thi
+    // isLoading khong doi gi tren UI -> khong rebuild ca Overview vo ich
+    // moi lan poll (~50s).
+    if (entry.data == null) safeNotify();
     return future;
   }
 
   Future<void> _fetch(SeriesKey key, _Entry entry) async {
+    // Loi lap lai (van giu so cu): UI khong doi -> khong notify.
+    final hadError = entry.error != null;
+    var failed = false;
     try {
       final Object data = switch (key.kind) {
         SeriesKind.minute => await api
@@ -196,13 +214,14 @@ class OverviewSeriesStore extends ChangeNotifier with SafeChangeNotifier {
       if (_disposed) return;
       // Giu data cu (neu co): UI hien so cu.
       entry.error = error;
+      failed = true;
       debugPrint(
         '[SERIES STORE] $key FAILED - ${RequestRetry.describe(error)}',
       );
     } finally {
       if (!_disposed) {
         entry.inFlight = null;
-        safeNotify();
+        if (!(failed && hadError && entry.data != null)) safeNotify();
       }
     }
   }
@@ -228,6 +247,9 @@ class OverviewSeriesStore extends ChangeNotifier with SafeChangeNotifier {
     super.dispose();
   }
 }
+
+/// Xem [OverviewSeriesStore.snapshotOf].
+typedef SeriesSnapshot = ListSnapshot;
 
 class _Entry {
   /// Key vua loi: thu lai sau khoang nay (khong doi het TTL, khong goi lien tuc).

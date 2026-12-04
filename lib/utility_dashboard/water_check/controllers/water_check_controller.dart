@@ -20,6 +20,10 @@ class WaterCheckController extends ChangeNotifier with SafeChangeNotifier {
   WaterCheckResponse? get data => _data;
   Object? get error => _error;
   bool get loading => _loading;
+
+  /// [loading] rieng cho header: poll nen (da co so) chi doi notifier nay,
+  /// khong rebuild ca man moi 15s.
+  final ValueNotifier<bool> loadingListenable = ValueNotifier<bool>(false);
   bool get hasData => _data != null;
 
   /// Action cua PollingCoordinator: nem lai loi de khong tinh la lan chay
@@ -31,7 +35,9 @@ class WaterCheckController extends ChangeNotifier with SafeChangeNotifier {
     final token = _cancelToken = CancelToken();
 
     _loading = true;
-    safeNotify();
+    loadingListenable.value = true;
+    // Chua co so / dang loi: skeleton, banner can biet dang tai lai.
+    if (_data == null || _error != null) safeNotify();
 
     try {
       final next = await api.fetch(cancelToken: token);
@@ -48,6 +54,7 @@ class WaterCheckController extends ChangeNotifier with SafeChangeNotifier {
     } finally {
       if (!_disposed && identical(token, _cancelToken)) {
         _loading = false;
+        loadingListenable.value = false;
         safeNotify();
       }
     }
@@ -98,6 +105,7 @@ class WaterCheckController extends ChangeNotifier with SafeChangeNotifier {
   void dispose() {
     _disposed = true;
     _cancelToken?.cancel();
+    loadingListenable.dispose();
     super.dispose();
   }
 }

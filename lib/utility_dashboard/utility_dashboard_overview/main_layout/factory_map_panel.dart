@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 
 import '../../../weather_widgets/weather/model/weather_data.dart';
 import '../../shared/polling/polling_coordinator.dart';
+import '../../shared/theme/light_mode.dart';
+import '../../shared/widgets/glyph_spans.dart';
 import '../../signal_health/controllers/signal_health_matrix_controller.dart';
 import '../../utility_catalog/providers/latest_provider.dart';
 import '../../utility_dashboard_fac_details/api/utility_facade_service.dart';
@@ -19,8 +21,23 @@ import 'overview_series_store.dart';
 import 'ucs_tokens.dart';
 import 'ucs_widgets.dart';
 import 'utility_limits_store.dart';
+import '../../shared/state/list_snapshot.dart';
 
 const double _kDockHeight = 84;
+
+/// Anh ban do goc (vien cyan in san) -> (anh da khu vien, mat na vien).
+/// Tao bang script tach mau (hue cyan); anh khac: null = dung nguyen anh.
+(String, String)? _mapVariant(String url) => switch (url) {
+  'assets/images/SPC2_AM.png' => (
+    'assets/images/SPC2_AM_neutral.png',
+    'assets/images/SPC2_AM_glow.png',
+  ),
+  'assets/images/SPC2_AM_night.png' => (
+    'assets/images/SPC2_AM_night_neutral.png',
+    'assets/images/SPC2_AM_night_glow.png',
+  ),
+  _ => null,
+};
 
 /// Footer KVH cao hon dock: so lon (18) doc duoc tu xa tren TV.
 const double _kFooterHeight = 96;
@@ -32,7 +49,10 @@ const bool _kShowAssistantButton = false;
 /// Tong solar thang tu daily dien; null = chua co du lieu daily.
 double? _solarMtd(List<UtilityDailyElectricityPoint>? rows) {
   if (rows == null || rows.isEmpty) return null;
-  return rows.fold<double>(0, (s, r) => s + (r.solarKwh.isFinite ? r.solarKwh : 0));
+  return rows.fold<double>(
+    0,
+    (s, r) => s + (r.solarKwh.isFinite ? r.solarKwh : 0),
+  );
 }
 
 String _num(double? v, UtilityKind kind) {
@@ -52,6 +72,7 @@ class FactoryMapPanel extends StatefulWidget {
   final String monthKey;
 
   final UtilityKind utility;
+
   /// null = KVH: 3 khung giong nhau, dock hien so toan khu.
   final FactoryId? selectedFactory;
   final ValueChanged<FactoryId> onFactorySelected;
@@ -83,8 +104,14 @@ class FactoryMapPanel extends StatefulWidget {
 class _FactoryMapPanelState extends State<FactoryMapPanel> {
   Size _imageSize = kMapImageFallbackSize;
   ImageStream? _imageStream;
-  late final ImageStreamListener _imageListener = ImageStreamListener((info, _) {
-    final size = Size(info.image.width.toDouble(), info.image.height.toDouble());
+  late final ImageStreamListener _imageListener = ImageStreamListener((
+    info,
+    _,
+  ) {
+    final size = Size(
+      info.image.width.toDouble(),
+      info.image.height.toDouble(),
+    );
     if (mounted && size != _imageSize) setState(() => _imageSize = size);
   });
 
@@ -104,7 +131,9 @@ class _FactoryMapPanelState extends State<FactoryMapPanel> {
 
   /// Kich thuoc that cua anh -> toa do polygon (theo % anh) khop BoxFit.cover.
   void _resolveImage() {
-    final stream = AssetImage(widget.mainImageUrl).resolve(createLocalImageConfiguration(context));
+    final stream = AssetImage(
+      widget.mainImageUrl,
+    ).resolve(createLocalImageConfiguration(context));
     if (stream.key == _imageStream?.key) return;
     _imageStream?.removeListener(_imageListener);
     _imageStream = stream..addListener(_imageListener);
@@ -144,15 +173,43 @@ class _FactoryMapPanelState extends State<FactoryMapPanel> {
 
   @override
   Widget build(BuildContext context) {
-    final summaries = context.watch<MonthlySummaryStore>();
-    final series = context.watch<OverviewSeriesStore>();
-    UtilityLimitsStore.watchOf(context);
-    final ngRows = context.select<SignalHealthMatrixController, List<Map<String, dynamic>>>(
-      (c) => c.data,
-    );
-
     final month = widget.monthKey;
     final prev = prevMonthKey(month);
+
+    // Chi rebuild ban do (cay widget lon nhat man TV) khi CHINH du lieu no ve
+    // doi - khong phai moi lan store / signal-health notify.
+    final seriesKeys = <SeriesKey>{
+      const SeriesKey.minute('KVH'),
+      for (final f in FactoryId.values) ...[
+        SeriesKey.hourly(f.facId),
+        SeriesKey.daily(f.facId, month),
+        SeriesKey.daily(f.facId, prev),
+      ],
+    };
+    context.select<OverviewSeriesStore, ListSnapshot>(
+      (s) => s.snapshotOf(seriesKeys),
+    );
+    final series = context.read<OverviewSeriesStore>();
+
+    final summaryKeys = [
+      for (final fac in ['KVH', for (final f in FactoryId.values) f.facId])
+        (fac, month),
+    ];
+    context.select<MonthlySummaryStore, ListSnapshot>(
+      (s) => s.snapshotOf(summaryKeys),
+    );
+    final summaries = context.read<MonthlySummaryStore>();
+
+    UtilityLimitsStore.watchOf(context);
+    // List signal-health la object moi moi lan lam moi (1-5 phut): chi so
+    // so NG theo fac (gia tri ban do dung).
+    context.select<SignalHealthMatrixController, String>((c) {
+      final ng = ngRegistersByFactory(c.data);
+      return ng == null
+          ? '-'
+          : FactoryId.values.map((f) => '${ng[f]}').join(',');
+    });
+    final ngRows = context.read<SignalHealthMatrixController>().data;
     final kvhMinute = series.minute('KVH');
     final waterByFac = minuteSeriesByFactory(kvhMinute?.water ?? const []);
     // Ap suat khi theo fac: uu tien minute-dashboard KVH (ten "Fac_X - ...").
@@ -167,7 +224,9 @@ class _FactoryMapPanelState extends State<FactoryMapPanel> {
         airByFac[f] = minute;
         continue;
       }
-      final hourly = hourlySensorSeries(series.hourly(f.facId)?.air ?? const []);
+      final hourly = hourlySensorSeries(
+        series.hourly(f.facId)?.air ?? const [],
+      );
       if (hourly.isNotEmpty) {
         airByFac[f] = hourly;
         airFromHourly.add(f);
@@ -177,7 +236,9 @@ class _FactoryMapPanelState extends State<FactoryMapPanel> {
     EnergyMonthlySummary? elecOf(String facId) =>
         summaryOf(summaries.rowsOf(facId, month), UtilityKind.elec);
 
-    final facKwh = {for (final f in FactoryId.values) f: elecOf(f.facId)?.value};
+    final facKwh = {
+      for (final f in FactoryId.values) f: elecOf(f.facId)?.value,
+    };
     final kvhKwh =
         elecOf('KVH')?.value ??
         (facKwh.values.every((v) => v == null)
@@ -204,9 +265,12 @@ class _FactoryMapPanelState extends State<FactoryMapPanel> {
     final selected = widget.selectedFactory;
 
     // ---- Dock: fac dang chon, hoac KVH (toan khu) khi chua chon ----
-    double? lastOf(List<TrendPoint>? s) => s == null || s.isEmpty ? null : s.last.y;
+    double? lastOf(List<TrendPoint>? s) =>
+        s == null || s.isEmpty ? null : s.last.y;
 
-    final waterNowByFac = [for (final f in FactoryId.values) lastOf(waterByFac[f])];
+    final waterNowByFac = [
+      for (final f in FactoryId.values) lastOf(waterByFac[f]),
+    ];
     final hottestWater = waterNowByFac.whereType<double>().fold<double?>(
       null,
       (a, b) => a == null || b > a ? b : a,
@@ -214,7 +278,9 @@ class _FactoryMapPanelState extends State<FactoryMapPanel> {
     // KVH: ap suat khi chung cua toan khu (minute-dashboard KVH).
     final kvhAir = lastOf(minuteSeries(kvhMinute?.air ?? const []));
 
-    final dockWater = selected == null ? hottestWater : lastOf(waterByFac[selected]);
+    final dockWater = selected == null
+        ? hottestWater
+        : lastOf(waterByFac[selected]);
     final dockAir = selected == null ? kvhAir : lastOf(airByFac[selected]);
     final ngTotal = context.select<SignalHealthMatrixController, int?>(
       (c) => c.hasData ? c.totalNgRegister : null,
@@ -251,28 +317,43 @@ class _FactoryMapPanelState extends State<FactoryMapPanel> {
             return Stack(
               fit: StackFit.expand,
               children: [
+                // Anh da khu vien cyan san co + mat na vien to theo mau
+                // utility dang chon (dien / nuoc / khi).
                 FactoryMapWithRain(
                   isActive: widget.isActive,
-                  mainImageUrl: widget.mainImageUrl,
-                  nightImageUrl: widget.nightImageUrl,
+                  mainImageUrl:
+                      _mapVariant(widget.mainImageUrl)?.$1 ??
+                      widget.mainImageUrl,
+                  nightImageUrl:
+                      _mapVariant(widget.nightImageUrl)?.$1 ??
+                      widget.nightImageUrl,
+                  dayGlowUrl: _mapVariant(widget.mainImageUrl)?.$2,
+                  nightGlowUrl: _mapVariant(widget.nightImageUrl)?.$2,
+                  glowColor: _mapVariant(widget.mainImageUrl) == null
+                      ? null
+                      : widget.utility.color,
                   showWeatherInfo: false,
                   decorated: false,
                   onWeatherChanged: widget.onWeatherChanged,
                 ),
 
-                // Lop toi giu chu / chip doc duoc tren anh.
+                // Lop toi giu chu / chip doc duoc tren anh. Che do sang: lop
+                // nay qua bo loc dao mau thanh MAN TRANG phu ca anh -> UI
+                // "duc"; chi giu rat nhe (chu da co nen = mat mai).
                 IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          Colors.black.withValues(alpha: .45),
-                          Colors.black.withValues(alpha: .15),
-                          Colors.black.withValues(alpha: .75),
-                        ],
-                        stops: const [0, .5, 1],
+                  child: LightModeBuilder(
+                    builder: (context, light) => DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Colors.black.withValues(alpha: light ? .08 : .45),
+                            Colors.black.withValues(alpha: light ? 0 : .15),
+                            Colors.black.withValues(alpha: light ? .18 : .75),
+                          ],
+                          stops: const [0, .5, 1],
+                        ),
                       ),
                     ),
                   ),
@@ -280,7 +361,9 @@ class _FactoryMapPanelState extends State<FactoryMapPanel> {
 
                 // Vung toa nha (to + vien) va hit-test.
                 MouseRegion(
-                  cursor: _hovered == null ? MouseCursor.defer : SystemMouseCursors.click,
+                  cursor: _hovered == null
+                      ? MouseCursor.defer
+                      : SystemMouseCursors.click,
                   onHover: (e) {
                     final hit = _hitTest(e.localPosition, imageRect);
                     if (hit != _hovered) setState(() => _hovered = hit);
@@ -298,9 +381,13 @@ class _FactoryMapPanelState extends State<FactoryMapPanel> {
                       painter: _ZonesPainter(
                         imageRect: imageRect,
                         color: widget.utility.color,
-                        intensities: {for (final e in readings.entries) e.key: e.value.intensity},
+                        intensities: {
+                          for (final e in readings.entries)
+                            e.key: e.value.intensity,
+                        },
                         selected: selected,
                         hovered: _hovered,
+                        light: isLightUi,
                       ),
                     ),
                   ),
@@ -325,16 +412,23 @@ class _FactoryMapPanelState extends State<FactoryMapPanel> {
                     loading: switch (widget.utility) {
                       UtilityKind.elec =>
                         facKwh.values.every((v) => v == null) &&
-                            FactoryId.values.any((f) => summaries.isLoading(f.facId, month)),
-                        UtilityKind.air =>
-                          airByFac.isEmpty && series.isLoading(SeriesKey.minute('KVH')),
-                        _ => kvhMinute == null && series.isLoading(SeriesKey.minute('KVH')),
+                            FactoryId.values.any(
+                              (f) => summaries.isLoading(f.facId, month),
+                            ),
+                      UtilityKind.air =>
+                        airByFac.isEmpty &&
+                            series.isLoading(SeriesKey.minute('KVH')),
+                      _ =>
+                        kvhMinute == null &&
+                            series.isLoading(SeriesKey.minute('KVH')),
                     },
                     // Dien: solar MTD tung fac = tong solarKwh daily cua thang.
                     solar: widget.utility == UtilityKind.elec
                         ? {
                             for (final f in FactoryId.values)
-                              f: _solarMtd(series.daily(f.facId, month)?.electricity),
+                              f: _solarMtd(
+                                series.daily(f.facId, month)?.electricity,
+                              ),
                           }
                         : const {},
                     values: {
@@ -361,7 +455,9 @@ class _FactoryMapPanelState extends State<FactoryMapPanel> {
                       factory: selected,
                       utility: widget.utility,
                       elec: elecOf(selected.facId),
-                      now: widget.utility == UtilityKind.water ? dockWater : dockAir,
+                      now: widget.utility == UtilityKind.water
+                          ? dockWater
+                          : dockAir,
                       waterNow: dockWater,
                       airNow: dockAir,
                       ngRegisters: dockNg,
@@ -379,8 +475,14 @@ class _FactoryMapPanelState extends State<FactoryMapPanel> {
                     child: _SiteFooter(
                       utility: widget.utility,
                       kwh: facKwh,
-                      water: {for (final f in FactoryId.values) f: lastOf(waterByFac[f])},
-                      air: {for (final f in FactoryId.values) f: lastOf(airByFac[f])},
+                      water: {
+                        for (final f in FactoryId.values)
+                          f: lastOf(waterByFac[f]),
+                      },
+                      air: {
+                        for (final f in FactoryId.values)
+                          f: lastOf(airByFac[f]),
+                      },
                       ng: ngByFac,
                       onSelect: widget.onFactorySelected,
                       onOpenAssistant: widget.onOpenAssistant,
@@ -389,7 +491,9 @@ class _FactoryMapPanelState extends State<FactoryMapPanel> {
 
                 // Mascot dung tren mep footer / dock, di toi canh toa dang chon.
                 MapMascot.positioned(
-                  groundBottom: selected != null ? _kDockHeight : _kFooterHeight,
+                  groundBottom: selected != null
+                      ? _kDockHeight
+                      : _kFooterHeight,
                   mascot: MapMascot(
                     isActive: widget.isActive,
                     size: mascotSize,
@@ -464,7 +568,8 @@ class _FactoryMapPanelState extends State<FactoryMapPanel> {
 
     // Nuoc lam mat gan nguong (cung nguong voi footer / dock).
     // Nguong rieng tung fac (BE), khong co -> KVH.
-    double limitOf(FactoryId f) => UtilityLimits.primary(UtilityKind.water, f.facId)!;
+    double limitOf(FactoryId f) =>
+        UtilityLimits.primary(UtilityKind.water, f.facId)!;
     final hot = [
       for (final f in FactoryId.values)
         if ((waterNow[f] ?? double.negativeInfinity) >=
@@ -472,7 +577,9 @@ class _FactoryMapPanelState extends State<FactoryMapPanel> {
           f,
     ];
     if (hot.isNotEmpty) {
-      final f = selected != null && hot.contains(selected) ? selected : hot.first;
+      final f = selected != null && hot.contains(selected)
+          ? selected
+          : hot.first;
       return (
         mood: MascotMood.alert,
         message:
@@ -519,7 +626,11 @@ class _FactoryMapPanelState extends State<FactoryMapPanel> {
     int? ngCount,
   ) {
     return Positioned.fromRect(
-      rect: Rect.fromCenter(center: center, width: box.width, height: box.height),
+      rect: Rect.fromCenter(
+        center: center,
+        width: box.width,
+        height: box.height,
+      ),
       child: _RoofLabel(
         factory: f,
         utility: widget.utility,
@@ -551,7 +662,11 @@ class _ZonesPainter extends CustomPainter {
     required this.intensities,
     required this.selected,
     required this.hovered,
+    required this.light,
   });
+
+  /// Che do sang: lop "lam toi mai" qua bo loc thanh lop trang -> nhe hon.
+  final bool light;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -561,7 +676,11 @@ class _ZonesPainter extends CustomPainter {
 
       // Lam toi nhe mat mai de chu trang in tren mai doc duoc (thay nen den
       // cua chip cu), roi to mau utility theo intensity.
-      canvas.drawPath(path, Paint()..color = Ucs.bg.withValues(alpha: .35));
+      // Mai = "tam nen" cua so (theo dung phoi canh), toi hon de doc tu xa.
+      canvas.drawPath(
+        path,
+        Paint()..color = Ucs.bg.withValues(alpha: light ? .38 : .55),
+      );
       canvas.drawPath(
         path,
         Paint()..color = color.withValues(alpha: 0.06 + intensity * 0.4),
@@ -609,6 +728,7 @@ class _ZonesPainter extends CustomPainter {
       old.color != color ||
       old.selected != selected ||
       old.hovered != hovered ||
+      old.light != light ||
       !_sameMap(old.intensities, intensities);
 
   static bool _sameMap(Map<FactoryId, double> a, Map<FactoryId, double> b) =>
@@ -620,9 +740,15 @@ class _ZonesPainter extends CustomPainter {
 // ============================================================
 
 /// Bong toi (khong phai glow mau) de chu trang doc duoc tren mai pin.
+const List<Shadow> _roofShadowLight = [
+  Shadow(color: Color(0x80000000), blurRadius: 3),
+];
+
+/// Quang toi quanh chu (thay tam nen chu nhat - khong khop phoi canh mai).
 const List<Shadow> _roofShadow = [
-  Shadow(color: Color(0xCC000000), blurRadius: 10),
-  Shadow(color: Color(0x99000000), blurRadius: 2, offset: Offset(0, 1)),
+  Shadow(color: Color(0xE6000000), blurRadius: 14),
+  Shadow(color: Color(0xB3000000), blurRadius: 4),
+  Shadow(color: Color(0x99000000), blurRadius: 1, offset: Offset(0, 1)),
 ];
 
 /// Kieu "ky hieu son tren mai" (nhu helipad), khong khung / nen:
@@ -683,7 +809,9 @@ class _RoofLabel extends StatelessWidget {
 
   TextStyle _s(TextStyle base) => base.copyWith(
     fontSize: (base.fontSize ?? 13) * _scale,
-    shadows: _roofShadow,
+    // Che do sang: bong den qua bo loc thanh quang TRANG loe quanh chu toi
+    // -> nhin duc; chi giu bong mong.
+    shadows: isLightUi ? _roofShadowLight : _roofShadow,
   );
 
   @override
@@ -736,81 +864,111 @@ class _RoofLabel extends StatelessWidget {
                 alignment: Alignment.centerLeft,
                 maxWidth: double.infinity,
                 maxHeight: double.infinity,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.baseline,
-                      textBaseline: TextBaseline.alphabetic,
-                      children: [
-                        UcsFadeText(
-                          _num(reading.value, utility),
-                          style: _s(
-                            Ucs.t36(color: valueColor, w: FontWeight.w700)
-                                .copyWith(fontSize: _kwhSize),
+                // Khong tam nen chu nhat (khong khop phoi canh mai): mat mai
+                // da lam toi trong _ZonesPainter + quang toi _roofShadow.
+                child: Padding(
+                  padding: EdgeInsets.only(left: 2 * s),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.baseline,
+                        textBaseline: TextBaseline.alphabetic,
+                        children: [
+                          UcsFadeText(
+                            _num(reading.value, utility),
+                            style: _s(
+                              Ucs.t36(
+                                color: valueColor,
+                                w: FontWeight.w700,
+                              ).copyWith(fontSize: _kwhSize),
+                            ),
+                          ),
+                          SizedBox(width: 6 * s),
+                          Text(
+                            utility.unit,
+                            style: _s(
+                              Ucs.t13(
+                                w: FontWeight.w600,
+                              ).copyWith(fontSize: 16),
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (cost != null)
+                        UcsMoney(
+                          builder: (c) => Text(
+                            '${NumberFormat('#,##0').format(cost)} USD',
+                            style: _s(
+                              Ucs.t24(
+                                color: c,
+                                w: FontWeight.w700,
+                              ).copyWith(fontSize: _usdSize, height: 1.1),
+                            ),
                           ),
                         ),
-                        SizedBox(width: 6 * s),
-                        Text(
-                          utility.unit,
-                          style: _s(Ucs.t13(w: FontWeight.w600).copyWith(fontSize: 16)),
+                      // % thay doi: chip nen toi + mui ten, chu to hon (truoc
+                      // day chu 13 tran tren anh -> kho doc).
+                      if (reading.deltaLabel != null) ...[
+                        SizedBox(height: 4 * s),
+                        _DeltaChip(
+                          label: reading.deltaLabel!,
+                          delta: delta,
+                          color: deltaColor,
+                          scale: s,
                         ),
                       ],
-                    ),
-                    if (cost != null)
-                      Text(
-                        '${NumberFormat('#,##0').format(cost)} USD',
-                        style: _s(
-                          Ucs.t24(color: utility.color, w: FontWeight.w700)
-                              .copyWith(fontSize: _usdSize, height: 1.1),
+                      // NG register cua xuong nay (chi khi > 0).
+                      if ((ngCount ?? 0) > 0) ...[
+                        SizedBox(height: 6 * s),
+                        Container(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 8 * s,
+                            vertical: 2 * s,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Ucs.warn.withValues(alpha: .9),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text.rich(
+                            TextSpan(
+                              children: [
+                                warningSpan(Ucs.bg, 11 * s),
+                                TextSpan(text: '$ngCount NG'),
+                              ],
+                            ),
+                            style: Ucs.t11(
+                              color: Ucs.bg,
+                              w: FontWeight.w700,
+                            ).copyWith(fontSize: 11 * s),
+                          ),
                         ),
-                      ),
-                    // % thay doi: chip nen toi + mui ten, chu to hon (truoc
-                    // day chu 13 tran tren anh -> kho doc).
-                    if (reading.deltaLabel != null) ...[
-                      SizedBox(height: 4 * s),
-                      _DeltaChip(
-                        label: reading.deltaLabel!,
-                        delta: delta,
-                        color: deltaColor,
-                        scale: s,
-                      ),
+                      ],
+                      // Chi bao khi co van de (Near limit / No data).
+                      if (status != ZoneStatus.normal) ...[
+                        SizedBox(height: 6 * s),
+                        Container(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 8 * s,
+                            vertical: 2 * s,
+                          ),
+                          decoration: BoxDecoration(
+                            color: status.color.withValues(alpha: .9),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            status.label,
+                            style: Ucs.t11(
+                              color: Ucs.bg,
+                              w: FontWeight.w700,
+                            ).copyWith(fontSize: 11 * s),
+                          ),
+                        ),
+                      ],
                     ],
-                    // NG register cua xuong nay (chi khi > 0).
-                    if ((ngCount ?? 0) > 0) ...[
-                      SizedBox(height: 6 * s),
-                      Container(
-                        padding: EdgeInsets.symmetric(horizontal: 8 * s, vertical: 2 * s),
-                        decoration: BoxDecoration(
-                          color: Ucs.warn.withValues(alpha: .9),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          '⚠ $ngCount NG',
-                          style: Ucs.t11(color: Ucs.bg, w: FontWeight.w700)
-                              .copyWith(fontSize: 11 * s),
-                        ),
-                      ),
-                    ],
-                    // Chi bao khi co van de (Near limit / No data).
-                    if (status != ZoneStatus.normal) ...[
-                      SizedBox(height: 6 * s),
-                      Container(
-                        padding: EdgeInsets.symmetric(horizontal: 8 * s, vertical: 2 * s),
-                        decoration: BoxDecoration(
-                          color: status.color.withValues(alpha: .9),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          status.label,
-                          style: Ucs.t11(color: Ucs.bg, w: FontWeight.w700)
-                              .copyWith(fontSize: 11 * s),
-                        ),
-                      ),
-                    ],
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -846,7 +1004,10 @@ class _DeltaChip extends StatelessWidget {
         : (d > 0 ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded);
 
     return Container(
-      padding: EdgeInsets.symmetric(horizontal: size * .5, vertical: size * .18),
+      padding: EdgeInsets.symmetric(
+        horizontal: size * .5,
+        vertical: size * .18,
+      ),
       decoration: BoxDecoration(
         color: Ucs.bg.withValues(alpha: .82),
         borderRadius: BorderRadius.circular(999),
@@ -861,10 +1022,10 @@ class _DeltaChip extends StatelessWidget {
           ],
           Text(
             label,
-            style: Ucs.t15(color: color, w: FontWeight.w700).copyWith(
-              fontSize: size,
-              height: 1.15,
-            ),
+            style: Ucs.t15(
+              color: color,
+              w: FontWeight.w700,
+            ).copyWith(fontSize: size, height: 1.15),
           ),
         ],
       ),
@@ -880,7 +1041,11 @@ class _PaintedLetter extends StatelessWidget {
   final Color color;
   final double size;
 
-  const _PaintedLetter({required this.letter, required this.color, required this.size});
+  const _PaintedLetter({
+    required this.letter,
+    required this.color,
+    required this.size,
+  });
 
   TextStyle _style({Color? fill, Paint? stroke}) => TextStyle(
     fontFamily: Ucs.fontFamily,
@@ -902,31 +1067,41 @@ class _PaintedLetter extends StatelessWidget {
   Widget build(BuildContext context) {
     final depth = (size / 60).clamp(1.0, 2.5); // do sau ranh khac
 
-    Widget copy(Color c, Offset offset, {bool stroke = false}) => Transform.translate(
-      offset: offset,
-      child: Text(
-        letter,
-        style: stroke
-            ? _style(
-                stroke: Paint()
-                  ..style = PaintingStyle.stroke
-                  ..strokeWidth = (size / 45).clamp(1.0, 2.5)
-                  ..strokeJoin = StrokeJoin.round
-                  ..color = c,
-              )
-            : _style(fill: c),
-      ),
-    );
+    Widget copy(Color c, Offset offset, {bool stroke = false}) =>
+        Transform.translate(
+          offset: offset,
+          child: Text(
+            letter,
+            style: stroke
+                ? _style(
+                    stroke: Paint()
+                      ..style = PaintingStyle.stroke
+                      ..strokeWidth = (size / 45).clamp(1.0, 2.5)
+                      ..strokeJoin = StrokeJoin.round
+                      ..color = c,
+                  )
+                : _style(fill: c),
+          ),
+        );
 
     return Stack(
       children: [
         // Ranh khac: sang tren-trai, toi duoi-phai -> chu "lom" vao mai.
-        copy(Colors.white.withValues(alpha: _lightAlpha), Offset(-depth, -depth)),
-        copy(Colors.black.withValues(alpha: _shadowAlpha), Offset(depth, depth)),
+        copy(
+          Colors.white.withValues(alpha: _lightAlpha),
+          Offset(-depth, -depth),
+        ),
+        copy(
+          Colors.black.withValues(alpha: _shadowAlpha),
+          Offset(depth, depth),
+        ),
         // Mat chu: ruot gan trong suot + vien manh (dang chon: mau utility).
         copy(color.withValues(alpha: _fillAlpha), Offset.zero),
-        copy(color.withValues(alpha: _strokeAlpha + (color == Ucs.text ? 0 : .25)), Offset.zero,
-            stroke: true),
+        copy(
+          color.withValues(alpha: _strokeAlpha + (color == Ucs.text ? 0 : .25)),
+          Offset.zero,
+          stroke: true,
+        ),
       ],
     );
   }
@@ -997,7 +1172,8 @@ class _RankPanel extends StatelessWidget {
 
   String get _caption => switch (utility) {
     UtilityKind.elec => 'SHARE OF KVH · MTD',
-    UtilityKind.water => 'WATER TEMP NOW · LIMIT ${UtilityLimits.text(UtilityLimits.waterTemp)} °C',
+    UtilityKind.water =>
+      'WATER TEMP NOW · LIMIT ${UtilityLimits.text(UtilityLimits.waterTemp)} °C',
     UtilityKind.air =>
       'AIR PRESSURE NOW · LIMIT ${UtilityLimits.text(UtilityLimits.now(UtilityKind.air))} kg/cm²',
   };
@@ -1011,18 +1187,23 @@ class _RankPanel extends StatelessWidget {
     final solarAb = _sharedAb(solar[FactoryId.a], solar[FactoryId.b]);
     final solarC = solar[FactoryId.c];
     final showSolar =
-        utility == UtilityKind.elec && ((solarAb ?? 0) > 0 || (solarC ?? 0) > 0);
+        utility == UtilityKind.elec &&
+        ((solarAb ?? 0) > 0 || (solarC ?? 0) > 0);
 
     final rows = FactoryId.values.toList()
-      ..sort((a, b) => (values[b] ?? double.negativeInfinity)
-          .compareTo(values[a] ?? double.negativeInfinity));
+      ..sort(
+        (a, b) => (values[b] ?? double.negativeInfinity).compareTo(
+          values[a] ?? double.negativeInfinity,
+        ),
+      );
 
     double fraction(double v) {
       final double f = switch (utility) {
         UtilityKind.elec => total <= 0 ? 0.0 : v / total,
         UtilityKind.water =>
           (v - UtilityLimits.waterIntensityLow) /
-              (UtilityLimits.waterIntensityHigh - UtilityLimits.waterIntensityLow),
+              (UtilityLimits.waterIntensityHigh -
+                  UtilityLimits.waterIntensityLow),
         UtilityKind.air => maxV <= 0 ? 0.0 : v / maxV,
       };
       return f.clamp(0.0, 1.0);
@@ -1078,27 +1259,30 @@ class _RankPanel extends StatelessWidget {
     required double? solarC,
   }) {
     return utility == UtilityKind.elec
-          ? _EnergyMix(
-              grid: values,
-              selected: selected,
-              solarAb: showSolar ? solarAb : null,
-              solarC: showSolar ? solarC : null,
-            )
-          : Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  _caption,
-                  style: Ucs.t13(color: Ucs.muted, w: FontWeight.w600).copyWith(letterSpacing: .6),
-                ),
-                const SizedBox(height: 10),
-                for (final f in rows) ...[
-                  _rankRow(f, values[f], fraction, barColor, total),
-                  if (f != rows.last) const SizedBox(height: 8),
-                ],
+        ? _EnergyMix(
+            grid: values,
+            selected: selected,
+            solarAb: showSolar ? solarAb : null,
+            solarC: showSolar ? solarC : null,
+          )
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                _caption,
+                style: Ucs.t13(
+                  color: Ucs.muted,
+                  w: FontWeight.w600,
+                ).copyWith(letterSpacing: .6),
+              ),
+              const SizedBox(height: 10),
+              for (final f in rows) ...[
+                _rankRow(f, values[f], fraction, barColor, total),
+                if (f != rows.last) const SizedBox(height: 8),
               ],
-            );
+            ],
+          );
   }
 
   /// A + B dung chung 1 he solar. Neu daily A va B tra cung mot so (BE gan
@@ -1129,11 +1313,16 @@ class _RankPanel extends StatelessWidget {
           decoration: BoxDecoration(
             color: isSel ? utility.color : Colors.transparent,
             borderRadius: BorderRadius.circular(5),
-            border: Border.all(color: isSel ? utility.color : Ucs.muted.withValues(alpha: .6)),
+            border: Border.all(
+              color: isSel ? utility.color : Ucs.muted.withValues(alpha: .6),
+            ),
           ),
           child: Text(
             f.name.toUpperCase(),
-            style: Ucs.t13(color: isSel ? Ucs.bg : Ucs.text, w: FontWeight.w700),
+            style: Ucs.t13(
+              color: isSel ? Ucs.bg : Ucs.text,
+              w: FontWeight.w700,
+            ),
           ),
         ),
         const SizedBox(width: 10),
@@ -1164,7 +1353,8 @@ class _RankPanel extends StatelessWidget {
             TextSpan(
               children: [
                 TextSpan(text: _num(v, utility), style: Ucs.t15()),
-                if (v != null) TextSpan(text: ' ${utility.unit}', style: Ucs.t11()),
+                if (v != null)
+                  TextSpan(text: ' ${utility.unit}', style: Ucs.t11()),
               ],
             ),
             textAlign: TextAlign.right,
@@ -1262,18 +1452,24 @@ class _EnergyMix extends StatelessWidget {
             return _Segment(
               flex: flexOf(v, gridTotal),
               color: Ucs.elec.withValues(alpha: alpha),
-              tooltip: '${f.label}: ${formatNumber(v)} kWh grid (${pct(v, gridTotal)} of KVH)',
+              tooltip:
+                  '${f.label}: ${formatNumber(v)} kWh grid (${pct(v, gridTotal)} of KVH)',
               child: Text.rich(
                 TextSpan(
                   children: [
                     TextSpan(
                       text: f.name.toUpperCase(),
-                      style: Ucs.t15(color: onBright ? Ucs.bg : Ucs.text, w: FontWeight.w700),
+                      style: Ucs.t15(
+                        color: onBright ? Ucs.bg : Ucs.text,
+                        w: FontWeight.w700,
+                      ),
                     ),
                     TextSpan(
                       text: '  ${pct(v, gridTotal)}',
                       style: Ucs.t13(
-                        color: onBright ? Ucs.bg.withValues(alpha: .8) : Ucs.text,
+                        color: onBright
+                            ? Ucs.bg.withValues(alpha: .8)
+                            : Ucs.text,
                         w: FontWeight.w600,
                       ),
                     ),
@@ -1318,7 +1514,10 @@ class _EnergyMix extends StatelessWidget {
             Expanded(
               child: Text(
                 'ENERGY MIX · MTD',
-                style: Ucs.t13(color: Ucs.muted, w: FontWeight.w600).copyWith(letterSpacing: .6),
+                style: Ucs.t13(
+                  color: Ucs.muted,
+                  w: FontWeight.w600,
+                ).copyWith(letterSpacing: .6),
               ),
             ),
             Text(used <= 0 ? '—' : compactAxis(used), style: Ucs.t18()),
@@ -1343,7 +1542,8 @@ class _EnergyMix extends StatelessWidget {
             children: [
               if (ab > 0) solarLegend(Ucs.solar, 'A + B', 'shared', ab),
               const Spacer(),
-              if (c > 0) solarLegend(Ucs.solar.withValues(alpha: .5), 'C', null, c),
+              if (c > 0)
+                solarLegend(Ucs.solar.withValues(alpha: .5), 'C', null, c),
               Text(' kWh', style: Ucs.t11()),
             ],
           ),
@@ -1382,7 +1582,8 @@ class _SolarCoverage extends StatelessWidget {
     final p = coverage * 100;
 
     return Tooltip(
-      message: 'Solar covers ${p.toStringAsFixed(1)}% of KVH electricity this month'
+      message:
+          'Solar covers ${p.toStringAsFixed(1)}% of KVH electricity this month'
           '\n${formatNumber(solarKwh)} kWh solar + ${formatNumber(gridKwh)} kWh grid'
           '\nFAC A and FAC B share one solar system',
       child: Column(
@@ -1397,14 +1598,20 @@ class _SolarCoverage extends StatelessWidget {
               Expanded(
                 child: Text(
                   'SOLAR COVERAGE',
-                  style: Ucs.t13(color: Ucs.muted, w: FontWeight.w600).copyWith(letterSpacing: .6),
+                  style: Ucs.t13(
+                    color: Ucs.muted,
+                    w: FontWeight.w600,
+                  ).copyWith(letterSpacing: .6),
                 ),
               ),
               Text(
                 p.toStringAsFixed(p < 10 ? 1 : 0),
                 style: Ucs.t24(color: Ucs.solar).copyWith(height: 1),
               ),
-              Text('%', style: Ucs.t13(color: Ucs.solar, w: FontWeight.w600)),
+              Text(
+                '%',
+                style: Ucs.t13(color: Ucs.solar, w: FontWeight.w600),
+              ),
             ],
           ),
           const SizedBox(height: 8),
@@ -1420,10 +1627,16 @@ class _SolarCoverage extends StatelessWidget {
           const SizedBox(height: 6),
           Row(
             children: [
-              Text(formatNumber(solarKwh), style: Ucs.t13(color: Ucs.solar, w: FontWeight.w600)),
+              Text(
+                formatNumber(solarKwh),
+                style: Ucs.t13(color: Ucs.solar, w: FontWeight.w600),
+              ),
               Text(' kWh solar', style: Ucs.t11()),
               const Spacer(),
-              Text(formatNumber(gridKwh), style: Ucs.t13(color: Ucs.elec, w: FontWeight.w600)),
+              Text(
+                formatNumber(gridKwh),
+                style: Ucs.t13(color: Ucs.elec, w: FontWeight.w600),
+              ),
               Text(' kWh grid', style: Ucs.t11()),
             ],
           ),
@@ -1480,7 +1693,9 @@ class _CoveragePainter extends CustomPainter {
     canvas.drawRRect(
       RRect.fromRectAndRadius(fillRect, r),
       Paint()
-        ..shader = const LinearGradient(colors: Ucs.solarGradient).createShader(fillRect),
+        ..shader = const LinearGradient(
+          colors: Ucs.solarGradient,
+        ).createShader(fillRect),
     );
 
     // Cham sang o dau fill.
@@ -1632,7 +1847,7 @@ class _Dock extends StatelessWidget {
                 ),
               ),
               child: Text(
-                'Open ${factory!.label} →',
+                'Open ${factory!.label} ›',
                 style: Ucs.t13(color: utility.color, w: FontWeight.w600),
               ),
             ),
@@ -1710,25 +1925,56 @@ class _SiteFooter extends StatelessWidget {
   Widget _cell(FactoryId f) {
     final w = water[f];
     final n = ng?[f];
-    final nearLimit = w != null &&
+    final nearLimit =
+        w != null &&
         w >=
             UtilityLimits.primary(UtilityKind.water, f.facId)! -
                 UtilityLimits.waterNearBandOf(f.facId);
     final hasNg = (n ?? 0) > 0;
+    final waterBreached =
+        w != null &&
+        UtilityLimits.bounds(UtilityKind.water, f.facId).breached(w);
 
-    final statusColor = nearLimit || hasNg
+    final statusColor = waterBreached
+        ? Ucs.limit
+        : nearLimit || hasNg
         ? Ucs.warn
         : (w == null && kwh[f] == null ? Ucs.muted : Ucs.good);
 
-    // Chi so khong trung voi so tren mai: (nhan, so, don vi, mau).
-    final stats = <(String, String, String, Color)>[
+    // Chi so khong trung voi so tren mai: (nhan, so, don vi, mau so, mau
+    // nhan). So = trang thai (vuot do / gan cam), nhan nho = mau loai.
+    final stats = <(String, String, String, Color, Color)>[
       if (utility != UtilityKind.elec)
-        ('Elec MTD', kwh[f] == null ? '—' : formatNumber(kwh[f]), 'kWh', Ucs.text),
+        (
+          'Elec MTD',
+          kwh[f] == null ? '—' : formatNumber(kwh[f]),
+          'kWh',
+          Ucs.text,
+          UtilityKind.elec.color,
+        ),
       if (utility != UtilityKind.water)
-        ('Water', w == null ? '—' : w.toStringAsFixed(1), '°C', nearLimit ? Ucs.warn : Ucs.text),
+        (
+          'Water',
+          w == null ? '—' : w.toStringAsFixed(1),
+          '°C',
+          UtilityLimits.valueColor(UtilityKind.water, w, f.facId),
+          UtilityKind.water.color,
+        ),
       if (utility != UtilityKind.air)
-        ('Air', air[f] == null ? '—' : air[f]!.toStringAsFixed(2), 'kg/cm²', Ucs.text),
-      ('NG', n == null ? '—' : '$n', '', hasNg ? Ucs.warn : Ucs.text),
+        (
+          'Air',
+          air[f] == null ? '—' : air[f]!.toStringAsFixed(2),
+          'kg/cm²',
+          UtilityLimits.valueColor(UtilityKind.air, air[f], f.facId),
+          UtilityKind.air.color,
+        ),
+      (
+        'NG',
+        n == null ? '—' : '$n',
+        '',
+        hasNg ? Ucs.warn : Ucs.text,
+        Ucs.muted,
+      ),
     ];
 
     return Material(
@@ -1749,23 +1995,36 @@ class _SiteFooter extends StatelessWidget {
                   Container(
                     width: 8,
                     height: 8,
-                    decoration: BoxDecoration(color: statusColor, shape: BoxShape.circle),
+                    decoration: BoxDecoration(
+                      color: statusColor,
+                      shape: BoxShape.circle,
+                    ),
                   ),
                   const Spacer(),
-                  const Icon(Icons.chevron_right_rounded, size: 18, color: Ucs.muted),
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    size: 18,
+                    color: Ucs.muted,
+                  ),
                 ],
               ),
               const SizedBox(height: 4),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  for (final (label, value, unit, color) in stats)
+                  for (final (label, value, unit, color, labelColor) in stats)
                     Expanded(
                       flex: label == 'NG' ? 2 : 4,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(label, style: Ucs.t13(color: Ucs.muted)),
+                          Text(
+                            label,
+                            style: Ucs.t13(
+                              color: labelColor,
+                              w: FontWeight.w600,
+                            ),
+                          ),
                           // So lon (18) + don vi nho: FittedBox thu nho khi o hep.
                           FittedBox(
                             fit: BoxFit.scaleDown,
@@ -1773,7 +2032,10 @@ class _SiteFooter extends StatelessWidget {
                             child: Text.rich(
                               TextSpan(
                                 children: [
-                                  TextSpan(text: value, style: Ucs.t18(color: color)),
+                                  TextSpan(
+                                    text: value,
+                                    style: Ucs.t18(color: color),
+                                  ),
                                   if (unit.isNotEmpty && value != '—')
                                     TextSpan(text: ' $unit', style: Ucs.t11()),
                                 ],
@@ -1827,7 +2089,9 @@ class _ElecTable extends StatelessWidget {
     );
 
     Widget diffCell(double? cur, double? prev) {
-      if (cur == null || prev == null) return cell('—', style: Ucs.t13(color: Ucs.muted));
+      if (cur == null || prev == null) {
+        return cell('—', style: Ucs.t13(color: Ucs.muted));
+      }
       final d = cur - prev;
       return cell(
         '${d >= 0 ? '+' : '−'}${formatNumber(d.abs())}',
@@ -1854,8 +2118,14 @@ class _ElecTable extends StatelessWidget {
           children: [
             const SizedBox(width: 36),
             // Ten thang that thay cho "Current / Prev month".
-            cell('${monthNameShort(monthKey)} (MTD)', style: Ucs.t11(color: Ucs.text)),
-            cell('${monthNameShort(prevMonthKey(monthKey))} total', style: Ucs.t11()),
+            cell(
+              '${monthNameShort(monthKey)} (MTD)',
+              style: Ucs.t11(color: Ucs.text),
+            ),
+            cell(
+              '${monthNameShort(prevMonthKey(monthKey))} total',
+              style: Ucs.t11(),
+            ),
             cell('Diff', style: Ucs.t11()),
           ],
         ),
@@ -1891,7 +2161,8 @@ class _NowVsLimit extends StatelessWidget {
     final limit = UtilityLimits.primary(utility, facId);
     final headroom = now == null || limit == null ? null : limit - now!;
 
-    final near = utility == UtilityKind.water &&
+    final near =
+        utility == UtilityKind.water &&
         headroom != null &&
         headroom <= UtilityLimits.waterNearBandOf(facId);
 
@@ -1900,7 +2171,9 @@ class _NowVsLimit extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          isSite && utility == UtilityKind.water ? 'Hottest factory vs limit' : 'Now vs limit',
+          isSite && utility == UtilityKind.water
+              ? 'Hottest factory vs limit'
+              : 'Now vs limit',
           style: Ucs.t11(),
         ),
         const SizedBox(height: 4),
@@ -1908,10 +2181,15 @@ class _NowVsLimit extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.baseline,
           textBaseline: TextBaseline.alphabetic,
           children: [
-            Text('${_num(now, utility)} ${utility.unit}', style: Ucs.t18(color: near ? Ucs.warn : Ucs.text)),
+            Text(
+              '${_num(now, utility)} ${utility.unit}',
+              style: Ucs.t18(color: near ? Ucs.warn : Ucs.text),
+            ),
             const SizedBox(width: 8),
             Text(
-              limit == null ? '/ no limit' : '/ ${_num(limit, utility)} ${utility.unit}',
+              limit == null
+                  ? '/ no limit'
+                  : '/ ${_num(limit, utility)} ${utility.unit}',
               style: Ucs.t13(color: Ucs.limit),
             ),
           ],
@@ -1923,7 +2201,9 @@ class _NowVsLimit extends StatelessWidget {
               : headroom >= 0
               ? '${_num(headroom, utility)} below limit'
               : '${_num(-headroom, utility)} over limit',
-          style: Ucs.t11(color: near || (headroom ?? 1) < 0 ? Ucs.warn : Ucs.muted),
+          style: Ucs.t11(
+            color: near || (headroom ?? 1) < 0 ? Ucs.warn : Ucs.muted,
+          ),
         ),
       ],
     );
@@ -1947,16 +2227,17 @@ class _MiniFacts extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget line(String label, String value, {Color color = Ucs.text}) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 1),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SizedBox(width: 74, child: Text(label, style: Ucs.t11())),
-          Text(value, style: Ucs.t13(color: color)),
-        ],
-      ),
-    );
+    Widget line(String label, String value, {Color color = Ucs.text}) =>
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 1),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(width: 74, child: Text(label, style: Ucs.t11())),
+              Text(value, style: Ucs.t13(color: color)),
+            ],
+          ),
+        );
 
     final ng = ngRegisters;
 
@@ -1964,11 +2245,18 @@ class _MiniFacts extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.center,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        line(isSite ? 'Water max' : 'Water now', '${_num(waterNow, UtilityKind.water)} °C'),
+        line(
+          isSite ? 'Water max' : 'Water now',
+          '${_num(waterNow, UtilityKind.water)} °C',
+        ),
         line('Air now', '${_num(airNow, UtilityKind.air)} kg/cm²'),
         // TODO(api): NG theo fac lay tu truong `fac` cua signal-health matrix;
         // khong khop fac nao -> "—".
-        line('NG registers', ng == null ? '—' : '$ng', color: (ng ?? 0) > 0 ? Ucs.warn : Ucs.text),
+        line(
+          'NG registers',
+          ng == null ? '—' : '$ng',
+          color: (ng ?? 0) > 0 ? Ucs.warn : Ucs.text,
+        ),
       ],
     );
   }

@@ -6,6 +6,7 @@ import 'package:syncfusion_flutter_charts/charts.dart';
 import 'axis_planner.dart';
 import 'chart_config.dart';
 import 'signal_thresholds.dart';
+import '../widgets/glyph_spans.dart';
 import 'value_format.dart';
 
 /// Mau duong / nhan nguong khong co level (nguong don cu).
@@ -88,15 +89,16 @@ Widget withOffscaleThresholds(Widget chart, AxisPlan axis, String? unit) {
       if (!line.isHigh) line,
   ]..sort((a, b) => b.value.compareTo(a.value));
 
-  Widget labels(List<AxisThreshold> lines, String arrow) {
+  Widget labels(List<AxisThreshold> lines) {
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
         for (final line in lines)
           _OffscaleLabel(
+            isHigh: line.isHigh,
             text:
-                '$arrow ${line.isHigh ? 'High' : 'Low'} '
+                '${line.isHigh ? 'High' : 'Low'} '
                 '${formatWithUnit(line.value, unit, decimals: axis.decimals)}',
             color: thresholdColor(line),
           ),
@@ -111,19 +113,24 @@ Widget withOffscaleThresholds(Widget chart, AxisPlan axis, String? unit) {
     children: [
       chart,
       if (high.isNotEmpty)
-        Positioned(top: 2, right: 8, child: labels(high, '▲')),
+        Positioned(top: 2, right: 8, child: labels(high)),
       if (low.isNotEmpty)
-        Positioned(bottom: 22, right: 8, child: labels(low, '▼')),
+        Positioned(bottom: 22, right: 8, child: labels(low)),
     ],
   );
 }
 
 /// Nhan nen toi: doc duoc ca khi de len duong / luoi cua chart.
 class _OffscaleLabel extends StatelessWidget {
+  final bool isHigh;
   final String text;
   final Color color;
 
-  const _OffscaleLabel({required this.text, required this.color});
+  const _OffscaleLabel({
+    required this.isHigh,
+    required this.text,
+    required this.color,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -136,8 +143,10 @@ class _OffscaleLabel extends StatelessWidget {
           borderRadius: BorderRadius.circular(4),
           border: Border.all(color: color.withValues(alpha: .45)),
         ),
-        child: Text(
-          text,
+        child: Text.rich(
+          TextSpan(
+            children: [arrowSpan(isHigh, color, 9.5), TextSpan(text: text)],
+          ),
           maxLines: 1,
           style: TextStyle(
             color: color,
@@ -245,9 +254,9 @@ Color thresholdProximityColor(
   return near ? kThresholdLevel2Color : _thresholdNormalColor;
 }
 
-/// "▲ High 60 °C" / "▼ Low 198 V".
+/// "High 60 °C" / "Low 198 V" (mui ten ▲ / ▼: [arrowSpan]).
 String thresholdSideLabel(SignalThreshold line, String? unit, int decimals) {
-  return '${line.isHigh ? '▲ High' : '▼ Low'} '
+  return '${line.isHigh ? 'High' : 'Low'} '
       '${formatWithUnit(line.value, unit, decimals: decimals)}';
 }
 
@@ -294,8 +303,13 @@ class ThresholdChip extends StatelessWidget {
         borderRadius: BorderRadius.circular(999),
         border: Border.all(color: color.withValues(alpha: .38)),
       ),
-      child: Text(
-        text,
+      child: Text.rich(
+        TextSpan(
+          children: [
+            arrowSpan(match.line.isHigh, color, 10),
+            TextSpan(text: text),
+          ],
+        ),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: TextStyle(

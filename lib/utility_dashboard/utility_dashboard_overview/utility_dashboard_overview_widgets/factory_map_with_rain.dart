@@ -13,11 +13,17 @@ class FactoryMapWithRain extends StatelessWidget {
   /// false: an badge dong ho / thoi tiet tren ban do (MAIN hien o header).
   final bool showWeatherInfo;
 
-  final void Function(WeatherData? weather, bool unavailable)?
-  onWeatherChanged;
+  final void Function(WeatherData? weather, bool unavailable)? onWeatherChanged;
 
   /// Bo goc + bong (giao dien cu). MAIN moi tu ve khung card.
   final bool decorated;
+
+  /// Vien phat sang quanh nha may: mat na trang (alpha) ngay / dem, to bang
+  /// [glowColor] (mau utility dang chon). null = khong ve (anh goc da co
+  /// vien cyan san).
+  final String? dayGlowUrl;
+  final String? nightGlowUrl;
+  final Color? glowColor;
 
   const FactoryMapWithRain({
     super.key,
@@ -27,11 +33,15 @@ class FactoryMapWithRain extends StatelessWidget {
     this.showWeatherInfo = true,
     this.onWeatherChanged,
     this.decorated = true,
+    this.dayGlowUrl,
+    this.nightGlowUrl,
+    this.glowColor,
   });
 
   @override
   Widget build(BuildContext context) {
     final weatherService = WeatherApiService();
+    final glowColor = this.glowColor;
 
     final image = ApiControlledRainImage(
       isActive: isActive,
@@ -41,8 +51,35 @@ class FactoryMapWithRain extends StatelessWidget {
       fit: BoxFit.cover,
       showWeatherInfo: showWeatherInfo,
       onWeatherChanged: onWeatherChanged,
-      sceneLayerBuilder: (context, isDay) =>
-          FactoryTrafficLayer(isActive: isActive, isDay: isDay, fit: BoxFit.cover),
+      sceneLayerBuilder: (context, isDay) {
+        final traffic = FactoryTrafficLayer(
+          isActive: isActive,
+          isDay: isDay,
+          fit: BoxFit.cover,
+        );
+        final glowUrl = isDay ? dayGlowUrl : (nightGlowUrl ?? dayGlowUrl);
+        if (glowColor == null || glowUrl == null) return traffic;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            // Doi utility: mau vien chuyen muot.
+            TweenAnimationBuilder<Color?>(
+              tween: ColorTween(end: glowColor),
+              duration: const Duration(milliseconds: 450),
+              builder: (context, color, _) => Image.asset(
+                glowUrl,
+                fit: BoxFit.cover,
+                width: double.infinity,
+                height: double.infinity,
+                color: color,
+                colorBlendMode: BlendMode.srcIn,
+                gaplessPlayback: true,
+              ),
+            ),
+            traffic,
+          ],
+        );
+      },
     );
 
     if (!decorated) return SizedBox.expand(child: image);

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../../shared/charts/value_format.dart';
 import '../../../utility_dashboard_overview/main_layout/ucs_tokens.dart';
 import '../model/power_usage.dart';
 import '../model/purpose_catalog.dart';
@@ -61,11 +62,20 @@ class _PurposeTableCardState extends State<PurposeTableCard> {
     PowerPeriod.month => 'this month vs last month',
   };
 
-  String get _valuesHeader => switch (widget.period) {
-    PowerPeriod.day => 'Today / yest.',
-    PowerPeriod.week => 'This wk / last',
-    PowerPeriod.month => 'This mo / last',
-  };
+  /// (ky nay, ky truoc) cho header cot so: ngay that ('Dec 4', 'Dec 3')
+  /// neu ngan, khong thi nhan chung (tuan / thang dai qua).
+  (String, String) get _valuesHeader {
+    final d = widget.data;
+    final cur = formatPlantRange(d.from, d.to);
+    final prev = formatPlantRange(d.prevFrom, d.prevTo);
+    bool short(String s) => s != kMissingValue && s.length <= 8;
+    if (short(cur) && short(prev)) return (cur, prev);
+    return switch (widget.period) {
+      PowerPeriod.day => ('Today', 'Yesterday'),
+      PowerPeriod.week => ('This week', 'Last week'),
+      PowerPeriod.month => ('This month', 'Last month'),
+    };
+  }
 
   /// Co cay fac -> meter thi cho mo chi tiet.
   bool _hasDetail(PurposeRowData row) =>
@@ -174,7 +184,9 @@ class _Notice extends StatelessWidget {
 }
 
 class _HeaderRow extends StatelessWidget {
-  final String valuesHeader;
+  /// (ky nay, ky truoc): `DEC 4 / DEC 3 · kWh` - cung kieu dam / nhat voi
+  /// so trong dong (13,341 / 13,440).
+  final (String, String) valuesHeader;
   final _CompareMode mode;
 
   const _HeaderRow({required this.valuesHeader, required this.mode});
@@ -209,7 +221,29 @@ class _HeaderRow extends StatelessWidget {
       child: Row(
         children: [
           cell('Purpose', _flexPurpose),
-          cell('$valuesHeader kWh', _flexValues),
+          Expanded(
+            flex: _flexValues,
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(
+                    text: valuesHeader.$1.toUpperCase(),
+                    style: electricityCaps(color: Ucs.text),
+                  ),
+                  TextSpan(
+                    text: '  /  ${valuesHeader.$2.toUpperCase()}',
+                    style: electricityCaps(),
+                  ),
+                  TextSpan(
+                    text: '   kWh',
+                    style: Ucs.t11(color: Ucs.muted),
+                  ),
+                ],
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
           cell(
             mode == _CompareMode.volume ? 'Volume compared' : 'Change compared',
             _flexBars,
@@ -479,7 +513,8 @@ class _VolumeBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    double frac(double? v) => max <= 0 || v == null ? 0 : (v / max).clamp(0.0, 1.0);
+    double frac(double? v) =>
+        max <= 0 || v == null ? 0 : (v / max).clamp(0.0, 1.0);
 
     final cur = frac(current);
     final prev = frac(previous);
@@ -552,7 +587,8 @@ class _VolumeBar extends StatelessWidget {
     );
 
     return Tooltip(
-      message: 'Current ${fmtKwh(current)} kWh · previous ${fmtKwh(previous)} kWh'
+      message:
+          'Current ${fmtKwh(current)} kWh · previous ${fmtKwh(previous)} kWh'
           '${share == null ? '' : ' · ${fmtPct(share)} of grid'}',
       child: Row(
         children: [
@@ -840,7 +876,9 @@ class _PurposeDetail extends StatelessWidget {
         indent: 18,
         dotColor: facColor,
         title: facLabel,
-        subtitle: shareOfFac == null ? null : '${fmtPct(shareOfFac)} of $facLabel usage',
+        subtitle: shareOfFac == null
+            ? null
+            : '${fmtPct(shareOfFac)} of $facLabel usage',
         current: pf.kwh,
         previous: pf.prevKwh,
         changePct: pf.changePct,

@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:factory_utility_visualization/utility_dashboard/shared/widgets/glyph_spans.dart';
 import 'package:flutter/material.dart';
 
 import 'package:factory_utility_visualization/utility_dashboard/shared/charts/value_format.dart';
@@ -241,7 +242,6 @@ class ChangeBadge extends StatelessWidget {
         : pct < 0
         ? ElectricityColors.down
         : ElectricityColors.textDim;
-    final arrow = pct > 0 ? '▲' : (pct < 0 ? '▼' : '•');
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -249,8 +249,16 @@ class ChangeBadge extends StatelessWidget {
         color: color.withValues(alpha: .14),
         borderRadius: BorderRadius.circular(4),
       ),
-      child: Text(
-        '$arrow ${fmtPct(pct.abs())}${suffix == null ? '' : ' $suffix'}',
+      child: Text.rich(
+        TextSpan(
+          children: [
+            // ▲ / ▼ bang icon (Roboto khong co glyph); 0 -> '•'
+            if (pct != 0) arrowSpan(pct > 0, color, fontSize) else const TextSpan(text: '• '),
+            TextSpan(
+              text: '${fmtPct(pct.abs())}${suffix == null ? '' : ' $suffix'}',
+            ),
+          ],
+        ),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: TextStyle(

@@ -6,6 +6,7 @@ import '../../shared/network/request_retry.dart';
 import '../../shared/state/safe_change_notifier.dart';
 import '../api/utility_dashboard_overview_api.dart';
 import '../models/energy_monthly_summary.dart';
+import '../../shared/state/list_snapshot.dart';
 
 typedef MonthlySummaryKey = ({String facId, String month});
 
@@ -58,6 +59,16 @@ class MonthlySummaryStore extends ChangeNotifier with SafeChangeNotifier {
   bool hasLoaded(String facId, String month) {
     return _entries[keyOf(facId, month)]?.fetchedAt != null;
   }
+
+  /// Trang thai so sanh duoc (rows / loi / dang tai) cua [keys] (facId,
+  /// month) - dung voi `context.select`, xem [ListSnapshot].
+  ListSnapshot snapshotOf(Iterable<(String, String)> keys) => ListSnapshot([
+    for (final (facId, month) in keys) ...[
+      _entries[keyOf(facId, month)]?.rows,
+      _entries[keyOf(facId, month)]?.error,
+      _entries[keyOf(facId, month)]?.inFlight != null,
+    ],
+  ]);
 
   bool isLoading(String facId, String month) {
     return _entries[keyOf(facId, month)]?.inFlight != null;

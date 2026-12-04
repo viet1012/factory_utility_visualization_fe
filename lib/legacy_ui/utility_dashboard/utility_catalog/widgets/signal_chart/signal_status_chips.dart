@@ -101,7 +101,7 @@ class StatusSignalChip extends StatelessWidget {
               ? changes.length - _maxListedChanges
               : 0,
         ))
-          '${formatSignalTimestamp(time)}  →  $value',
+          '${formatSignalTimestamp(time)}  ›  $value',
       ],
     ].join('\n');
 

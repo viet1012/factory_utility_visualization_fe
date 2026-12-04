@@ -2,18 +2,23 @@ import 'package:flutter/material.dart';
 
 import '../shared/formatters/period_basis_formatter.dart';
 import '../shared/navigation/fade_indexed_stack.dart';
+import '../utility_dashboard_overview/main_layout/ucs_tokens.dart';
 import 'electric_consumption/electric_consumption_screen.dart';
 import 'electricity/electricity_screen.dart';
+import 'electricity/widgets/electricity_style.dart';
 
 /// Nhom tien ich tren thanh tab con: Electricity (2 goc nhin) | Water.
 enum MonitoringGroup {
-  electricity('Electricity', Icons.bolt_rounded),
-  water('Water', Icons.water_drop_outlined);
+  electricity('Electricity', Icons.bolt_rounded, Ucs.elec),
+  water('Water', Icons.water_drop_outlined, Ucs.water);
 
-  const MonitoringGroup(this.label, this.icon);
+  const MonitoringGroup(this.label, this.icon, this.color);
 
   final String label;
   final IconData icon;
+
+  /// Mau icon khi nhom / tab dang chon.
+  final Color color;
 }
 
 /// Thu tu enum = thu tu tren thanh tab va index cua IndexedStack.
@@ -114,9 +119,11 @@ class MonitoringScreen extends StatelessWidget {
   }
 }
 
-/// `⚡ ELECTRICITY [Live] [Bill period] │ [💧 Water]`: tab gom theo nhom
+/// `⚡ Electricity [Live] [Bill period] │ [💧 Water]`: tab gom theo nhom
 /// tien ich trong mot khung bo tron, gon (cao 30) de dat chung hang tieu de
-/// cua Water check.
+/// cua Water check. Cung kieu voi [SegmentToggle] (Day / Week / Month): nen
+/// track phang, tab chon = nen card + vien manh, khong gradient / glow (che
+/// do sang la smart invert nen hieu ung dam se rat nang).
 ///
 /// Nhom co nhieu tab hien nhan nhom (bam vao chon tab dau cua nhom); nhom
 /// mot tab chi hien nut cua tab do (kem icon nhom).
@@ -129,9 +136,6 @@ class MonitoringSubTabBar extends StatelessWidget {
     required this.selected,
     required this.onChanged,
   });
-
-  static const Color _track = Color(0xFF0B1A2B);
-  static const Color _border = Color(0xFF1C3550);
 
   @override
   Widget build(BuildContext context) {
@@ -148,9 +152,9 @@ class MonitoringSubTabBar extends StatelessWidget {
         children.add(
           Container(
             width: 1,
-            height: 18,
-            margin: const EdgeInsets.symmetric(horizontal: 6),
-            color: _border,
+            height: 16,
+            margin: const EdgeInsets.symmetric(horizontal: 4),
+            color: ElectricityColors.cardBorder,
           ),
         );
       }
@@ -182,9 +186,9 @@ class MonitoringSubTabBar extends StatelessWidget {
       height: 30,
       padding: const EdgeInsets.all(2),
       decoration: BoxDecoration(
-        color: _track,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: _border),
+        color: ElectricityColors.track,
+        borderRadius: BorderRadius.circular(Ucs.radiusControl),
+        border: Border.all(color: ElectricityColors.cardBorder),
       ),
       child: Row(mainAxisSize: MainAxisSize.min, children: children),
     );
@@ -204,8 +208,6 @@ class _GroupLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = active ? _SubTabPill.accent : _SubTabPill.dim;
-
     return InkWell(
       borderRadius: BorderRadius.circular(6),
       onTap: onTap,
@@ -214,16 +216,11 @@ class _GroupLabel extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(group.icon, size: 15, color: color),
+            Icon(group.icon, size: 14, color: active ? group.color : Ucs.muted),
             const SizedBox(width: 4),
             Text(
-              group.label.toUpperCase(),
-              style: TextStyle(
-                color: color,
-                fontSize: 10.5,
-                fontWeight: FontWeight.w800,
-                letterSpacing: .8,
-              ),
+              group.label,
+              style: Ucs.t11(color: Ucs.muted, w: FontWeight.w600),
             ),
           ],
         ),
@@ -245,13 +242,7 @@ class _SubTabPill extends StatefulWidget {
     required this.onTap,
   });
 
-  static const Color accent = Color(0xFF00CFFF);
-  static const Color dim = Color(0xFF8DA2B8);
-  static const Color _selectedTop = Color(0xFF25609A);
-  static const Color _selectedBottom = Color(0xFF173C63);
-  static const Color _text = Color(0xFFE6EEF7);
-
-  static const Duration _duration = Duration(milliseconds: 200);
+  static const Duration _duration = Duration(milliseconds: 180);
 
   @override
   State<_SubTabPill> createState() => _SubTabPillState();
@@ -270,81 +261,52 @@ class _SubTabPillState extends State<_SubTabPill> {
     final selected = widget.selected;
 
     final iconColor = selected
-        ? _SubTabPill.accent
-        : (_hover ? _SubTabPill._text : _SubTabPill.dim);
-    final textColor = selected || _hover ? _SubTabPill._text : _SubTabPill.dim;
+        ? tab.group.color
+        : (_hover ? Ucs.text : Ucs.muted);
+    final textColor = selected || _hover ? Ucs.text : Ucs.muted;
 
-    return Tooltip(
-      message: tab.hint,
-      waitDuration: const Duration(milliseconds: 500),
-      child: MouseRegion(
-        cursor: selected ? SystemMouseCursors.basic : SystemMouseCursors.click,
-        onEnter: (_) => _setHover(true),
-        onExit: (_) => _setHover(false),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: selected ? null : widget.onTap,
-          child: AnimatedContainer(
-            duration: _SubTabPill._duration,
-            curve: Curves.easeOutCubic,
-            // Cao full thanh tab (24px) thay vi chi bang chu.
-            height: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 11),
-            decoration: BoxDecoration(
-              // Gradient luon co 2 mau (trong suot khi khong chon) de
-              // AnimatedContainer noi suy muot giua 2 trang thai.
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: selected
-                    ? const [
-                        _SubTabPill._selectedTop,
-                        _SubTabPill._selectedBottom,
-                      ]
-                    : [
-                        Colors.white.withValues(alpha: _hover ? .07 : 0),
-                        Colors.white.withValues(alpha: _hover ? .04 : 0),
-                      ],
-              ),
-              borderRadius: BorderRadius.circular(6),
-              border: Border.all(
-                color: selected
-                    ? _SubTabPill.accent.withValues(alpha: .5)
-                    : Colors.transparent,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: _SubTabPill.accent.withValues(
-                    alpha: selected ? .22 : 0,
-                  ),
-                  blurRadius: 10,
-                ),
-              ],
+    // Khong tooltip: hint dai hay bi ket lai tren man khi chuyen tab.
+    return MouseRegion(
+      cursor: selected ? SystemMouseCursors.basic : SystemMouseCursors.click,
+      onEnter: (_) => _setHover(true),
+      onExit: (_) => _setHover(false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: selected ? null : widget.onTap,
+        child: AnimatedContainer(
+          duration: _SubTabPill._duration,
+          curve: Curves.easeOutCubic,
+          // Cao full thanh tab thay vi chi bang chu.
+          height: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(
+            color: selected
+                ? ElectricityColors.cardBg
+                : Colors.white.withValues(alpha: _hover ? .05 : 0),
+            borderRadius: BorderRadius.circular(6),
+            border: Border.all(
+              color: selected
+                  ? ElectricityColors.cardBorder
+                  : Colors.transparent,
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TweenAnimationBuilder<Color?>(
-                  tween: ColorTween(end: iconColor),
-                  duration: _SubTabPill._duration,
-                  builder: (_, color, __) => Icon(
-                    widget.showIcon ? tab.group.icon : tab.icon,
-                    size: 15,
-                    color: color,
-                  ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                widget.showIcon ? tab.group.icon : tab.icon,
+                size: 14,
+                color: iconColor,
+              ),
+              const SizedBox(width: 5),
+              Text(
+                tab.label,
+                style: Ucs.t13(
+                  color: textColor,
+                  w: selected ? FontWeight.w600 : FontWeight.w500,
                 ),
-                const SizedBox(width: 6),
-                AnimatedDefaultTextStyle(
-                  duration: _SubTabPill._duration,
-                  style: TextStyle(
-                    color: textColor,
-                    fontSize: 12.5,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                  ),
-                  child: Text(tab.label),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),

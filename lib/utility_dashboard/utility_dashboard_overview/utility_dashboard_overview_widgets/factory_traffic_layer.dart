@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:factory_utility_visualization/utility_dashboard/shared/motion/motion_controller.dart';
 
 /// Kích thước gốc của ảnh nền SPC2_AM.png / SPC2_AM_night.png.
 /// Mọi toạ độ làn đường bên dưới tính theo pixel của ảnh này,
@@ -68,24 +69,30 @@ class _FactoryTrafficLayerState extends State<FactoryTrafficLayer>
     _ticker = createTicker((elapsed) {
       _clock.value = _clockBase + elapsed.inMicroseconds / 1e6;
     });
-    if (widget.isActive) _ticker.start();
+    MotionController.instance.addListener(_syncTicker);
+    _syncTicker();
   }
 
-  @override
-  void didUpdateWidget(covariant FactoryTrafficLayer oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.isActive == widget.isActive) return;
-
-    if (widget.isActive) {
+  /// Xe chay chi khi man active + Motion Full; dung thi giu nguyen vi tri xe.
+  void _syncTicker() {
+    final run = widget.isActive && MotionController.instance.ambient;
+    if (run && !_ticker.isActive) {
       _ticker.start();
-    } else {
+    } else if (!run && _ticker.isActive) {
       _clockBase = _clock.value;
       _ticker.stop();
     }
   }
 
   @override
+  void didUpdateWidget(covariant FactoryTrafficLayer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.isActive != widget.isActive) _syncTicker();
+  }
+
+  @override
   void dispose() {
+    MotionController.instance.removeListener(_syncTicker);
     _ticker.dispose();
     _clock.dispose();
     _dayAtlas?.dispose();

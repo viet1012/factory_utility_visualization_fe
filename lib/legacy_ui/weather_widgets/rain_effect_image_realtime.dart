@@ -48,6 +48,9 @@ class ApiControlledRainImage extends StatefulWidget {
 
 class _ApiControlledRainImageState extends State<ApiControlledRainImage>
     with SingleTickerProviderStateMixin {
+  /// Id polling theo instance (xem PollingTaskIds.weather).
+  late final String _pollTaskId = PollingTaskIds.weather(this);
+
   late final AnimationController _rainController;
   final math.Random _random = math.Random();
 
@@ -85,12 +88,12 @@ class _ApiControlledRainImageState extends State<ApiControlledRainImage>
 
     _pollingCoordinator = context.read<PollingCoordinator>();
     _pollingCoordinator.register(
-      id: PollingTaskIds.mapWeather,
+      id: _pollTaskId,
       scope: PollingScope.map,
       interval: DashboardPollingIntervals.mapWeather,
       action: _fetchWeather,
     );
-    _pollingCoordinator.start(PollingTaskIds.mapWeather);
+    _pollingCoordinator.start(_pollTaskId);
 
     if (widget.isActive) {
       _fetchWeather();
@@ -221,8 +224,8 @@ class _ApiControlledRainImageState extends State<ApiControlledRainImage>
 
   @override
   void dispose() {
-    _pollingCoordinator.stop(PollingTaskIds.mapWeather);
-    _pollingCoordinator.unregister(PollingTaskIds.mapWeather);
+    _pollingCoordinator.stop(_pollTaskId);
+    _pollingCoordinator.unregister(_pollTaskId);
     _weatherRetryTimer?.cancel();
     _dayNight
       ..removeListener(_onDayNightChanged)

@@ -35,7 +35,9 @@ abstract final class ElectricityColors {
 
   /// Ten fac hien thi: `Fac_A` / `FAC-A` / `fac a` -> `Fac A`.
   static String label(String facId) {
-    final m = RegExp(r'^FAC[_\- ]?([A-Z])$').firstMatch(facId.trim().toUpperCase());
+    final m = RegExp(
+      r'^FAC[_\- ]?([A-Z])$',
+    ).firstMatch(facId.trim().toUpperCase());
     return m == null ? facId.replaceAll('_', ' ') : 'Fac ${m.group(1)}';
   }
 

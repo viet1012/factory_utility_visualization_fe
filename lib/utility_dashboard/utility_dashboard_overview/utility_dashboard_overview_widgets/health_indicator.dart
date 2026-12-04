@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../utility_dashboard_common/data_health.dart';
+import 'package:factory_utility_visualization/utility_dashboard/shared/motion/motion_controller.dart';
 
 class HealthIndicator extends StatefulWidget {
   final DataHealthResult result;
@@ -13,7 +14,7 @@ class HealthIndicator extends StatefulWidget {
 }
 
 class _HealthIndicatorState extends State<HealthIndicator>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, AmbientMotion {
   late final AnimationController _pulseCtrl;
   late final AnimationController _blinkCtrl;
 
@@ -34,6 +35,10 @@ class _HealthIndicatorState extends State<HealthIndicator>
     _syncAnim();
   }
 
+  // Motion doi -> chay / dung lai nhip OK.
+  @override
+  void onAmbientChanged() => _syncAnim();
+
   @override
   void didUpdateWidget(covariant HealthIndicator oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -48,7 +53,8 @@ class _HealthIndicatorState extends State<HealthIndicator>
     _blinkCtrl.stop();
 
     /// OK → pulse
-    if (widget.result.health == DataHealth.ok) {
+    // (nhip trang tri: chi khi Motion Full)
+    if (widget.result.health == DataHealth.ok && ambientAllowed) {
       _pulseCtrl.repeat(reverse: true);
     }
 

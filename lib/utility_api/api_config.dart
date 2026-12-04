@@ -12,3 +12,4 @@ const String apiBaseUrl = String.fromEnvironment(
   'API_BASE_URL',
   defaultValue: 'http://192.168.122.16:9093',
 );
+

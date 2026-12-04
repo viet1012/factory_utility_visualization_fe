@@ -68,7 +68,9 @@ class _PanelVm {
       state.data?.signals[plcAddress],
       status.state,
       status.boxHealth(box),
-      status.evaluatedAt,
+      // Chi dung khi FEED_DELAYED: luc feed binh thuong de null, khong thi
+      // moi lan danh gia lai feed (moc thoi gian moi) moi panel deu rebuild.
+      status.state == SeriesFeedState.feedDelayed ? status.evaluatedAt : null,
     );
   }
 
@@ -383,11 +385,10 @@ class _UtilityMinuteChartPanelState extends State<UtilityMinuteChartPanel> {
           : series.points.map(series.breachLevel);
     }
 
-    return Container(
+    return ScadaPanelSurface(
+      glow: _theme.line,
       width: widget.width,
       height: widget.height ?? 320,
-      decoration: _panelDecoration(_theme),
-      clipBehavior: Clip.hardEdge,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -415,35 +416,6 @@ class _UtilityMinuteChartPanelState extends State<UtilityMinuteChartPanel> {
           ),
         ],
       ),
-    );
-  }
-
-  BoxDecoration _panelDecoration(ChartTheme theme) {
-    return BoxDecoration(
-      borderRadius: BorderRadius.circular(20),
-      gradient: LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [
-          Colors.white.withValues(alpha: .06),
-          Colors.white.withValues(alpha: .02),
-        ],
-      ),
-      border: Border.all(color: theme.line.withValues(alpha: .18)),
-
-      // Giảm blur so với bản cũ để nhẹ GPU hơn.
-      boxShadow: [
-        BoxShadow(
-          color: theme.line.withValues(alpha: .18),
-          blurRadius: 10,
-          offset: const Offset(0, 4),
-        ),
-        BoxShadow(
-          color: Colors.black.withValues(alpha: .32),
-          blurRadius: 12,
-          offset: const Offset(0, 6),
-        ),
-      ],
     );
   }
 
@@ -611,10 +583,11 @@ class _UtilityMinuteChartPanelState extends State<UtilityMinuteChartPanel> {
                       latestValue,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
+                      // w700 (w900 qua bo loc dao o che do sang rat dam)
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 18,
-                        fontWeight: FontWeight.w900,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
@@ -632,7 +605,7 @@ class _UtilityMinuteChartPanelState extends State<UtilityMinuteChartPanel> {
                   style: TextStyle(
                     color: Colors.white.withValues(alpha: aged ? .42 : .62),
                     fontSize: 12,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
                     height: 1,
                   ),
                 ),

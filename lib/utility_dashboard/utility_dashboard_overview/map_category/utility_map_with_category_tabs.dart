@@ -1,4 +1,3 @@
-import 'dart:ui';
 
 import 'package:flutter/material.dart';
 
@@ -273,20 +272,18 @@ class _UtilityMapWithCategoryTabsState extends State<UtilityMapWithCategoryTabs>
       padding: const EdgeInsets.only(bottom: 10),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(22),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-          child: Container(
+        // Khong BackdropFilter (blur nen ban do moi frame rat ton GPU): nen
+        // ban trong suot dam hon de van doc ro tren anh.
+        child: Builder(
+          builder: (context) => Container(
             height: 42,
             padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(22),
-              gradient: LinearGradient(
+              gradient: const LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [
-                  Colors.white.withValues(alpha: .13),
-                  Colors.white.withValues(alpha: .045),
-                ],
+                colors: [Color(0xD9222B38), Color(0xCC111821)],
               ),
               border: Border.all(color: Colors.white.withValues(alpha: .18)),
               boxShadow: [

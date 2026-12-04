@@ -284,9 +284,8 @@ class _DailySignalChartCard extends StatelessWidget {
 
         return ScadaPanelFrame(
           color: theme.accent,
-          child: Container(
-            decoration: _dailyPanelDecoration(theme),
-            clipBehavior: Clip.hardEdge,
+          child: ScadaPanelSurface(
+            glow: theme.line,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -401,33 +400,6 @@ SignalChartSpec dailySpecOf(
 // ============================================================
 // HEADER
 // ============================================================
-BoxDecoration _dailyPanelDecoration(ChartTheme theme) {
-  return BoxDecoration(
-    borderRadius: BorderRadius.circular(20),
-    gradient: LinearGradient(
-      begin: Alignment.topCenter,
-      end: Alignment.bottomCenter,
-      colors: [
-        Colors.white.withValues(alpha: .06),
-        Colors.white.withValues(alpha: .02),
-      ],
-    ),
-    border: Border.all(color: theme.line.withValues(alpha: .18)),
-    boxShadow: [
-      BoxShadow(
-        color: theme.line.withValues(alpha: .18),
-        blurRadius: 10,
-        offset: const Offset(0, 4),
-      ),
-      BoxShadow(
-        color: Colors.black.withValues(alpha: .32),
-        blurRadius: 12,
-        offset: const Offset(0, 6),
-      ),
-    ],
-  );
-}
-
 class _DailyLatestInfoBar extends StatelessWidget {
   final DailyPoint? latestPoint;
   final String name;
@@ -486,7 +458,7 @@ class _DailyLatestInfoBar extends StatelessWidget {
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 17,
-                      fontWeight: FontWeight.w900,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
@@ -560,7 +532,7 @@ class _DailyLatestInfoBar extends StatelessWidget {
                 style: TextStyle(
                   color: color,
                   fontSize: 9,
-                  fontWeight: FontWeight.w900,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ),
@@ -1055,7 +1027,7 @@ class _DailySelectedPointPanel extends StatelessWidget {
                   color: color,
                   fontSize: 10,
                   height: 1,
-                  fontWeight: FontWeight.w900,
+                  fontWeight: FontWeight.w700,
                   letterSpacing: .7,
                 ),
               ),

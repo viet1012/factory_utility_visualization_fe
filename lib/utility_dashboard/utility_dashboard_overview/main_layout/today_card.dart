@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:syncfusion_flutter_charts/charts.dart';
 
 import '../models/utility_hourly_dashboard_response.dart' show HourlyTouBand, TouBand;
+import '../../shared/widgets/glyph_spans.dart';
 import 'overview_metrics.dart';
 import 'overview_series_store.dart';
 import 'trend_card.dart' show kWaterSeriesColors;
@@ -47,8 +48,10 @@ class TodayCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final store = context.watch<OverviewSeriesStore>();
     final keys = todayKeys(utility: utility, site: site);
+    // Chi rebuild (ve lai chart) khi cac key cua the doi.
+    context.select<OverviewSeriesStore, SeriesSnapshot>((s) => s.snapshotOf(keys));
+    final store = context.read<OverviewSeriesStore>();
     final hasData = keys.any(store.hasData);
     final loading = !hasData && keys.any(store.isLoading);
 
@@ -169,8 +172,9 @@ class _ElecToday extends StatelessWidget {
                   child: Text.rich(
                     TextSpan(
                       children: [
+                        arrowSpan(pct >= 0, pct > 0 ? Ucs.warn : Ucs.good, 13),
                         TextSpan(
-                          text: '${pct >= 0 ? '▲' : '▼'} ${pct.abs().toStringAsFixed(1)}%',
+                          text: '${pct.abs().toStringAsFixed(1)}%',
                           style: Ucs.t13(
                             color: pct > 0 ? Ucs.warn : Ucs.good,
                             w: FontWeight.w600,

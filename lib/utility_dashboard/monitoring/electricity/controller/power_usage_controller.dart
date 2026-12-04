@@ -28,7 +28,14 @@ class PowerUsageController extends ChangeNotifier with SafeChangeNotifier {
 
   PowerUsageResponse? get data => _data;
   String? get error => _error;
+
+  /// Dang tai do NGUOI DUNG (doi ky / ngay, retry): man mo + khoa thao tac.
+  /// Poll nen khi da co so KHONG bat co nay (khong nhay ca man moi lan poll).
   bool get loading => _loading;
+
+  /// Dang lam moi (ke ca poll nen): chi thanh tai 2px nghe, khong rebuild
+  /// ca man.
+  final ValueNotifier<bool> refreshing = ValueNotifier<bool>(false);
   bool get hasData => _data != null;
   PowerPeriod get period => _period;
   DateTime get date => _date;
@@ -57,7 +64,7 @@ class PowerUsageController extends ChangeNotifier with SafeChangeNotifier {
   Future<void> setPeriod(PowerPeriod period) {
     if (_period == period) return Future.value();
     _period = period;
-    return load();
+    return load(silent: true);
   }
 
   Future<void> setDate(DateTime date) {
@@ -73,20 +80,32 @@ class PowerUsageController extends ChangeNotifier with SafeChangeNotifier {
   Future<void> poll() {
     if (_followToday) _date = _today();
     if (hasData && !isViewingToday) return Future.value();
-    return load();
+    // Poll nen: da co so thi giu nguyen man, chi thanh tai mong.
+    return load(silent: true);
+  }
+
+  /// Tai truoc luc mo app (chua vao tab Electricity) de lan dau mo tab co
+  /// so ngay; da co data / dang tai thi bo qua.
+  Future<void> prefetch() {
+    if (hasData || refreshing.value) return Future.value();
+    return load(silent: true);
   }
 
   Future<void> retry() => load();
 
-  Future<void> load() async {
+  /// [silent] (poll nen): da co so thi khong mo man / khong notify luc bat
+  /// dau - chi [refreshing].
+  Future<void> load({bool silent = false}) async {
     if (_disposed) return;
 
     _cancelToken?.cancel();
     final cancelToken = _cancelToken = CancelToken();
     final seq = ++_requestSeq;
 
-    _loading = true;
-    safeNotify();
+    final quiet = silent && hasData;
+    _loading = !quiet;
+    refreshing.value = true;
+    if (!quiet) safeNotify();
 
     try {
       final result = await _api.fetch(
@@ -104,6 +123,7 @@ class PowerUsageController extends ChangeNotifier with SafeChangeNotifier {
     } finally {
       if (!_disposed && seq == _requestSeq) {
         _loading = false;
+        refreshing.value = false;
         safeNotify();
       }
     }
@@ -113,6 +133,7 @@ class PowerUsageController extends ChangeNotifier with SafeChangeNotifier {
   void dispose() {
     _disposed = true;
     _cancelToken?.cancel();
+    refreshing.dispose();
     super.dispose();
   }
 }

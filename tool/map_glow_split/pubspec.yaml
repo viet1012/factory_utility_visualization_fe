@@ -1,0 +1,11 @@
+name: map_glow_split
+description: >-
+  Tach vien cyan in san trong anh ban do Overview thanh anh nen trung tinh +
+  mat na vien (app to theo mau utility). Xem bin/split.dart.
+publish_to: none
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+
+dependencies:
+  image: ^4.3.0

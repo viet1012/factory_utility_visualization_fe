@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:syncfusion_flutter_charts/charts.dart';
 
 import 'main_header.dart' show UcsSegmented;
+import '../../shared/widgets/glyph_spans.dart';
 import 'overview_metrics.dart';
 import 'overview_series_store.dart';
 import 'ucs_tokens.dart';
@@ -207,9 +208,11 @@ class TrendCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final store = context.watch<OverviewSeriesStore>();
-    final series = _series(store);
     final keys = trendKeys(utility: utility, range: range, site: site, monthKey: monthKey);
+    // Chi rebuild (ve lai chart) khi cac key cua trend doi.
+    context.select<OverviewSeriesStore, SeriesSnapshot>((s) => s.snapshotOf(keys));
+    final store = context.read<OverviewSeriesStore>();
+    final series = _series(store);
 
     final hasPoints = series.any((s) => s.points.isNotEmpty);
     final loading = !hasPoints && keys.any(store.isLoading);
@@ -497,8 +500,13 @@ class _TodayVsYesterday extends StatelessWidget {
           ),
           if (pct != null) ...[
             const SizedBox(width: 10),
-            Text(
-              '${pct >= 0 ? '▲' : '▼'} ${pct.abs().toStringAsFixed(1)}%',
+            Text.rich(
+              TextSpan(
+                children: [
+                  arrowSpan(pct >= 0, color, 13),
+                  TextSpan(text: '${pct.abs().toStringAsFixed(1)}%'),
+                ],
+              ),
               style: Ucs.t13(color: color, w: FontWeight.w600),
             ),
             Text(' vs yesterday', style: Ucs.t13(color: Ucs.muted)),

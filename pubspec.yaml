@@ -40,6 +40,7 @@ dependencies:
   syncfusion_flutter_datagrid: 30.1.42
   web: ^1.1.1
   syncfusion_flutter_gauges: 30.1.42
+  cupertino_icons: ^1.0.9
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -64,10 +65,28 @@ flutter:
   assets:
     - assets/images/
     - assets/images/AnyConv.glb
+  # Roboto tinh theo tung weight: Flutter web KHONG tu dung truc wght cua
+  # variable font -> w500 ve nhu 400 (manh), w600+ la dam gia (nhoe).
   fonts:
     - family: Roboto
       fonts:
-        - asset: assets/fonts/Roboto/Roboto-VariableFont_wdth.ttf
+        - asset: assets/fonts/Roboto/static/Roboto-Light.ttf
+          weight: 300
+        - asset: assets/fonts/Roboto/static/Roboto-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Roboto/static/Roboto-Italic.ttf
+          weight: 400
+          style: italic
+        - asset: assets/fonts/Roboto/static/Roboto-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Roboto/static/Roboto-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Roboto/static/Roboto-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Roboto/static/Roboto-ExtraBold.ttf
+          weight: 800
+        - asset: assets/fonts/Roboto/static/Roboto-Black.ttf
+          weight: 900
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

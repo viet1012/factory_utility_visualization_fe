@@ -6,7 +6,8 @@ import '../controller/power_usage_controller.dart';
 import '../model/power_usage.dart';
 import 'electricity_style.dart';
 
-/// Tieu de bao cao (cung co / dam voi Overview): `⚡ Power usage  ● LIVE`,
+/// Tieu de bao cao (cung co / dam voi Overview): `Power usage  ● LIVE`
+/// (khong icon - tab Electricity ben tren da co),
 /// phu de = pham vi + ky dang xem vs ky so sanh; ben phai la Day | Week |
 /// Month.
 ///
@@ -48,8 +49,6 @@ class PowerUsageHeader extends StatelessWidget {
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(UtilityKind.elec.icon, size: 22, color: Ucs.elec),
-                const SizedBox(width: 8),
                 Text('Power usage', style: Ucs.t24()),
                 if (controller.isViewingToday) ...[
                   const SizedBox(width: 12),

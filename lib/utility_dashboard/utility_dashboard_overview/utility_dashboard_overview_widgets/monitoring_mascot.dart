@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:factory_utility_visualization/utility_dashboard/shared/motion/motion_controller.dart';
 
 part 'mascot/mascot_models.dart';
 part 'mascot/mascot_character.dart';

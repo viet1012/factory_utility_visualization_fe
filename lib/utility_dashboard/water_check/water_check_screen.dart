@@ -312,15 +312,19 @@ class _WaterCheckScreenState extends State<WaterCheckScreen> {
       children: [
         if (hasError)
           _ErrorBanner(loading: controller.loading, onRetry: controller.retry),
-        WaterCheckHeader(
-          generatedAt: data.generatedAt,
-          summary: data.summary,
-          filter: _filter,
-          loading: controller.loading,
-          onToggleFilter: _toggleFilter,
-          fullScreen: widget.fullScreen,
-          onToggleFullScreen: widget.onToggleFullScreen,
-          subTabs: widget.subTabs,
+        // Chi header nghe trang thai dang tai cua poll nen.
+        ValueListenableBuilder<bool>(
+          valueListenable: controller.loadingListenable,
+          builder: (context, loading, _) => WaterCheckHeader(
+            generatedAt: data.generatedAt,
+            summary: data.summary,
+            filter: _filter,
+            loading: loading,
+            onToggleFilter: _toggleFilter,
+            fullScreen: widget.fullScreen,
+            onToggleFullScreen: widget.onToggleFullScreen,
+            subTabs: widget.subTabs,
+          ),
         ),
         const SizedBox(height: _headerGap),
         WaterIssueCard(

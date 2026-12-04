@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../../shared/state/safe_change_notifier.dart';
 import '../api/electric_consumption_api.dart';
 import '../model/electric_consumption.dart';
+import '../model/fy_monthly.dart';
 
 /// Che do xem man Bill period.
 enum ConsumptionView {
@@ -40,7 +43,14 @@ class ElectricConsumptionController extends ChangeNotifier
 
   ElectricConsumptionResponse? get data => _data;
   String? get error => _error;
+
+  /// Dang tai do NGUOI DUNG (doi ky / ngay, retry): man mo + khoa thao tac.
+  /// Poll nen khi da co so KHONG bat co nay (khong nhay ca man moi lan poll).
   bool get loading => _loading;
+
+  /// Dang lam moi (ke ca poll nen): chi thanh tai 2px nghe, khong rebuild
+  /// ca man.
+  final ValueNotifier<bool> refreshing = ValueNotifier<bool>(false);
   bool get hasData => _data != null;
   int get months => _months;
 
@@ -88,7 +98,7 @@ class ElectricConsumptionController extends ChangeNotifier
   Future<void> setMonths(int months) {
     if (_months == months) return Future.value();
     _months = months;
-    return load();
+    return load(silent: true);
   }
 
   Future<void> shiftMonth(int delta) {
@@ -107,20 +117,77 @@ class ElectricConsumptionController extends ChangeNotifier
   /// Task polling (scope electricConsumption).
   Future<void> poll() {
     if (hasData && !isViewingCurrent) return Future.value();
-    return load();
+    // Poll nen: da co so thi giu nguyen man, chi thanh tai mong.
+    return load(silent: true);
+  }
+
+  /// Tai truoc luc mo app (chua vao tab Bill period) -> lan dau mo tab co
+  /// so ngay; da co data / dang tai thi bo qua.
+  Future<void> prefetch() {
+    if (hasData || refreshing.value) return Future.value();
+    return load(silent: true);
   }
 
   Future<void> retry() => load();
 
-  Future<void> load() async {
+  // ============================================================
+  // BANG THEO THANG CUA NAM TAI CHINH (Apr .. Mar)
+  // ============================================================
+
+  FyMonthly? _fyMonthly;
+  String? _fyError;
+  bool _fyLoading = false;
+  int _fySeq = 0;
+
+  FyMonthly? get fyMonthly => _fyMonthly;
+  String? get fyError => _fyError;
+  bool get fyLoading => _fyLoading;
+
+  /// Nam tai chinh cua ky dang xem (2026 = Apr 2026 .. Mar 2027).
+  int get fy => month.month >= 4 ? month.year : month.year - 1;
+
+  /// Tai rieng, khong chan du lieu chinh (BE cache 10 phut).
+  Future<void> loadFyMonthly() async {
     if (_disposed) return;
+    final seq = ++_fySeq;
+    final target = fy;
+    _fyLoading = true;
+    safeNotify();
+
+    try {
+      final result = await _api.fetchFyMonthly(fy: target);
+      if (_disposed || seq != _fySeq) return;
+      _fyMonthly = result;
+      _fyError = null;
+    } catch (e) {
+      if (_disposed || seq != _fySeq) return;
+      _fyError = e.toString();
+    } finally {
+      if (!_disposed && seq == _fySeq) {
+        _fyLoading = false;
+        safeNotify();
+      }
+    }
+  }
+
+  /// [silent] (poll nen): da co so thi khong mo man / khong notify luc bat
+  /// dau - chi [refreshing].
+  Future<void> load({bool silent = false}) async {
+    if (_disposed) return;
+
+    // Bang FY: tai lai khi doi nam tai chinh hoac chua co.
+    if (_fyMonthly?.fy != fy || _fyError != null) {
+      unawaited(loadFyMonthly());
+    }
 
     _cancelToken?.cancel();
     final cancelToken = _cancelToken = CancelToken();
     final seq = ++_requestSeq;
 
-    _loading = true;
-    safeNotify();
+    final quiet = silent && hasData;
+    _loading = !quiet;
+    refreshing.value = true;
+    if (!quiet) safeNotify();
 
     try {
       final result = await _api.fetch(
@@ -138,6 +205,7 @@ class ElectricConsumptionController extends ChangeNotifier
     } finally {
       if (!_disposed && seq == _requestSeq) {
         _loading = false;
+        refreshing.value = false;
         safeNotify();
       }
     }
@@ -147,6 +215,7 @@ class ElectricConsumptionController extends ChangeNotifier
   void dispose() {
     _disposed = true;
     _cancelToken?.cancel();
+    refreshing.dispose();
     super.dispose();
   }
 }

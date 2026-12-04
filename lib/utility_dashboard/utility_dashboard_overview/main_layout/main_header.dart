@@ -45,7 +45,8 @@ class MainHeader extends StatelessWidget {
     );
     final site = _SiteSegmented(value: this.site, onChanged: onSiteChanged);
     final status = <Widget>[
-      _Clock(isActive: isActive),
+      // Dong ho tick moi giay: lop ve rieng, khong ve lai ca header / Overview.
+      RepaintBoundary(child: _Clock(isActive: isActive)),
       const SizedBox(width: Ucs.gapLg),
       const _Divider(),
       const SizedBox(width: Ucs.gapLg),

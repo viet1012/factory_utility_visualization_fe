@@ -99,7 +99,71 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('table scrolls horizontally by mouse drag and arrow buttons', (
+  testWidgets('MWh + K\$ tables scroll together, only the top one has < >', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(900, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final group = ScrollSyncGroup();
+
+    Widget table(ConsumptionUnit unit, bool nav) => ConsumptionDetailTable(
+      scope: scope,
+      unit: unit,
+      tariffAvailable: true,
+      unitPrices: null,
+      billLabel: 'Nov (Oct21 ~ Nov20]',
+      partialDate: null,
+      scrollGroup: group,
+      showNavigation: nav,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 900,
+            child: SingleChildScrollView(
+              child: Column(
+                children: [
+                  table(ConsumptionUnit.mwh, true),
+                  table(ConsumptionUnit.kusd, false),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final horizontal = find.byWidgetPredicate(
+      (w) =>
+          w is SingleChildScrollView && w.scrollDirection == Axis.horizontal,
+    );
+    final controllers = [
+      for (final e in horizontal.evaluate())
+        (e.widget as SingleChildScrollView).controller!,
+    ];
+    expect(controllers, hasLength(2));
+    expect(controllers[0].offset, controllers[1].offset);
+
+    // chi 1 bo nut cuon
+    expect(find.byIcon(Icons.chevron_left_rounded), findsOneWidget);
+
+    // cuon bang duoi bang touch -> bang tren theo
+    await tester.drag(horizontal.last, const Offset(400, 0));
+    await tester.pumpAndSettle();
+    expect(controllers[1].offset, isNot(controllers[1].position.maxScrollExtent));
+    expect(controllers[0].offset, controllers[1].offset);
+
+    // nut < cua bang tren -> bang duoi theo
+    await tester.tap(find.byIcon(Icons.chevron_left_rounded));
+    await tester.pumpAndSettle();
+    expect(controllers[1].offset, controllers[0].offset);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('mouse drag selects cells (Excel-like), touch drag and arrow buttons scroll', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(900, 600));
@@ -134,12 +198,24 @@ void main() {
     controller.jumpTo(0);
     await tester.pumpAndSettle();
 
-    // Keo bang chuot (web / desktop) sang trai -> cuon sang phai.
+    // Keo CHUOT: chon o nhu Excel (khong cuon) -> thanh Sum / Average.
+    // (-150: van trong vung o so; ra ngoai thi giu o cuoi nhu Excel)
     final before = offset();
     await tester.drag(
       scrollable,
-      const Offset(-250, 0),
+      const Offset(-150, 0),
       kind: PointerDeviceKind.mouse,
+    );
+    await tester.pumpAndSettle();
+    expect(offset(), before);
+    expect(find.textContaining('cells selected'), findsOneWidget);
+    expect(find.textContaining('Sum', findRichText: true), findsOneWidget);
+
+    // Keo CAM UNG (tablet): van cuon.
+    await tester.drag(
+      scrollable,
+      const Offset(-250, 0),
+      kind: PointerDeviceKind.touch,
     );
     await tester.pumpAndSettle();
     expect(offset(), greaterThan(before));

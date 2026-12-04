@@ -234,6 +234,10 @@ void main() {
     );
     expect(pageScrolls, findsNothing);
     expect(find.textContaining('Energy supply mix'), findsOneWidget);
-    expect(find.textContaining('Period vs period'), findsOneWidget);
+    expect(
+      find.textContaining('By factory', findRichText: true),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Period vs period'), findsNothing);
   });
 }

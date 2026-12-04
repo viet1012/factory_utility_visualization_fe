@@ -5,6 +5,7 @@ import '../../utility_catalog/models/latest_tree_response.dart';
 import 'hover_box_panel/hover_data_row_tile.dart';
 import 'hover_box_panel/hover_panel_style.dart';
 import 'hover_box_panel/hover_table_header.dart';
+import 'package:factory_utility_visualization/utility_dashboard/shared/motion/motion_controller.dart';
 
 class HoverBoxPanel extends StatefulWidget {
   final String boxId;
@@ -39,7 +40,7 @@ class HoverBoxPanel extends StatefulWidget {
 }
 
 class _HoverBoxPanelState extends State<HoverBoxPanel>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, AmbientMotion {
   final ScrollController _scrollController = ScrollController();
 
   late final AnimationController _flowController;
@@ -51,7 +52,8 @@ class _HoverBoxPanelState extends State<HoverBoxPanel>
     _flowController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 2200),
-    )..repeat();
+    );
+    bindAmbient(_flowController);
   }
 
   @override

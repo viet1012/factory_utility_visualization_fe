@@ -602,10 +602,7 @@ class _ConsumptionChartState extends State<ConsumptionChart> {
   /// Legend tu ve (thay legend Syncfusion) de them duoc muc `* incomplete`
   /// co tooltip ngay sau "Total". Bam vao muc series = an / hien series.
   Widget _legend() {
-    const textStyle = TextStyle(
-      color: ConsumptionColors.subtle,
-      fontSize: 13,
-    );
+    const textStyle = TextStyle(color: ConsumptionColors.subtle, fontSize: 13);
 
     Widget item(String name, Widget icon) {
       final hidden = _hidden.contains(name);

@@ -19,6 +19,7 @@ abstract final class Ucs {
   static const Color elec = Color(0xFFF5B544);
   static const Color water = Color(0xFF38BDF8);
   static const Color air = Color(0xFFA78BFA);
+
   /// Solar: 1 mau duy nhat cho ca man (KPI, bang xep hang, chart) - lime
   /// giong chart DAILY cu. Dung kem [solarDeep] cho gradient.
   static const Color solar = Color(0xFF76FF03);
@@ -54,6 +55,13 @@ abstract final class Ucs {
   static const Color chartFacB = Color(0xFF00A888);
   static const Color chartFacC = Color(0xFFE76624);
 
+  /// Tien (USD): dark mode - vang kim sang hon [elec].
+  static const Color moneyDark = Color(0xFFFFC940);
+
+  /// Tien (USD): light mode - mau THAT (ve trong ThemeFilterExempt), cam vang
+  /// tuoi doc duoc tren nen sang.
+  static const Color moneyLight = Color(0xFFEA9200);
+
   static const Color good = Color(0xFF3FB68B);
   static const Color warn = Color(0xFFF08A3C);
   static const Color limit = Color(0xFFF26D6D);
@@ -65,10 +73,10 @@ abstract final class Ucs {
   static const double gapLg = 14;
 
   // ---------------------------------------------------------------- type
-  /// TODO(font): Inter chua duoc bundle trong pubspec (chi co Roboto). Them
-  /// assets/fonts/Inter/*.ttf + khai bao family `Inter` de dung dung font;
-  /// hien tai Flutter fallback ve font mac dinh.
-  static const String fontFamily = 'Inter';
+  /// Roboto dong goi trong app (pubspec `fonts:`) -> chay ca mang noi bo
+  /// khong internet. Truoc day khai bao 'Inter' nhung khong bundle, thuc te
+  /// van ve bang Roboto.
+  static const String fontFamily = 'Roboto';
 
   static const List<FontFeature> _tabular = [FontFeature.tabularFigures()];
 
@@ -104,9 +112,10 @@ abstract final class Ucs {
   static TextStyle t24({Color color = text, FontWeight w = FontWeight.w600}) =>
       _style(24, w, color);
 
-  /// 36: so "hero" cua KPI (che do TV treo tuong) - chu manh, khoang chu hep.
-  static TextStyle t36({Color color = text, FontWeight w = FontWeight.w500}) =>
-      _style(36, w, color).copyWith(height: 1.05, letterSpacing: -0.8);
+  /// 36: so "hero" cua KPI (che do TV treo tuong). w600 + khoang chu hep
+  /// vua phai: doc duoc tu xa tren TV (w500 / -0.8 qua manh, dinh chu so).
+  static TextStyle t36({Color color = text, FontWeight w = FontWeight.w600}) =>
+      _style(36, w, color).copyWith(height: 1.05, letterSpacing: -0.4);
 
   static BoxDecoration card({Color? borderColor}) {
     return BoxDecoration(
@@ -191,7 +200,11 @@ class LimitBounds {
   final double? high;
   final double nearBand;
 
-  const LimitBounds({required this.low, required this.high, required this.nearBand});
+  const LimitBounds({
+    required this.low,
+    required this.high,
+    required this.nearBand,
+  });
 
   static const none = LimitBounds(low: null, high: null, nearBand: 0);
 
@@ -200,16 +213,19 @@ class LimitBounds {
   /// Cac moc de dua vao thang truc.
   List<double> get values => [?low, ?high];
 
-  bool breached(double v) => (low != null && v < low!) || (high != null && v > high!);
+  bool breached(double v) =>
+      (low != null && v < low!) || (high != null && v > high!);
 
   bool near(double v) =>
       !breached(v) &&
       nearBand > 0 &&
-      ((low != null && v < low! + nearBand) || (high != null && v > high! - nearBand));
+      ((low != null && v < low! + nearBand) ||
+          (high != null && v > high! - nearBand));
 
   /// "Limit 35" / "3 – 6.5".
   String label(String unit) => switch ((low, high)) {
-    (final double l, final double h) => '${UtilityLimits.text(l)}–${UtilityLimits.text(h)} $unit',
+    (final double l, final double h) =>
+      '${UtilityLimits.text(l)}–${UtilityLimits.text(h)} $unit',
     (final double l, null) => 'Min ${UtilityLimits.text(l)} $unit',
     (null, final double h) => 'Limit ${UtilityLimits.text(h)} $unit',
     _ => '',
@@ -217,7 +233,10 @@ class LimitBounds {
 
   @override
   bool operator ==(Object other) =>
-      other is LimitBounds && other.low == low && other.high == high && other.nearBand == nearBand;
+      other is LimitBounds &&
+      other.low == low &&
+      other.high == high &&
+      other.nearBand == nearBand;
 
   @override
   int get hashCode => Object.hash(low, high, nearBand);
@@ -251,7 +270,8 @@ abstract final class UtilityLimits {
   /// Nap nguong tu BE; tra true khi co thay doi.
   static bool apply(List<OverviewLimit> limits) {
     final next = {
-      for (final l in limits) (l.utility.toUpperCase(), l.facId.toUpperCase()): l,
+      for (final l in limits)
+        (l.utility.toUpperCase(), l.facId.toUpperCase()): l,
     };
     if (mapEquals(next, _byKey)) return false;
     _byKey = Map.unmodifiable(next);
@@ -286,10 +306,28 @@ abstract final class UtilityLimits {
     final l = limitOf(kind, facId) ?? (facId == null ? null : limitOf(kind));
     if (l == null) {
       return kind == UtilityKind.water
-          ? const LimitBounds(low: null, high: _fallbackWaterTemp, nearBand: _fallbackWaterNearBand)
-          : const LimitBounds(low: _fallbackAirPressure, high: null, nearBand: 0);
+          ? const LimitBounds(
+              low: null,
+              high: _fallbackWaterTemp,
+              nearBand: _fallbackWaterNearBand,
+            )
+          : const LimitBounds(
+              low: _fallbackAirPressure,
+              high: null,
+              nearBand: 0,
+            );
     }
     return LimitBounds(low: l.low, high: l.high, nearBand: l.nearBand ?? 0);
+  }
+
+  /// Mau SO theo trang thai (khong theo loai): vuot nguong = do, gan nguong
+  /// = cam, binh thuong = chu chinh. Mau loai chi o vien / icon / nhan.
+  static Color valueColor(UtilityKind kind, double? v, [String? facId]) {
+    if (v == null) return Ucs.text;
+    final b = bounds(kind, facId);
+    if (b.breached(v)) return Ucs.limit;
+    if (b.near(v)) return Ucs.warn;
+    return Ucs.text;
   }
 
   /// Nguong nhiet do nuoc toan khu (KVH).

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../shared/theme/light_mode.dart';
 import '../../utility_dashboard_common/chart_theme.dart';
 import '../controllers/utility_chart_controller.dart';
 import 'utility_industrial_motion_background.dart';
@@ -64,12 +65,19 @@ class _UtilityChartBackgroundState extends State<UtilityChartBackground> {
   Widget build(BuildContext context) {
     final theme = ChartThemes.byCate(_category);
 
+    final background = UtilityIndustrialMotionBackground(
+      key: ValueKey('utility-background-$_category'),
+      cate: _category,
+      color: theme.line,
+      animated: widget.animated,
+    );
+
+    // Che do sang: lam mo nen dong (cot dien / day mau nhan qua bo loc dao
+    // mau thanh mang vang be phu len ca man).
     return IgnorePointer(
-      child: UtilityIndustrialMotionBackground(
-        key: ValueKey('utility-background-$_category'),
-        cate: _category,
-        color: theme.line,
-        animated: widget.animated,
+      child: LightModeBuilder(
+        builder: (context, light) =>
+            light ? Opacity(opacity: .3, child: background) : background,
       ),
     );
   }

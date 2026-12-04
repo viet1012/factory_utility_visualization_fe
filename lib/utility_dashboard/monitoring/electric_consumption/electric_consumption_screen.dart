@@ -12,6 +12,7 @@ import 'model/electric_consumption.dart';
 import 'widgets/consumption_chart.dart';
 import 'widgets/consumption_chart_tile.dart';
 import 'widgets/consumption_detail_table.dart';
+import 'widgets/fy_monthly_card.dart';
 
 /// MONITORING › Elec. consumption: ban web cua sheet "FY26-Sep + Solar1"
 /// (ELECTRIC CONSUMPTION DAILY MONITORING). Moi scope (TTL KVH, Fac A&B,
@@ -46,13 +47,16 @@ class ElectricConsumptionScreen extends StatelessWidget {
             const SizedBox(height: 6),
             SizedBox(
               height: 3,
-              child: controller.loading && data != null
-                  ? const LinearProgressIndicator(
-                      minHeight: 3,
-                      backgroundColor: Colors.transparent,
-                      color: ElectricityColors.facB,
-                    )
-                  : null,
+              child: ValueListenableBuilder<bool>(
+                valueListenable: controller.refreshing,
+                builder: (context, refreshing, _) => refreshing && data != null
+                    ? const LinearProgressIndicator(
+                        minHeight: 3,
+                        backgroundColor: Colors.transparent,
+                        color: ElectricityColors.facB,
+                      )
+                    : const SizedBox.shrink(),
+              ),
             ),
             if (data != null && controller.error != null)
               _InlineError(
@@ -103,6 +107,14 @@ class ElectricConsumptionScreen extends StatelessWidget {
                   const SizedBox(height: 6),
                   _DataNotes(data: data),
                 ],
+                const SizedBox(height: _gap),
+                // Bang theo thang ca nam tai chinh (nhu bao cao Electric saving PJ).
+                FyMonthlyCard(
+                  data: controller.fyMonthly,
+                  loading: controller.fyLoading,
+                  error: controller.fyError,
+                  onRetry: controller.loadFyMonthly,
+                ),
                 const SizedBox(height: _gap),
                 if (data.scopes.isEmpty)
                   const Padding(
@@ -208,15 +220,9 @@ class _Header extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            // Tieu de bao cao: cung co / dam voi tieu de man Overview.
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(UtilityKind.elec.icon, size: 20, color: Ucs.elec),
-                const SizedBox(width: 8),
-                Text('Electric consumption · Daily monitoring', style: Ucs.t24()),
-              ],
-            ),
+            // Tieu de bao cao: cung co / dam voi tieu de man Overview. Khong
+            // icon dien (tab Electricity ben tren da co).
+            Text('Electric consumption · Daily monitoring', style: Ucs.t24()),
             const SizedBox(height: 4),
             // Subtitle giu nguyen + icon ⓘ: ky hoa don khac thang duong lich
             // cua SUMMARY / Solar.
@@ -292,11 +298,15 @@ class _DetailToggle extends StatelessWidget {
     return Tooltip(
       message: selected ? 'Hide detail tables' : 'Show detail tables',
       child: Material(
-        color: selected ? Ucs.elec.withValues(alpha: .12) : ElectricityColors.track,
+        color: selected
+            ? Ucs.elec.withValues(alpha: .12)
+            : ElectricityColors.track,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(8),
           side: BorderSide(
-            color: selected ? Ucs.elec.withValues(alpha: .5) : ElectricityColors.cardBorder,
+            color: selected
+                ? Ucs.elec.withValues(alpha: .5)
+                : ElectricityColors.cardBorder,
           ),
         ),
         child: InkWell(
@@ -432,11 +442,15 @@ class _TariffBar extends StatelessWidget {
               children: [
                 TextSpan(
                   text: 'UNIT PRICE  \$/kWh',
-                  style: Ucs.t11(color: Ucs.muted, w: FontWeight.w600).copyWith(letterSpacing: .8),
+                  style: Ucs.t11(
+                    color: Ucs.muted,
+                    w: FontWeight.w600,
+                  ).copyWith(letterSpacing: .8),
                 ),
                 if (PlantTime.tryParse(prices.effectiveFrom) case final from?)
                   TextSpan(
-                    text: '   from ${PlantTime.formatDate(from.date)}, ${from.year}',
+                    text:
+                        '   from ${PlantTime.formatDate(from.date)}, ${from.year}',
                     style: Ucs.t13(color: Ucs.muted),
                   ),
               ],
@@ -482,11 +496,17 @@ class _PriceGroup extends StatelessWidget {
           Container(
             width: 10,
             height: 10,
-            decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(2)),
+            decoration: BoxDecoration(
+              color: color,
+              borderRadius: BorderRadius.circular(2),
+            ),
           ),
           const SizedBox(width: 6),
           Text('$label ', style: Ucs.t13(color: Ucs.muted)),
-          Text(formatValue(value, decimals: 4), style: Ucs.t13(w: FontWeight.w600)),
+          Text(
+            formatValue(value, decimals: 4),
+            style: Ucs.t13(w: FontWeight.w600),
+          ),
         ],
       );
     }
@@ -619,18 +639,8 @@ class _ScopeSection extends StatelessWidget {
     required this.billLabel,
   });
 
-  /// Bang so lieu nhu Excel: MWh roi K$.
+  /// Bang so lieu nhu Excel: MWh roi K$, cuon ngang cung nhau.
   Widget _detail() {
-    Widget table(ConsumptionUnit unit) => ConsumptionDetailTable(
-      scope: scope,
-      unit: unit,
-      tariffAvailable: tariffAvailable,
-      unitPrices: unitPrices,
-      billLabel: billLabel,
-      partialDate: partialDate,
-      minCoveragePct: data.minCoveragePct,
-    );
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -639,9 +649,14 @@ class _ScopeSection extends StatelessWidget {
           subtitle: 'daily MWh & K\$ by time-of-use band · $billLabel',
         ),
         const SizedBox(height: 8),
-        table(ConsumptionUnit.mwh),
-        const SizedBox(height: 14),
-        table(ConsumptionUnit.kusd),
+        _SyncedDetailTables(
+          scope: scope,
+          tariffAvailable: tariffAvailable,
+          unitPrices: unitPrices,
+          billLabel: billLabel,
+          partialDate: partialDate,
+          minCoveragePct: data.minCoveragePct,
+        ),
       ],
     );
   }
@@ -745,7 +760,7 @@ class _ScopeSection extends StatelessWidget {
               if (_majorCount > 0)
                 _WarnPill(
                   text:
-                      '⚠ $_majorCount '
+                      '$_majorCount '
                       'meter${_majorCount == 1 ? '' : 's'} '
                       'missing data',
                   tooltip: _meterIssuesTooltip(),
@@ -827,7 +842,10 @@ class _PanelTitle extends StatelessWidget {
       TextSpan(
         children: [
           TextSpan(text: title, style: Ucs.t15()),
-          TextSpan(text: '   $subtitle', style: Ucs.t13(color: Ucs.muted)),
+          TextSpan(
+            text: '   $subtitle',
+            style: Ucs.t13(color: Ucs.muted),
+          ),
         ],
       ),
     );
@@ -865,8 +883,6 @@ class _WarnPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Text da co ⚠ thi khong lap icon.
-    final hasGlyph = text.startsWith('⚠');
     final pill = Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
       decoration: BoxDecoration(
@@ -884,7 +900,7 @@ class _WarnPill extends StatelessWidget {
           ),
           const SizedBox(width: 4),
           Text(
-            hasGlyph ? text.substring(1).trimLeft() : text,
+            text,
             style: const TextStyle(color: ElectricityColors.up, fontSize: 11),
           ),
         ],
@@ -1283,13 +1299,18 @@ class _KpiTile extends StatelessWidget {
                       if (labelSuffix != null)
                         TextSpan(
                           text: '  $labelSuffix',
-                          style: Ucs.t11(color: Ucs.chartRef).copyWith(letterSpacing: 0),
+                          style: Ucs.t11(
+                            color: Ucs.chartRef,
+                          ).copyWith(letterSpacing: 0),
                         ),
                     ],
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: Ucs.t11(color: Ucs.muted, w: FontWeight.w600).copyWith(letterSpacing: .8),
+                  style: Ucs.t11(
+                    color: Ucs.muted,
+                    w: FontWeight.w600,
+                  ).copyWith(letterSpacing: .8),
                 ),
               ),
               if (message != null)
@@ -1311,7 +1332,10 @@ class _KpiTile extends StatelessWidget {
                       text: value,
                       style: Ucs.t36().copyWith(fontSize: 30, height: 1.05),
                     ),
-                    TextSpan(text: '  $unit', style: Ucs.t13(color: Ucs.muted)),
+                    TextSpan(
+                      text: '  $unit',
+                      style: Ucs.t13(color: Ucs.muted),
+                    ),
                   ],
                 ),
                 maxLines: 1,
@@ -1456,6 +1480,57 @@ class _InlineError extends StatelessWidget {
           TextButton(onPressed: onRetry, child: const Text('Retry')),
         ],
       ),
+    );
+  }
+}
+
+/// Bang MWh + K$ chung mot nhom cuon ngang; chi bang tren co `[Today] < >`.
+class _SyncedDetailTables extends StatefulWidget {
+  final ConsumptionScope scope;
+  final bool tariffAvailable;
+  final UnitPrices? unitPrices;
+  final String billLabel;
+  final String? partialDate;
+  final double? minCoveragePct;
+
+  const _SyncedDetailTables({
+    required this.scope,
+    required this.tariffAvailable,
+    required this.unitPrices,
+    required this.billLabel,
+    required this.partialDate,
+    required this.minCoveragePct,
+  });
+
+  @override
+  State<_SyncedDetailTables> createState() => _SyncedDetailTablesState();
+}
+
+class _SyncedDetailTablesState extends State<_SyncedDetailTables> {
+  final ScrollSyncGroup _group = ScrollSyncGroup();
+
+  Widget _table(ConsumptionUnit unit, {required bool navigation}) =>
+      ConsumptionDetailTable(
+        scope: widget.scope,
+        unit: unit,
+        tariffAvailable: widget.tariffAvailable,
+        unitPrices: widget.unitPrices,
+        billLabel: widget.billLabel,
+        partialDate: widget.partialDate,
+        minCoveragePct: widget.minCoveragePct,
+        scrollGroup: _group,
+        showNavigation: navigation,
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _table(ConsumptionUnit.mwh, navigation: true),
+        const SizedBox(height: 14),
+        _table(ConsumptionUnit.kusd, navigation: false),
+      ],
     );
   }
 }

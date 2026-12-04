@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 
 import '../model/electric_consumption.dart';
+import '../model/fy_monthly.dart';
 
 class ElectricConsumptionException implements Exception {
   final String message;
@@ -39,6 +40,27 @@ class ElectricConsumptionApi {
       return ElectricConsumptionResponse.fromJson(
         Map<String, dynamic>.from(data),
       );
+    } on DioException catch (e) {
+      throw ElectricConsumptionException(_messageOf(e));
+    }
+  }
+
+  /// Bang theo thang cua nam tai chinh (Apr .. Mar); [fy] null = FY hien tai.
+  Future<FyMonthly> fetchFyMonthly({int? fy, CancelToken? cancelToken}) async {
+    try {
+      final response = await _dio.get<dynamic>(
+        '/api/utility/electric-consumption/fy-monthly',
+        queryParameters: {if (fy != null) 'fy': fy},
+        cancelToken: cancelToken,
+        options: Options(receiveTimeout: const Duration(seconds: 90)),
+      );
+      final data = response.data;
+      if (data is! Map) {
+        throw const ElectricConsumptionException(
+          'Unexpected FY monthly response',
+        );
+      }
+      return FyMonthly.fromJson(Map<String, dynamic>.from(data));
     } on DioException catch (e) {
       throw ElectricConsumptionException(_messageOf(e));
     }

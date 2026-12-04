@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../utility_dashboard_overview/main_layout/ucs_tokens.dart';
+import '../motion/motion_toggle_button.dart';
 import '../theme/theme_toggle_button.dart';
 import '../theme/ui_style_toggle_button.dart';
 import 'utility_sidebar_button.dart';
@@ -67,6 +68,7 @@ class UtilityIconSidebar extends StatelessWidget {
             color: Ucs.muted,
             radius: Ucs.radiusControl,
           ),
+          const MotionToggleButton(),
           const ThemeToggleButton(),
           Tooltip(
             message: connectionTooltip,

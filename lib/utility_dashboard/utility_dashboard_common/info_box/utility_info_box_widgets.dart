@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../../shared/theme/light_mode.dart';
+import '../../shared/motion/motion_controller.dart';
+
 class UtilityInfoBoxWidgets {
   /// [breachCount] > 0: hien badge "N breaches" mau [breachColor], tooltip
   /// ghi [lastBreachAt].
@@ -31,92 +34,107 @@ class UtilityInfoBoxWidgets {
         ? 'API error: $err'
         : (isLoading ? 'Loading...' : 'Live');
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-      decoration: BoxDecoration(
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-
-        gradient: LinearGradient(
-          colors: [
-            Colors.white.withValues(alpha: 0.06),
-            Colors.white.withValues(alpha: 0.02),
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-
-        border: Border(
-          bottom: BorderSide(
-            color: Colors.white.withValues(alpha: 0.08),
-            width: 1,
-          ),
-        ),
-
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.2),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-          // ?? accent nh? theo cate
-          BoxShadow(
-            color: facilityColor.withValues(alpha: 0.10),
-            blurRadius: 14,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 3,
-            height: 22,
-            decoration: BoxDecoration(
-              color: facilityColor.withValues(alpha: 0.95),
-              borderRadius: BorderRadius.circular(99),
-              boxShadow: [
-                BoxShadow(
-                  color: facilityColor.withValues(alpha: 0.45),
-                  blurRadius: 8,
+    // Che do sang: phang (khong gradient / bong / glow; chu w600) - glow qua
+    // bo loc dao mau thanh vet mau duc. Mau la mau theme toi (bi dao).
+    return LightModeBuilder(
+      builder: (context, light) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        decoration: light
+            ? const BoxDecoration(
+                borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+                border: Border(
+                  bottom: BorderSide(color: Color(0xFF232A33), width: 1),
                 ),
-              ],
-            ),
-          ),
+              )
+            : BoxDecoration(
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(20),
+                ),
 
-          const SizedBox(width: 8),
+                gradient: LinearGradient(
+                  colors: [
+                    Colors.white.withValues(alpha: 0.06),
+                    Colors.white.withValues(alpha: 0.02),
+                  ],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
 
-          Expanded(
-            child: Text(
-              sub,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 14,
-                fontWeight: FontWeight.bold,
+                border: Border(
+                  bottom: BorderSide(
+                    color: Colors.white.withValues(alpha: 0.08),
+                    width: 1,
+                  ),
+                ),
+
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.2),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+                  // ?? accent nh? theo cate
+                  BoxShadow(
+                    color: facilityColor.withValues(alpha: 0.10),
+                    blurRadius: 14,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
+              ),
+        child: Row(
+          children: [
+            Container(
+              width: 3,
+              height: 22,
+              decoration: BoxDecoration(
+                color: facilityColor.withValues(alpha: 0.95),
+                borderRadius: BorderRadius.circular(99),
+                boxShadow: light
+                    ? null
+                    : [
+                        BoxShadow(
+                          color: facilityColor.withValues(alpha: 0.45),
+                          blurRadius: 8,
+                        ),
+                      ],
               ),
             ),
-          ),
 
-          if (breachCount > 0) ...[
             const SizedBox(width: 8),
-            _BreachBadge(
-              count: breachCount,
-              lastBreachAt: lastBreachAt,
-              color: breachColor,
+
+            Expanded(
+              child: Text(
+                sub,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: light ? const Color(0xFFE6EDF3) : Colors.white,
+                  fontSize: 14,
+                  fontWeight: light ? FontWeight.w600 : FontWeight.bold,
+                ),
+              ),
+            ),
+
+            if (breachCount > 0) ...[
+              const SizedBox(width: 8),
+              _BreachBadge(
+                count: breachCount,
+                lastBreachAt: lastBreachAt,
+                color: breachColor,
+              ),
+            ],
+
+            ////////////////////////////////////////////////////////////
+            /// PUSH STATUS TO RIGHT
+            ////////////////////////////////////////////////////////////
+            const SizedBox(width: 8),
+            _StatusDot(
+              color: statusColor,
+              tooltip: statusText,
+              animate: !hasError,
             ),
           ],
-
-          ////////////////////////////////////////////////////////////
-          /// PUSH STATUS TO RIGHT
-          ////////////////////////////////////////////////////////////
-          const SizedBox(width: 8),
-          _StatusDot(
-            color: statusColor,
-            tooltip: statusText,
-            animate: !hasError,
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -181,7 +199,7 @@ class _StatusDot extends StatefulWidget {
 }
 
 class _StatusDotState extends State<_StatusDot>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, AmbientMotion {
   late final AnimationController _controller;
   late final Animation<double> _scale;
   late final Animation<double> _opacity;
@@ -205,21 +223,14 @@ class _StatusDotState extends State<_StatusDot>
       end: 0,
     ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOut));
 
-    if (widget.animate) {
-      _controller.repeat();
-    }
+    // Motion Reduced / khong animate: dung o 1 (vong lan toa da tat).
+    bindAmbient(_controller, restValue: 1, when: () => widget.animate);
   }
 
   @override
   void didUpdateWidget(covariant _StatusDot oldWidget) {
     super.didUpdateWidget(oldWidget);
-
-    if (widget.animate && !_controller.isAnimating) {
-      _controller.repeat();
-    } else if (!widget.animate && _controller.isAnimating) {
-      _controller.stop();
-      _controller.reset();
-    }
+    syncAmbient();
   }
 
   @override

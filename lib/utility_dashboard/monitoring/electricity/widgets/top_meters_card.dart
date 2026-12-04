@@ -74,7 +74,10 @@ class TopMetersCard extends StatelessWidget {
       max: max,
       onTap: onOpenMeter == null
           ? null
-          : () => onOpenMeter!(shown[index].facId, shown[index].meter.boxDeviceId),
+          : () => onOpenMeter!(
+              shown[index].facId,
+              shown[index].meter.boxDeviceId,
+            ),
     );
 
     return ElectricityCard(
@@ -128,7 +131,9 @@ class _MeterRow extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
         decoration: const BoxDecoration(
-          border: Border(bottom: BorderSide(color: ElectricityColors.cardBorder)),
+          border: Border(
+            bottom: BorderSide(color: ElectricityColors.cardBorder),
+          ),
         ),
         child: Row(
           children: [
@@ -152,7 +157,10 @@ class _MeterRow extends StatelessWidget {
                       text: m.label.isEmpty ? m.boxDeviceId : m.label,
                       style: Ucs.t13(w: FontWeight.w600),
                     ),
-                    TextSpan(text: '  $context2', style: Ucs.t11(color: Ucs.chartRef)),
+                    TextSpan(
+                      text: '  $context2',
+                      style: Ucs.t11(color: Ucs.chartRef),
+                    ),
                   ],
                 ),
                 maxLines: 1,
@@ -208,7 +216,10 @@ class _MeterRow extends StatelessWidget {
               child: Text.rich(
                 TextSpan(
                   children: [
-                    TextSpan(text: fmtKwh(m.kwh), style: Ucs.t13(w: FontWeight.w600)),
+                    TextSpan(
+                      text: fmtKwh(m.kwh),
+                      style: Ucs.t13(w: FontWeight.w600),
+                    ),
                     TextSpan(
                       text: '  /  ${fmtKwh(m.prevKwh)}',
                       style: Ucs.t11(color: Ucs.muted),

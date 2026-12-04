@@ -169,7 +169,7 @@ class _LiveClockState extends State<_LiveClock> {
       children: [
         Tooltip(
           message:
-              'Scene: $modeLabel  (click: Auto → Day → Night)\n'
+              'Scene: $modeLabel  (click: Auto › Day › Night)\n'
               'Sunrise ${_short.format(_plant(phase.today.sunrise))}'
               '  ·  Sunset ${_short.format(_plant(phase.today.sunset))}',
           child: MouseRegion(

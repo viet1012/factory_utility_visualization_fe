@@ -112,15 +112,17 @@ int waterDecimals({String? code, String? unit}) {
   return SignalChartSpecRegistry.resolve(code: code, unit: unit).decimals;
 }
 
-/// "▲ 0.4 °C/1h" / "▼ 0.12 m/1h"; null khi khong co trend.
+/// "+0.4 °C/1h" / "−0.12 m/1h" / "±0 m/1h"; null khi khong co trend.
+/// Dau + / − / ± thay cho ▲ ▼ (Roboto khong co glyph ▲ ▼, mang noi bo khong
+/// tai duoc font du phong).
 String? formatTrend(double? trend, String unit, int decimals) {
   if (trend == null) return null;
 
-  final arrow = trend > 0 ? '▲' : (trend < 0 ? '▼' : '•');
+  final sign = trend > 0 ? '+' : (trend < 0 ? '−' : '±');
   final value = formatValue(trend.abs(), decimals: decimals);
   final suffix = unit.trim().isEmpty ? '/1h' : ' ${unit.trim()}/1h';
 
-  return '$arrow $value$suffix';
+  return '$sign$value$suffix';
 }
 
 /// Tieu de nguong chung cua group: "max 35 °C", "min 0.5 m",

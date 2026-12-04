@@ -49,7 +49,7 @@ class MonitoringMascot extends StatefulWidget {
 typedef _MascotFrame = ({_MascotPose pose, double bob, double eyeX, double eyeY});
 
 class _MonitoringMascotState extends State<MonitoringMascot>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, AmbientMotion {
   /// Length of the idle "life" loop. Every idle behaviour is scheduled
   /// inside this loop so it stays deterministic and seamless.
   static const double _loopSeconds = 40;
@@ -89,7 +89,9 @@ class _MonitoringMascotState extends State<MonitoringMascot>
     _lifeCtrl = AnimationController(
       vsync: this,
       duration: Duration(milliseconds: (_loopSeconds * 1000).round()),
-    )..repeat();
+    );
+    // Vong "song" (tho, chop mat...) lap vo han: tat khi Motion Reduced.
+    bindAmbient(_lifeCtrl);
 
     _hoverCtrl = AnimationController(
       vsync: this,

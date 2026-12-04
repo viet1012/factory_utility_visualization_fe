@@ -767,7 +767,7 @@ class _ScopeSection extends StatelessWidget {
               if (_majorCount > 0)
                 _WarnPill(
                   text:
-                      '⚠ $_majorCount '
+                      '$_majorCount '
                       'meter${_majorCount == 1 ? '' : 's'} '
                       'missing data',
                   tooltip: _meterIssuesTooltip(),
@@ -897,8 +897,6 @@ class _WarnPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Text da co ⚠ thi khong lap icon.
-    final hasGlyph = text.startsWith('⚠');
     final pill = Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
       decoration: BoxDecoration(
@@ -916,7 +914,7 @@ class _WarnPill extends StatelessWidget {
           ),
           const SizedBox(width: 4),
           Text(
-            hasGlyph ? text.substring(1).trimLeft() : text,
+            text,
             style: const TextStyle(color: ElectricityColors.up, fontSize: 11),
           ),
         ],

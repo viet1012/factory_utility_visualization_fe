@@ -4,6 +4,7 @@ import '../../utility_dashboard_common/chart_theme.dart';
 import '../models/group_frame_types.dart';
 import 'arrow_label.dart';
 import 'frame_content.dart';
+import 'package:factory_utility_visualization/utility_dashboard/shared/motion/motion_controller.dart';
 
 class GroupFrame extends StatefulWidget {
   final String boxDeviceId;
@@ -50,7 +51,8 @@ class GroupFrame extends StatefulWidget {
   State<GroupFrame> createState() => _GroupFrameState();
 }
 
-class _GroupFrameState extends State<GroupFrame> with TickerProviderStateMixin {
+class _GroupFrameState extends State<GroupFrame>
+    with TickerProviderStateMixin, AmbientMotion {
   late Offset _pos01;
   bool _dragging = false;
   bool _hovered = false;
@@ -78,7 +80,9 @@ class _GroupFrameState extends State<GroupFrame> with TickerProviderStateMixin {
     _effectController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1600),
-    )..repeat();
+    );
+    // Hieu ung trang tri; nhap nhay bao dong (_blinkController) van giu.
+    bindAmbient(_effectController);
 
     _syncBlink();
   }

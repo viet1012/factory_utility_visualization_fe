@@ -2103,7 +2103,7 @@ class _StructureHeader extends StatelessWidget {
           const SizedBox(width: 8),
           Flexible(
             child: Text(
-              '· Factory → device signal path',
+              '· Factory › device signal path',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: Ucs.t13(color: Ucs.muted),

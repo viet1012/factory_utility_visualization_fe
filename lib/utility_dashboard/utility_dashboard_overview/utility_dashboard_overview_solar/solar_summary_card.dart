@@ -16,6 +16,7 @@ import '../utility_dashboard_overview_widgets/month_label_badge.dart';
 import 'api/solar_api.dart';
 import 'models/solar_dashboard_data.dart';
 import 'solar_detail_screen.dart';
+import 'package:factory_utility_visualization/utility_dashboard/shared/motion/motion_controller.dart';
 
 /// Toàn bộ chuyển động "idle" (xoay tia nắng, đung đưa lá/cây, thở nền,
 /// thở status dot, mũi tên chảy) dùng CHUNG một chu kỳ 120 giây, chạy trên
@@ -51,7 +52,10 @@ class SolarSummaryCard extends StatefulWidget {
 }
 
 class _SolarSummaryCardState extends State<SolarSummaryCard>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, AmbientMotion {
+  /// Id polling theo instance (xem PollingTaskIds.solarMonthly).
+  late final String _pollTaskId = PollingTaskIds.solarMonthly(this);
+
   /// Ket qua theo (facId|month) trong memory, song qua viec doi tab / FAC.
   static final Map<String, SolarDashboardData> _cache = {};
 
@@ -90,17 +94,16 @@ class _SolarSummaryCardState extends State<SolarSummaryCard>
 
     _pollingCoordinator = context.read<PollingCoordinator>();
     _pollingCoordinator.register(
-      id: PollingTaskIds.mapSolarMonthly,
+      id: _pollTaskId,
       scope: PollingScope.map,
       interval: DashboardPollingIntervals.mapSolarMonthly,
       action: _poll,
       runImmediately: true,
     );
-    _pollingCoordinator.start(PollingTaskIds.mapSolarMonthly);
+    _pollingCoordinator.start(_pollTaskId);
 
-    if (widget.isActive) {
-      _timeController.repeat();
-    }
+    // Hieu ung idle cua card: chi khi active + Motion Full.
+    bindAmbient(_timeController, when: () => widget.isActive);
   }
 
   @override
@@ -114,14 +117,14 @@ class _SolarSummaryCardState extends State<SolarSummaryCard>
     final becameInactive = oldWidget.isActive && !widget.isActive;
 
     if (becameInactive) {
-      _timeController.stop();
+      syncAmbient();
       return;
     }
 
     if (becameActive) {
-      _timeController.repeat();
-      _pollingCoordinator.stop(PollingTaskIds.mapSolarMonthly);
-      _pollingCoordinator.start(PollingTaskIds.mapSolarMonthly);
+      syncAmbient();
+      _pollingCoordinator.stop(_pollTaskId);
+      _pollingCoordinator.start(_pollTaskId);
       return;
     }
 
@@ -136,8 +139,8 @@ class _SolarSummaryCardState extends State<SolarSummaryCard>
   void dispose() {
     _requestVersion++;
 
-    _pollingCoordinator.stop(PollingTaskIds.mapSolarMonthly);
-    _pollingCoordinator.unregister(PollingTaskIds.mapSolarMonthly);
+    _pollingCoordinator.stop(_pollTaskId);
+    _pollingCoordinator.unregister(_pollTaskId);
 
     _timeController.dispose();
 

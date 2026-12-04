@@ -45,4 +45,17 @@ abstract final class PollingTaskIds {
   static String filterChart(Object owner) {
     return 'scada.filter-chart.${identityHashCode(owner)}';
   }
+
+  /// Theo instance: khi doi kich thuoc man hinh, layout responsive tao widget
+  /// moi (dang ky) TRUOC khi widget cu dispose (huy dang ky) o cuoi frame;
+  /// KPI row va Solar card cung co the hien cung luc -> id co dinh bi trung
+  /// ("already registered").
+  static String solarMonthly(Object owner) =>
+      '$mapSolarMonthly.${identityHashCode(owner)}';
+
+  static String weather(Object owner) =>
+      '$mapWeather.${identityHashCode(owner)}';
+
+  static String facilityLatestOf(Object owner) =>
+      '$facilityLatest.${identityHashCode(owner)}';
 }

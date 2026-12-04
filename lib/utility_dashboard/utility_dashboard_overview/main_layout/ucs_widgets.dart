@@ -1,7 +1,27 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../../shared/theme/light_mode.dart';
+import '../../shared/theme/theme_filter_exempt.dart';
 import 'ucs_tokens.dart';
+
+/// Mau TIEN (USD) sang, ro tu xa:
+/// - toi: vang kim sang [Ucs.moneyDark];
+/// - sang: mau elec qua bo loc dao thanh nau dam -> ve [Ucs.moneyLight]
+///   (cam vang tuoi) trong ThemeFilterExempt de giu dung mau goc.
+/// [builder] nhan mau can dung cho chu tien.
+class UcsMoney extends StatelessWidget {
+  final Widget Function(Color color) builder;
+
+  const UcsMoney({super.key, required this.builder});
+
+  @override
+  Widget build(BuildContext context) => LightModeBuilder(
+    builder: (context, light) => light
+        ? ThemeFilterExempt(child: builder(Ucs.moneyLight))
+        : builder(Ucs.moneyDark),
+  );
+}
 
 final _full = NumberFormat('#,##0');
 
@@ -97,7 +117,8 @@ class UcsShimmer extends StatefulWidget {
   State<UcsShimmer> createState() => _UcsShimmerState();
 }
 
-class _UcsShimmerState extends State<UcsShimmer> with SingleTickerProviderStateMixin {
+class _UcsShimmerState extends State<UcsShimmer>
+    with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 1600),
@@ -146,7 +167,12 @@ class UcsSkeleton extends StatelessWidget {
   final double height;
   final double radius;
 
-  const UcsSkeleton({super.key, this.width, required this.height, this.radius = 6});
+  const UcsSkeleton({
+    super.key,
+    this.width,
+    required this.height,
+    this.radius = 6,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -185,7 +211,10 @@ class UcsLoadSwitcher extends StatelessWidget {
         children: [...previous, ?current],
       ),
       child: loading
-          ? KeyedSubtree(key: const ValueKey('skeleton'), child: UcsShimmer(child: skeleton))
+          ? KeyedSubtree(
+              key: const ValueKey('skeleton'),
+              child: UcsShimmer(child: skeleton),
+            )
           : KeyedSubtree(key: const ValueKey('content'), child: child),
     );
   }

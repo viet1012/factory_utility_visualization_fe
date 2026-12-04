@@ -25,140 +25,17 @@
             });
         }
 
-        // CONFIG CANVASKIT TỪ SERVER 8381
-        self.flutterConfiguration = {
-            canvasKitBaseUrl: "http://192.168.122.15:8381/"
-        };
+        // canvasKitBaseUrl: xem web/flutter_bootstrap.js (config cua loader.load)
     </script>
 
     <script defer src="flutter_bootstrap.js"></script>
 
-    <!-- Boot splash: hien ngay khi mo trang (truoc khi Flutter / CanvasKit tai
-         xong), cung tong mau dark cua dashboard -> khong con man trang. -->
+    <!-- Khong splash: chi nen toi cung mau dashboard cho toi khi Flutter ve
+         frame dau (tranh chop trang). -->
     <style>
         html, body { margin: 0; height: 100%; background: #0B0F14; }
-        #ucs-splash {
-            position: fixed; inset: 0; z-index: 9999;
-            display: flex; align-items: center; justify-content: center;
-            background:
-                radial-gradient(ellipse 60% 50% at 50% 45%, rgba(245, 181, 68, .07), transparent 70%),
-                #0B0F14;
-            font-family: Inter, Roboto, "Segoe UI", system-ui, sans-serif;
-            color: #E6EDF3;
-            transition: opacity .5s ease, visibility .5s ease;
-        }
-        #ucs-splash.done { opacity: 0; visibility: hidden; }
-        .ucs-box { display: flex; flex-direction: column; align-items: center; gap: 22px; width: 320px; }
-        .ucs-logo {
-            width: 64px; height: 64px; border-radius: 18px;
-            display: grid; place-items: center;
-            background: linear-gradient(145deg, #1B222B, #141A21);
-            border: 1px solid #232A33;
-            box-shadow: 0 0 0 6px rgba(245, 181, 68, .04), 0 12px 32px rgba(0, 0, 0, .45);
-            animation: ucs-breathe 2.4s ease-in-out infinite;
-        }
-        .ucs-title { font-size: 22px; font-weight: 600; letter-spacing: .2px; }
-        .ucs-sub { margin-top: 6px; font-size: 13px; color: #9AA4B2; text-align: center; }
-        .ucs-dots { display: flex; gap: 10px; }
-        .ucs-dot { width: 8px; height: 8px; border-radius: 50%; opacity: .25; animation: ucs-pulse 1.5s ease-in-out infinite; }
-        .ucs-dot:nth-child(1) { background: #F5B544; }
-        .ucs-dot:nth-child(2) { background: #38BDF8; animation-delay: .2s; }
-        .ucs-dot:nth-child(3) { background: #A78BFA; animation-delay: .4s; }
-        .ucs-dot:nth-child(4) { background: #76FF03; animation-delay: .6s; }
-        .ucs-track { width: 100%; height: 3px; border-radius: 3px; background: #1B222B; overflow: hidden; }
-        .ucs-bar {
-            height: 100%; width: 8%; border-radius: 3px;
-            background: linear-gradient(90deg, #F5B544, #FFD27A);
-            transition: width .6s cubic-bezier(.22, .61, .36, 1);
-            position: relative; overflow: hidden;
-        }
-        .ucs-bar::after {
-            content: ""; position: absolute; inset: 0;
-            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .55), transparent);
-            transform: translateX(-100%);
-            animation: ucs-sheen 1.4s ease-in-out infinite;
-        }
-        .ucs-status { font-size: 12px; color: #9AA4B2; letter-spacing: .4px; min-height: 16px; }
-        @keyframes ucs-pulse { 0%, 100% { opacity: .25; transform: scale(.85); } 50% { opacity: 1; transform: scale(1); } }
-        @keyframes ucs-breathe { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
-        @keyframes ucs-sheen { to { transform: translateX(100%); } }
-        @media (prefers-reduced-motion: reduce) {
-            .ucs-logo, .ucs-dot, .ucs-bar::after { animation: none; }
-            .ucs-dot { opacity: .8; }
-        }
     </style>
 </head>
 <body>
-<div id="ucs-splash" role="status" aria-live="polite">
-    <div class="ucs-box">
-        <div class="ucs-logo" aria-hidden="true">
-            <svg width="30" height="30" viewBox="0 0 24 24" fill="none">
-                <defs>
-                    <linearGradient id="ucs-g" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0" stop-color="#FFD27A"/>
-                        <stop offset="1" stop-color="#F5B544"/>
-                    </linearGradient>
-                </defs>
-                <path d="M13 2 4.5 13.2c-.4.5 0 1.3.7 1.3H11l-1 7.5 8.5-11.2c.4-.5 0-1.3-.7-1.3H12l1-7.5Z"
-                      fill="url(#ucs-g)"/>
-            </svg>
-        </div>
-        <div>
-            <div class="ucs-title">Utility Control System</div>
-            <div class="ucs-sub">Electricity · Water · Air · Solar</div>
-        </div>
-        <div class="ucs-dots" aria-hidden="true">
-            <span class="ucs-dot"></span><span class="ucs-dot"></span>
-            <span class="ucs-dot"></span><span class="ucs-dot"></span>
-        </div>
-        <div class="ucs-track"><div class="ucs-bar" id="ucs-bar"></div></div>
-        <div class="ucs-status" id="ucs-status">Loading…</div>
-    </div>
-</div>
-<script>
-    // Tien do theo cac moc that cua qua trinh boot Flutter.
-    function ucsStep(pct, text) {
-      var bar = document.getElementById('ucs-bar');
-      var st = document.getElementById('ucs-status');
-      if (bar) bar.style.width = pct + '%';
-      if (st && text) st.textContent = text;
-    }
-    // An splash khi Flutter ve frame dau tien (chi 1 lan).
-    var ucsHidden = false;
-    function ucsHide() {
-      if (ucsHidden) return;
-      ucsHidden = true;
-      ucsStep(100, 'Ready');
-      var el = document.getElementById('ucs-splash');
-      if (!el) return;
-      setTimeout(function () {
-        el.classList.add('done');
-        setTimeout(function () { el.remove(); }, 600);
-      }, 250);
-    }
-    window.addEventListener('flutter-first-frame', ucsHide);
-    // Du phong: neu khong nhan duoc su kien, van an khi Flutter da gan view.
-    var ucsPoll = setInterval(function () {
-      if (ucsHidden) return clearInterval(ucsPoll);
-      if (document.querySelector('flutter-view, flt-glass-pane')) {
-        clearInterval(ucsPoll);
-        setTimeout(ucsHide, 1500);
-      }
-    }, 500);
-    ucsStep(15, 'Loading application…');
-
-    window.addEventListener('load', function (ev) {
-      ucsStep(35, 'Loading rendering engine…');
-      _flutter.loader.loadEntrypoint({
-        onEntrypointLoaded: function(engineInitializer) {
-          ucsStep(65, 'Initializing engine…');
-          engineInitializer.initializeEngine().then(function(appRunner) {
-            ucsStep(85, 'Starting dashboard…');
-            appRunner.runApp();
-          });
-        }
-      });
-    });
-</script>
 </body>
 </html>

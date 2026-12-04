@@ -85,6 +85,8 @@ class _UtilityDashboardOverviewState extends State<UtilityDashboardOverview>
 
   /// Key monthly-summary dang watch (facId|month).
   Set<(String, String)> _summaryKeys = const {};
+  // Bo key monthly-summary da goi get (null = chua / vua inactive).
+  String? _summaryGetSig;
 
   static DateTime _currentMonth() {
     final now = DateTime.now();
@@ -227,7 +229,16 @@ class _UtilityDashboardOverviewState extends State<UtilityDashboardOverview>
     }
     _summaryKeys = summaryKeys;
 
-    if (!widget.isActive) return;
+    if (!widget.isActive) {
+      _summaryGetSig = null;
+      return;
+    }
+    // Monthly-summary chi phu thuoc site / thang (khong theo utility dang
+    // xoay): moi 20s xoay KPI khong goi lai 5 request (polling
+    // mapMonthlySummary lo lam moi). Goi lai khi key doi hoac vua active.
+    final sig = summaryKeys.map((k) => '${k.$1}|${k.$2}').join(',');
+    if (sig == _summaryGetSig) return;
+    _summaryGetSig = sig;
     for (final (fac, m) in summaryKeys) {
       unawaited(
         _summaries.get(

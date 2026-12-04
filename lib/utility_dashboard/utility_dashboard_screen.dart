@@ -284,6 +284,15 @@ class _UtilityDashboardScreenState extends State<UtilityDashboardScreen>
     waterCheckController = WaterCheckController(api: waterCheckApi);
 
     powerUsageController = PowerUsageController(api: powerUsageApi);
+    // Tai truoc (sau khi Overview tai xong dot dau) -> mo tab Electricity
+    // co so ngay, BE cung kip lam nong cache.
+    Future.delayed(const Duration(seconds: 4), () {
+      if (mounted) powerUsageController.prefetch();
+    });
+    // Bill period (+ bang FY) tai sau them chut, khong tranh bang thong.
+    Future.delayed(const Duration(seconds: 7), () {
+      if (mounted) electricConsumptionController.prefetch();
+    });
 
     electricConsumptionController = ElectricConsumptionController(
       api: electricConsumptionApi,
@@ -622,11 +631,11 @@ class _UtilityDashboardScreenState extends State<UtilityDashboardScreen>
   }
 
   Widget _buildSidebar() {
-    return ListenableBuilder(
-      listenable: signalHealthController,
-      builder: (context, _) {
-        final ng = signalHealthController.totalNgRegister;
-        final connected = signalHealthController.error == null;
+    // Chi rebuild sidebar khi so NG / trang thai ket noi doi (khong phai moi
+    // lan signal-health notify, vd. co dang tai).
+    return _NgStatusBuilder(
+      controller: signalHealthController,
+      builder: (context, ng, connected) {
 
         return UtilityIconSidebar(
           controller: _tabController,
@@ -867,4 +876,52 @@ class _UtilityDashboardScreenState extends State<UtilityDashboardScreen>
 
     super.dispose();
   }
+}
+
+/// Rebuild [builder] chi khi (so NG register, ket noi OK) doi.
+class _NgStatusBuilder extends StatefulWidget {
+  final SignalHealthMatrixController controller;
+  final Widget Function(BuildContext context, int ng, bool connected) builder;
+
+  const _NgStatusBuilder({required this.controller, required this.builder});
+
+  @override
+  State<_NgStatusBuilder> createState() => _NgStatusBuilderState();
+}
+
+class _NgStatusBuilderState extends State<_NgStatusBuilder> {
+  late (int, bool) _value = _read();
+
+  (int, bool) _read() =>
+      (widget.controller.totalNgRegister, widget.controller.error == null);
+
+  void _onChanged() {
+    final next = _read();
+    if (next != _value) setState(() => _value = next);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_onChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant _NgStatusBuilder oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_onChanged);
+      widget.controller.addListener(_onChanged);
+      _value = _read();
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_onChanged);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _value.$1, _value.$2);
 }

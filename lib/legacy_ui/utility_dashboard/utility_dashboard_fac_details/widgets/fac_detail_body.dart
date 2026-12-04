@@ -46,6 +46,9 @@ class FacDetailBody extends StatefulWidget {
 // ============================================================
 
 class _FacDetailBodyState extends State<FacDetailBody> {
+  /// Id polling theo instance (xem PollingTaskIds.facilityLatestOf).
+  late final String _pollTaskId = PollingTaskIds.facilityLatestOf(this);
+
   // ============================================================
   // UTILITY TYPE
   // ============================================================
@@ -133,7 +136,7 @@ class _FacDetailBodyState extends State<FacDetailBody> {
     _latestProvider = context.read<LatestProvider>();
     _pollingCoordinator = context.read<PollingCoordinator>();
     _pollingCoordinator.register(
-      id: PollingTaskIds.facilityLatest,
+      id: _pollTaskId,
       scope: PollingScope.facilityDetail,
       interval: DashboardPollingIntervals.facilityLatest,
       action: () => _latestProvider.refreshFacility(widget.facId, silent: true),
@@ -170,7 +173,7 @@ class _FacDetailBodyState extends State<FacDetailBody> {
 
   void _refreshFacility() {
     final facId = widget.facId;
-    _pollingCoordinator.stop(PollingTaskIds.facilityLatest);
+    _pollingCoordinator.stop(_pollTaskId);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) {
@@ -184,16 +187,16 @@ class _FacDetailBodyState extends State<FacDetailBody> {
 
         if (!mounted || widget.facId != facId) return;
 
-        _pollingCoordinator.start(PollingTaskIds.facilityLatest);
+        _pollingCoordinator.start(_pollTaskId);
       });
     });
   }
 
   @override
   void dispose() {
-    _pollingCoordinator.stop(PollingTaskIds.facilityLatest);
+    _pollingCoordinator.stop(_pollTaskId);
     _pollingCoordinator.deactivateScope(PollingScope.facilityDetail);
-    _pollingCoordinator.unregister(PollingTaskIds.facilityLatest);
+    _pollingCoordinator.unregister(_pollTaskId);
     super.dispose();
   }
 

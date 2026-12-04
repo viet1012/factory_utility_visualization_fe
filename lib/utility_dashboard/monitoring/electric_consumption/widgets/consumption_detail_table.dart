@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 
 import '../../../shared/charts/value_format.dart';
 import '../../../shared/clipboard/web_clipboard.dart';
+import '../../../shared/widgets/cell_selection.dart';
 import '../../electricity/widgets/electricity_style.dart';
 import '../model/electric_consumption.dart';
 import 'consumption_chart.dart';
@@ -14,6 +15,11 @@ import 'consumption_chart.dart';
 /// va "Amount [K$]" (dong 38–45). Cot trai co dinh (Description, Unit /
 /// U.P), phan con lai cuon ngang: cac ky truoc (trung binh / ngay), tung
 /// ngay cua ky, Total va Avg / day.
+///
+/// Chon o nhu Excel (nhan + keo tren o so, Shift+click mo rong): duoi bang
+/// hien Sum / Average / Count / Min / Max; Ctrl+C copy vung chon, Esc bo
+/// chon. Keo chuot dung de chon o -> cuon ngang bang thanh cuon, nut < >,
+/// Shift + con lan hoac trackpad.
 class ConsumptionDetailTable extends StatefulWidget {
   final ConsumptionScope scope;
   final ConsumptionUnit unit;
@@ -25,6 +31,13 @@ class ConsumptionDetailTable extends StatefulWidget {
   /// Nguong ngay du (response.minCoveragePct), cho chu thich `*`.
   final double? minCoveragePct;
 
+  /// Cac bang cung nhom cuon ngang cung nhau (cot ngay luon thang hang).
+  final ScrollSyncGroup? scrollGroup;
+
+  /// Hien `[Today] < >` tren dau bang. Bang thu 2 trong nhom tat di: dieu
+  /// khien bang tren la bang duoi chay theo.
+  final bool showNavigation;
+
   const ConsumptionDetailTable({
     super.key,
     required this.scope,
@@ -34,6 +47,8 @@ class ConsumptionDetailTable extends StatefulWidget {
     required this.billLabel,
     required this.partialDate,
     this.minCoveragePct,
+    this.scrollGroup,
+    this.showNavigation = true,
   });
 
   @override
@@ -80,6 +95,20 @@ class _ConsumptionDetailTableState extends State<ConsumptionDetailTable> {
   final ScrollController _hScroll = ScrollController();
   bool _initialScrollDone = false;
 
+  /// Vung o dang chon. Cot logic: cac ky truoc | tung ngay | Total | Avg.
+  final CellSelection _selection = CellSelection();
+
+  @override
+  void initState() {
+    super.initState();
+    _selection.addListener(_onSelectionChanged);
+    widget.scrollGroup?.attach(_hScroll);
+  }
+
+  void _onSelectionChanged() {
+    if (mounted) setState(() {});
+  }
+
   ConsumptionScope get scope => widget.scope;
   ConsumptionUnit get unit => widget.unit;
   bool get _isMwh => unit == ConsumptionUnit.mwh;
@@ -91,16 +120,101 @@ class _ConsumptionDetailTableState extends State<ConsumptionDetailTable> {
   @override
   void didUpdateWidget(covariant ConsumptionDetailTable oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.scrollGroup != widget.scrollGroup) {
+      oldWidget.scrollGroup?.detach(_hScroll);
+      widget.scrollGroup?.attach(_hScroll);
+    }
     // Doi ky (vd Nov -> Oct): cuon lai toi ngay moi nhat cua ky moi.
     final oldFirst = oldWidget.scope.daily.firstOrNull?.key;
     final newFirst = widget.scope.daily.firstOrNull?.key;
     if (oldFirst != newFirst) _initialScrollDone = false;
+    // Doi ky / don vi / so cot: vung chon cu khong con dung o.
+    if (oldFirst != newFirst ||
+        oldWidget.unit != widget.unit ||
+        oldWidget.scope.monthly.length != widget.scope.monthly.length ||
+        oldWidget.scope.daily.length != widget.scope.daily.length) {
+      _selection.clear();
+    }
   }
 
   @override
   void dispose() {
+    _selection
+      ..removeListener(_onSelectionChanged)
+      ..dispose();
+    widget.scrollGroup?.detach(_hScroll);
     _hScroll.dispose();
     super.dispose();
+  }
+
+  // ============================================================
+  // CHON O (nhu Excel)
+  // ============================================================
+
+  int get _totalCol => _monthly.length + scope.daily.length;
+  int get _avgCol => _totalCol + 1;
+
+  /// Gia tri cua o (hang [row] trong [_rows], cot logic [col]).
+  double? _cellValue(List<_RowDef> rows, int row, int col) {
+    if (row < 0 || row >= rows.length) return null;
+    final r = rows[row];
+    final monthly = _monthly;
+    final daily = scope.daily;
+    if (col < monthly.length) return _valueOf(monthly[col], r);
+    final day = col - monthly.length;
+    if (day < daily.length) return _valueOf(daily[day], r);
+    if (col == _totalCol) return _total(r);
+    if (col == _avgCol) return _average(r);
+    return null;
+  }
+
+  Future<void> _copySelection(CellRange range) async {
+    final rows = _rows;
+    String num(double? v) => v == null ? '' : v.toStringAsFixed(3);
+    final tsv = [
+      for (var row = range.top; row <= range.bottom; row++)
+        [
+          for (var col = range.left; col <= range.right; col++)
+            num(_cellValue(rows, row, col)),
+        ].join('\t'),
+    ].join('\n');
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final ok = await copyTextToClipboard(tsv);
+    if (!mounted) return;
+    messenger?.showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 2),
+        content: Text(
+          ok
+              ? 'Copied selection (paste into Excel)'
+              : 'Copy failed: browser blocked clipboard access',
+        ),
+      ),
+    );
+  }
+
+  Widget _statsBar(List<_RowDef> rows) {
+    final range = _selection.range!;
+    final values = <double>[
+      for (var row = range.top; row <= range.bottom; row++)
+        for (var col = range.left; col <= range.right; col++)
+          if (_cellValue(rows, row, col) case final v?) v,
+    ];
+    return SelectionStatsBar(
+      cellCount: range.cellCount,
+      values: values,
+      format: (v) =>
+          '${ConsumptionFormat.fixed(v, ConsumptionFormat.total(unit))} ${unit.label}',
+      labelStyle: const TextStyle(color: ConsumptionColors.muted, fontSize: 12),
+      valueStyle: const TextStyle(
+        color: ElectricityColors.text,
+        fontSize: 13,
+        fontWeight: FontWeight.w600,
+        fontFeatures: [FontFeature.tabularFigures()],
+      ),
+      hintStyle: const TextStyle(color: ConsumptionColors.muted, fontSize: 12),
+      iconColor: ConsumptionColors.muted,
+    );
   }
 
   /// Ngay "hien tai" cua bang: ngay dang chay; khong co (ky da qua) thi ngay
@@ -338,11 +452,12 @@ class _ConsumptionDetailTableState extends State<ConsumptionDetailTable> {
               ),
             ),
             const Spacer(),
-            _ScrollButtons(
-              controller: _hScroll,
-              onLatest: _focusDayIndex >= 0 ? _animateToFocus : null,
-              latestLabel: widget.partialDate == null ? 'Latest' : 'Today',
-            ),
+            if (widget.showNavigation)
+              _ScrollButtons(
+                controller: _hScroll,
+                onLatest: _focusDayIndex >= 0 ? _animateToFocus : null,
+                latestLabel: widget.partialDate == null ? 'Latest' : 'Today',
+              ),
             const SizedBox(width: 4),
             IconButton(
               tooltip: 'Copy table (paste into Excel)',
@@ -354,52 +469,74 @@ class _ConsumptionDetailTableState extends State<ConsumptionDetailTable> {
             ),
           ],
         ),
-        Container(
-          decoration: BoxDecoration(
-            border: Border.all(color: ElectricityColors.cardBorder),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _frozenColumns(rows, showCoverage),
-              Expanded(
-                // Web / desktop: Flutter mac dinh khong cho keo bang chuot
-                // -> bat them chuot / trackpad / but de keo ngang bang.
-                // Shift + con lan cung cuon ngang (Flutter ho tro san).
-                child: ScrollConfiguration(
-                  behavior: ScrollConfiguration.of(context).copyWith(
-                    dragDevices: const {
-                      PointerDeviceKind.touch,
-                      PointerDeviceKind.mouse,
-                      PointerDeviceKind.trackpad,
-                      PointerDeviceKind.stylus,
-                    },
-                  ),
-                  child: MouseRegion(
-                    cursor: SystemMouseCursors.grab,
-                    child: Scrollbar(
-                      controller: _hScroll,
-                      thumbVisibility: true,
-                      interactive: true,
-                      thickness: 8,
-                      radius: const Radius.circular(4),
-                      child: SingleChildScrollView(
+        SelectableCellArea(
+          selection: _selection,
+          onCopy: _copySelection,
+          child: Container(
+            decoration: BoxDecoration(
+              border: Border.all(color: ElectricityColors.cardBorder),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _frozenColumns(rows, showCoverage),
+                Expanded(
+                  // Keo CHUOT dung de chon o (nhu Excel) -> khong keo de cuon;
+                  // cuon bang thanh cuon, nut < >, Shift + con lan, trackpad.
+                  // Cam ung / but van keo de cuon.
+                  child: ScrollConfiguration(
+                    behavior: ScrollConfiguration.of(context).copyWith(
+                      // tu ve thanh cuon ben duoi, khong de behavior them
+                      // thanh thu 2 (chi hien khi hover, mau theme mo)
+                      scrollbars: false,
+                      dragDevices: const {
+                        PointerDeviceKind.touch,
+                        PointerDeviceKind.trackpad,
+                        PointerDeviceKind.stylus,
+                      },
+                    ),
+                    child: MouseRegion(
+                      cursor: MouseCursor.defer,
+                      // Thanh cuon luon hien, co ranh + mau ro (Scrollbar
+                      // mac dinh dung mau theme nen gan nhu vo hinh).
+                      child: RawScrollbar(
                         controller: _hScroll,
-                        scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: _scrollColumns(rows, showCoverage),
+                        thumbVisibility: true,
+                        trackVisibility: true,
+                        interactive: true,
+                        thickness: 8,
+                        radius: const Radius.circular(4),
+                        trackRadius: const Radius.circular(4),
+                        crossAxisMargin: 2,
+                        mainAxisMargin: 4,
+                        thumbColor: ConsumptionColors.subtle.withValues(
+                          alpha: .75,
+                        ),
+                        trackColor: ElectricityColors.track,
+                        trackBorderColor: Colors.transparent,
+                        child: SingleChildScrollView(
+                          controller: _hScroll,
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.only(bottom: 14),
+                          child: _scrollColumns(rows, showCoverage),
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-              // Total / Avg per day ghim ben phai, khong cuon theo.
-              _pinnedColumns(rows, showCoverage),
-            ],
+                // Total / Avg per day ghim ben phai, khong cuon theo.
+                _pinnedColumns(rows, showCoverage),
+              ],
+            ),
           ),
         ),
+        if (_selection.hasSelection)
+          Padding(
+            padding: const EdgeInsets.only(top: 6, left: 2),
+            child: SizedBox(height: 20, child: _statsBar(rows)),
+          ),
         // Chu thich `*` ngay duoi dong "Data coverage".
         if (showCoverage)
           Padding(
@@ -478,8 +615,14 @@ class _ConsumptionDetailTableState extends State<ConsumptionDetailTable> {
                     _sumWidth,
                     bold: true,
                     decimals: ConsumptionFormat.total(unit),
+                    cell: (index, _totalCol),
                   ),
-                  _valueCell(_average(row), _sumWidth, bold: true),
+                  _valueCell(
+                    _average(row),
+                    _sumWidth,
+                    bold: true,
+                    cell: (index, _avgCol),
+                  ),
                 ],
               ),
             ),
@@ -707,18 +850,20 @@ class _ConsumptionDetailTableState extends State<ConsumptionDetailTable> {
             emphasis: row.emphasis,
             child: Row(
               children: [
-                for (final p in monthly)
+                for (final (col, p) in monthly.indexed)
                   _valueCell(
                     _valueOf(p, row),
                     _monthWidth,
                     bg: ConsumptionColors.monthBand,
                     bold: row.emphasis,
+                    cell: (index, col),
                   ),
-                for (final p in daily)
+                for (final (day, p) in daily.indexed)
                   _valueCell(
                     _valueOf(p, row),
                     _dayWidth,
                     bold: row.emphasis,
+                    cell: (index, monthly.length + day),
                     partial: p.isPartial(widget.partialDate),
                     bg: _isToday(p)
                         ? ConsumptionColors.todayBand
@@ -969,11 +1114,17 @@ class _ConsumptionDetailTableState extends State<ConsumptionDetailTable> {
     bool bold = false,
     bool partial = false,
     int? decimals,
+    // (hang, cot logic) de chon o nhu Excel; null = khong chon duoc.
+    (int, int)? cell,
   }) {
     final missing = value == null;
-    return Container(
+    final selected = cell != null && _selection.isSelected(cell.$1, cell.$2);
+    final box = Container(
       width: width,
       color: bg,
+      foregroundDecoration: selected
+          ? SelectableCell.selectedDecoration(ConsumptionColors.normal)
+          : null,
       alignment: Alignment.centerRight,
       padding: const EdgeInsets.symmetric(horizontal: 8),
       // So dai (1,172.0) trong o hep: thu nho thay vi bi cat.
@@ -1000,6 +1151,9 @@ class _ConsumptionDetailTableState extends State<ConsumptionDetailTable> {
         ),
       ),
     );
+    return cell == null
+        ? box
+        : SelectableCell(row: cell.$1, col: cell.$2, child: box);
   }
 
   Widget _coverageCell(
@@ -1044,7 +1198,8 @@ class _ScrollButtons extends StatelessWidget {
   });
 
   static const String _hint =
-      'Drag the table, use Shift + mouse wheel, or these buttons';
+      'Both tables scroll together: Shift + mouse wheel, '
+      'drag the scrollbar, or these buttons';
 
   void _page(int direction) {
     if (!controller.hasClients) return;
@@ -1110,5 +1265,49 @@ class _ScrollButtons extends StatelessWidget {
         );
       },
     );
+  }
+}
+
+/// Nhom cuon ngang: cuon 1 bang (chuot, thanh cuon, nut, trackpad) thi cac
+/// bang con lai nhay theo cung offset.
+class ScrollSyncGroup {
+  final Map<ScrollController, VoidCallback> _members = {};
+  bool _syncing = false;
+
+  void attach(ScrollController controller) {
+    if (_members.containsKey(controller)) return;
+    void listener() => _follow(controller);
+    _members[controller] = listener;
+    controller.addListener(listener);
+    // Bang vao sau (vd bang K$ hien sau) bat kip vi tri hien tai.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final lead = _members.keys.where((c) => c != controller && c.hasClients);
+      if (lead.isNotEmpty) _jump(controller, lead.first.offset);
+    });
+  }
+
+  void detach(ScrollController controller) {
+    final listener = _members.remove(controller);
+    if (listener != null) controller.removeListener(listener);
+  }
+
+  void _follow(ScrollController source) {
+    if (_syncing || !source.hasClients) return;
+    _syncing = true;
+    try {
+      for (final other in _members.keys) {
+        if (other != source) _jump(other, source.offset);
+      }
+    } finally {
+      _syncing = false;
+    }
+  }
+
+  static void _jump(ScrollController c, double offset) {
+    if (!c.hasClients) return;
+    final pos = c.position;
+    if (!pos.hasContentDimensions) return;
+    final target = offset.clamp(pos.minScrollExtent, pos.maxScrollExtent);
+    if ((pos.pixels - target).abs() > .5) c.jumpTo(target);
   }
 }

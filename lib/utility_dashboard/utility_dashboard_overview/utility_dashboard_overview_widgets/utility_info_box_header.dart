@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../utility_dashboard_common/data_health.dart';
 import 'health_indicator.dart';
+import 'package:factory_utility_visualization/utility_dashboard/shared/motion/motion_controller.dart';
 
 class UtilityInfoBoxHeader {
   static Widget header({
@@ -37,7 +38,7 @@ class _PremiumInfoBoxHeader extends StatefulWidget {
 }
 
 class _PremiumInfoBoxHeaderState extends State<_PremiumInfoBoxHeader>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, AmbientMotion {
   late final AnimationController _controller;
 
   bool get _isOk => widget.healthResult.health == DataHealth.ok;
@@ -48,7 +49,8 @@ class _PremiumInfoBoxHeaderState extends State<_PremiumInfoBoxHeader>
     _controller = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 2200),
-    )..repeat();
+    );
+    bindAmbient(_controller);
   }
 
   @override

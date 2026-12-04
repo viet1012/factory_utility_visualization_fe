@@ -7,6 +7,7 @@ import '../../shared/charts/value_format.dart';
 import '../models/water_check_models.dart';
 import 'water_check_format.dart';
 import 'water_layout.dart';
+import 'package:factory_utility_visualization/utility_dashboard/shared/motion/motion_controller.dart';
 
 // ============================================================
 // KIND
@@ -829,7 +830,7 @@ class WaterTank extends StatefulWidget {
 }
 
 class _WaterTankState extends State<WaterTank>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, AmbientMotion {
   late final AnimationController _wave = AnimationController(
     vsync: this,
     duration: const Duration(seconds: 4),
@@ -840,7 +841,8 @@ class _WaterTankState extends State<WaterTank>
   @override
   void initState() {
     super.initState();
-    _syncWave();
+    // Song nuoc: chi khi co du lieu moi + Motion Full.
+    bindAmbient(_wave, when: () => !_stale);
   }
 
   @override
@@ -849,13 +851,7 @@ class _WaterTankState extends State<WaterTank>
     _syncWave();
   }
 
-  void _syncWave() {
-    if (_stale) {
-      _wave.stop();
-    } else if (!_wave.isAnimating) {
-      _wave.repeat();
-    }
-  }
+  void _syncWave() => syncAmbient();
 
   @override
   void dispose() {

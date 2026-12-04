@@ -20,7 +20,7 @@ abstract final class PeriodBasisFormatter {
 
   /// `day 21 → day 20` (dung trong chuoi const, vd hint tab Monitoring).
   static const String billPeriodSpanText =
-      'day $billCutoffDay → day ${billCutoffDay - 1}';
+      'day $billCutoffDay – day ${billCutoffDay - 1}';
 
   /// Tooltip canh nhan "Calendar month · …" cua Solar.
   static const String calendarMonthHint =
@@ -201,7 +201,7 @@ abstract final class PeriodBasisFormatter {
   static String billPeriodRangeText(DateTime billMonth) {
     final from = DateTime(billMonth.year, billMonth.month - 1, billCutoffDay);
     final to = DateTime(billMonth.year, billMonth.month, billCutoffDay - 1);
-    return '${PlantTime.formatDate(from)} → ${PlantTime.formatDate(to)}';
+    return '${PlantTime.formatDate(from)} – ${PlantTime.formatDate(to)}';
   }
 
   /// Phan sau `Calendar month · ` / `Calendar month: `. null khi [yyyyMM]

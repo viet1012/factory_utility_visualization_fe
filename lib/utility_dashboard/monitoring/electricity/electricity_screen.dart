@@ -56,13 +56,17 @@ class ElectricityScreen extends StatelessWidget {
               // Thanh tai mong (2px) khi dang lam moi: giu data cu, khong nhay.
               SizedBox(
                 height: 2,
-                child: controller.loading && data != null
-                    ? const LinearProgressIndicator(
-                        minHeight: 2,
-                        backgroundColor: Colors.transparent,
-                        color: Ucs.elec,
-                      )
-                    : null,
+                child: ValueListenableBuilder<bool>(
+                  valueListenable: controller.refreshing,
+                  builder: (context, refreshing, _) =>
+                      refreshing && data != null
+                      ? const LinearProgressIndicator(
+                          minHeight: 2,
+                          backgroundColor: Colors.transparent,
+                          color: Ucs.elec,
+                        )
+                      : const SizedBox.shrink(),
+                ),
               ),
               if (data != null && controller.error != null)
                 _InlineError(
@@ -123,8 +127,8 @@ class ElectricityScreen extends StatelessWidget {
 
   /// ```
   /// [ Energy ] [ Cost ] [ Forecast ] [ Solar ]          <- co dinh
-  /// [ Change by purpose (lap day)  ] [ By factory       ]
-  /// [                              ] [ Period vs period ] <- lap day
+  /// [ Change by purpose (lap day)  ] [ By factory       ] <- lap day
+  /// [                              ] [ (ky nay vs truoc)]
   /// [ Energy supply mix            ] [                  ]
   /// ```
   Widget _fitPage(PowerUsageResponse data) {
@@ -178,16 +182,7 @@ class ElectricityScreen extends StatelessWidget {
               const SizedBox(width: _gap),
               Expanded(
                 flex: 34,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    FactoryDonutCard(data: data),
-                    const SizedBox(height: _gap),
-                    Expanded(
-                      child: PeriodCompareCard(data: data, expand: true),
-                    ),
-                  ],
-                ),
+                child: FactoryCompareCard(data: data, expand: true),
               ),
             ],
           ),
@@ -209,9 +204,7 @@ class ElectricityScreen extends StatelessWidget {
             onOpenMeter: onOpenMeter,
           ),
           const SizedBox(height: _gap),
-          FactoryDonutCard(data: data),
-          const SizedBox(height: _gap),
-          PeriodCompareCard(data: data),
+          FactoryCompareCard(data: data),
           const SizedBox(height: _gap),
           SupplyMixCard(data: data),
           const SizedBox(height: _gap),
@@ -248,7 +241,10 @@ class _LeftColumnLayout extends MultiChildLayoutDelegate {
     final w = size.width;
     final h = size.height;
 
-    final supply = layoutChild(_LeftSlot.supply, BoxConstraints.tightFor(width: w));
+    final supply = layoutChild(
+      _LeftSlot.supply,
+      BoxConstraints.tightFor(width: w),
+    );
 
     // Cho toi da cho bang purpose: khong de supply bi day ra ngoai.
     final roomForPurpose = math.max(0.0, h - supply.height - gap);

@@ -8,6 +8,7 @@ import 'overview_metrics.dart';
 import 'overview_series_store.dart';
 import 'ucs_tokens.dart';
 import 'utility_limits_store.dart';
+import '../../shared/motion/motion_controller.dart';
 
 /// Thanh "chu y" cho lanh dao: CHI neu van de, binh thuong thi 1 chip xanh.
 ///
@@ -425,11 +426,19 @@ class _PulseDot extends StatefulWidget {
   State<_PulseDot> createState() => _PulseDotState();
 }
 
-class _PulseDotState extends State<_PulseDot> with SingleTickerProviderStateMixin {
+class _PulseDotState extends State<_PulseDot>
+    with SingleTickerProviderStateMixin, AmbientMotion {
   late final AnimationController _c = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 1600),
-  )..repeat();
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    // Motion Reduced: cham tinh (khong nhip).
+    bindAmbient(_c, restValue: 1);
+  }
 
   @override
   void dispose() {

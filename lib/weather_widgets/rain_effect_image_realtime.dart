@@ -16,6 +16,7 @@ import 'package:factory_utility_visualization/utility_dashboard/shared/polling/d
 import 'package:factory_utility_visualization/utility_dashboard/shared/polling/polling_coordinator.dart';
 import 'package:factory_utility_visualization/utility_dashboard/shared/polling/polling_scope.dart';
 import 'package:factory_utility_visualization/utility_dashboard/shared/polling/polling_task_ids.dart';
+import 'package:factory_utility_visualization/utility_dashboard/shared/motion/motion_controller.dart';
 
 class ApiControlledRainImage extends StatefulWidget {
   final bool isActive;
@@ -54,7 +55,10 @@ class ApiControlledRainImage extends StatefulWidget {
 }
 
 class _ApiControlledRainImageState extends State<ApiControlledRainImage>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, AmbientMotion {
+  /// Id polling theo instance (xem PollingTaskIds.weather).
+  late final String _pollTaskId = PollingTaskIds.weather(this);
+
   late final AnimationController _rainController;
   final math.Random _random = math.Random();
 
@@ -89,15 +93,17 @@ class _ApiControlledRainImageState extends State<ApiControlledRainImage>
       vsync: this,
       duration: const Duration(milliseconds: 50),
     );
+    // Mua chi chay khi active + dang mua + Motion Full.
+    bindAmbient(_rainController, when: () => widget.isActive && _isRaining);
 
     _pollingCoordinator = context.read<PollingCoordinator>();
     _pollingCoordinator.register(
-      id: PollingTaskIds.mapWeather,
+      id: _pollTaskId,
       scope: PollingScope.map,
       interval: DashboardPollingIntervals.mapWeather,
       action: _fetchWeather,
     );
-    _pollingCoordinator.start(PollingTaskIds.mapWeather);
+    _pollingCoordinator.start(_pollTaskId);
 
     if (widget.isActive) {
       _fetchWeather();
@@ -110,14 +116,7 @@ class _ApiControlledRainImageState extends State<ApiControlledRainImage>
 
   /// Chỉ chạy animation mưa khi đang active VÀ đang mưa — AnimationController
   /// chạy không sẽ ép Flutter vẽ frame liên tục dù không có gì thay đổi.
-  void _syncRainAnimation() {
-    final shouldRun = widget.isActive && _isRaining;
-    if (shouldRun && !_rainController.isAnimating) {
-      _rainController.repeat();
-    } else if (!shouldRun && _rainController.isAnimating) {
-      _rainController.stop();
-    }
-  }
+  void _syncRainAnimation() => syncAmbient();
 
   @override
   void didUpdateWidget(covariant ApiControlledRainImage oldWidget) {
@@ -230,8 +229,8 @@ class _ApiControlledRainImageState extends State<ApiControlledRainImage>
 
   @override
   void dispose() {
-    _pollingCoordinator.stop(PollingTaskIds.mapWeather);
-    _pollingCoordinator.unregister(PollingTaskIds.mapWeather);
+    _pollingCoordinator.stop(_pollTaskId);
+    _pollingCoordinator.unregister(_pollTaskId);
     _weatherRetryTimer?.cancel();
     _dayNight
       ..removeListener(_onDayNightChanged)

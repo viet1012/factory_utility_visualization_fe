@@ -101,7 +101,7 @@ class SignalHealthHistoryFilterBar extends StatelessWidget {
               child: _RangeButton(
                 label:
                     '${formatFilterDateTime(filter.from)}'
-                    '  →  '
+                    '  –  '
                     '${formatFilterDateTime(filter.to)}',
                 onTap: () => _pickRange(context),
               ),

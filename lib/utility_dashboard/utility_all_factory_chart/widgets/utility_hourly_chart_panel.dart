@@ -163,9 +163,8 @@ class UtilityHourlyChartPanel extends StatelessWidget {
         return RepaintBoundary(
           child: ScadaPanelFrame(
             color: _theme.accent,
-            child: Container(
-              decoration: _panelDecoration(_theme),
-              clipBehavior: Clip.hardEdge,
+            child: ScadaPanelSurface(
+              glow: _theme.line,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -280,32 +279,6 @@ class UtilityHourlyChartPanel extends StatelessWidget {
     );
   }
 
-  BoxDecoration _panelDecoration(ChartTheme theme) {
-    return BoxDecoration(
-      borderRadius: BorderRadius.circular(20),
-      gradient: LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [
-          Colors.white.withValues(alpha: .06),
-          Colors.white.withValues(alpha: .02),
-        ],
-      ),
-      border: Border.all(color: theme.line.withValues(alpha: .18)),
-      boxShadow: [
-        BoxShadow(
-          color: theme.line.withValues(alpha: .18),
-          blurRadius: 10,
-          offset: const Offset(0, 4),
-        ),
-        BoxShadow(
-          color: Colors.black.withValues(alpha: .32),
-          blurRadius: 12,
-          offset: const Offset(0, 6),
-        ),
-      ],
-    );
-  }
 }
 
 // ============================================================
@@ -402,7 +375,7 @@ class _HourlySummaryBar extends StatelessWidget {
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 15,
-                          fontWeight: FontWeight.w900,
+                          fontWeight: FontWeight.w700,
                           height: 1.1,
                         ),
                       ),

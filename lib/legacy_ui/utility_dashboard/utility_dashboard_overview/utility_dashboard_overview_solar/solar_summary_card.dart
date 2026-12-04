@@ -52,6 +52,9 @@ class SolarSummaryCard extends StatefulWidget {
 
 class _SolarSummaryCardState extends State<SolarSummaryCard>
     with SingleTickerProviderStateMixin {
+  /// Id polling theo instance (xem PollingTaskIds.solarMonthly).
+  late final String _pollTaskId = PollingTaskIds.solarMonthly(this);
+
   /// Ket qua theo (facId|month) trong memory, song qua viec doi tab / FAC.
   static final Map<String, SolarDashboardData> _cache = {};
 
@@ -90,13 +93,13 @@ class _SolarSummaryCardState extends State<SolarSummaryCard>
 
     _pollingCoordinator = context.read<PollingCoordinator>();
     _pollingCoordinator.register(
-      id: PollingTaskIds.mapSolarMonthly,
+      id: _pollTaskId,
       scope: PollingScope.map,
       interval: DashboardPollingIntervals.mapSolarMonthly,
       action: _poll,
       runImmediately: true,
     );
-    _pollingCoordinator.start(PollingTaskIds.mapSolarMonthly);
+    _pollingCoordinator.start(_pollTaskId);
 
     if (widget.isActive) {
       _timeController.repeat();
@@ -120,8 +123,8 @@ class _SolarSummaryCardState extends State<SolarSummaryCard>
 
     if (becameActive) {
       _timeController.repeat();
-      _pollingCoordinator.stop(PollingTaskIds.mapSolarMonthly);
-      _pollingCoordinator.start(PollingTaskIds.mapSolarMonthly);
+      _pollingCoordinator.stop(_pollTaskId);
+      _pollingCoordinator.start(_pollTaskId);
       return;
     }
 
@@ -136,8 +139,8 @@ class _SolarSummaryCardState extends State<SolarSummaryCard>
   void dispose() {
     _requestVersion++;
 
-    _pollingCoordinator.stop(PollingTaskIds.mapSolarMonthly);
-    _pollingCoordinator.unregister(PollingTaskIds.mapSolarMonthly);
+    _pollingCoordinator.stop(_pollTaskId);
+    _pollingCoordinator.unregister(_pollTaskId);
 
     _timeController.dispose();
 

@@ -1,5 +1,11 @@
 import 'package:flutter/material.dart';
 
+import '../theme/light_mode.dart';
+
+/// Khung panel kieu SCADA (vat goc). Che do toi: nen navy + vien glow mau
+/// [color] + khung trong. Che do sang ([isLightUi]): khung phang - nen gan
+/// trang, vien xam manh, chi giu vach mau [color] o goc tren trai (glow /
+/// gradient qua bo loc dao mau se thanh mang mau duc).
 class ScadaPanelFrame extends StatelessWidget {
   final Widget child;
   final Color color;
@@ -8,8 +14,119 @@ class ScadaPanelFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return CustomPaint(painter: _ScadaFramePainter(color), child: child);
+    return LightModeBuilder(
+      builder: (context, light) => CustomPaint(
+        painter: light ? _FlatFramePainter(color) : _ScadaFramePainter(color),
+        child: child,
+      ),
+    );
   }
+}
+
+/// Lop be mat ben trong [ScadaPanelFrame] (bo tron 20, cat noi dung).
+/// Che do toi: gradient trang mo + vien / bong mau [glow]. Che do sang:
+/// trong suot (khung da ve nen phang), khong bong mau. Doi theme chi ve lai
+/// lop nay, [child] (chart) khong build lai.
+class ScadaPanelSurface extends StatelessWidget {
+  final Color glow;
+  final Widget child;
+  final double? width;
+  final double? height;
+
+  const ScadaPanelSurface({
+    super.key,
+    required this.glow,
+    required this.child,
+    this.width,
+    this.height,
+  });
+
+  static const BorderRadius _radius = BorderRadius.all(Radius.circular(20));
+
+  @override
+  Widget build(BuildContext context) {
+    return LightModeBuilder(
+      builder: (context, light) => Container(
+        width: width,
+        height: height,
+        clipBehavior: Clip.hardEdge,
+        decoration: light
+            ? const BoxDecoration(borderRadius: _radius)
+            : BoxDecoration(
+                borderRadius: _radius,
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.white.withValues(alpha: .06),
+                    Colors.white.withValues(alpha: .02),
+                  ],
+                ),
+                border: Border.all(color: glow.withValues(alpha: .18)),
+                boxShadow: [
+                  BoxShadow(
+                    color: glow.withValues(alpha: .18),
+                    blurRadius: 10,
+                    offset: const Offset(0, 4),
+                  ),
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: .32),
+                    blurRadius: 12,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+              ),
+        child: child,
+      ),
+    );
+  }
+}
+
+Path _chamfer(Rect r, double cut) => Path()
+  ..moveTo(r.left + cut, r.top)
+  ..lineTo(r.right - cut, r.top)
+  ..lineTo(r.right, r.top + cut)
+  ..lineTo(r.right, r.bottom - cut)
+  ..lineTo(r.right - cut, r.bottom)
+  ..lineTo(r.left + cut, r.bottom)
+  ..lineTo(r.left, r.bottom - cut)
+  ..lineTo(r.left, r.top + cut)
+  ..close();
+
+/// Che do sang. Mau la mau theme toi (bo loc dao): #06090D -> ~#F9FAFB,
+/// #232A33 -> vien xam nhat.
+class _FlatFramePainter extends CustomPainter {
+  final Color color;
+
+  _FlatFramePainter(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = _chamfer(Offset.zero & size, 10);
+
+    canvas.drawPath(path, Paint()..color = const Color(0xFF06090D));
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = const Color(0xFF232A33)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1,
+    );
+
+    // vach mau nhan (nhan dien loai tien ich)
+    canvas.drawLine(
+      const Offset(18, 1.5),
+      const Offset(64, 1.5),
+      Paint()
+        ..color = color.withValues(alpha: .85)
+        ..strokeWidth = 2
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _FlatFramePainter oldDelegate) =>
+      oldDelegate.color != color;
 }
 
 class _ScadaFramePainter extends CustomPainter {
@@ -21,16 +138,7 @@ class _ScadaFramePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     const cut = 10.0;
 
-    final path = Path()
-      ..moveTo(cut, 0)
-      ..lineTo(size.width - cut, 0)
-      ..lineTo(size.width, cut)
-      ..lineTo(size.width, size.height - cut)
-      ..lineTo(size.width - cut, size.height)
-      ..lineTo(cut, size.height)
-      ..lineTo(0, size.height - cut)
-      ..lineTo(0, cut)
-      ..close();
+    final path = _chamfer(Offset.zero & size, cut);
 
     canvas.drawPath(
       path,
@@ -62,18 +170,10 @@ class _ScadaFramePainter extends CustomPainter {
         ..strokeWidth = 1.2,
     );
 
-    final innerRect = Rect.fromLTWH(4, 4, size.width - 8, size.height - 8);
-
-    final innerPath = Path()
-      ..moveTo(innerRect.left + cut, innerRect.top)
-      ..lineTo(innerRect.right - cut, innerRect.top)
-      ..lineTo(innerRect.right, innerRect.top + cut)
-      ..lineTo(innerRect.right, innerRect.bottom - cut)
-      ..lineTo(innerRect.right - cut, innerRect.bottom)
-      ..lineTo(innerRect.left + cut, innerRect.bottom)
-      ..lineTo(innerRect.left, innerRect.bottom - cut)
-      ..lineTo(innerRect.left, innerRect.top + cut)
-      ..close();
+    final innerPath = _chamfer(
+      Rect.fromLTWH(4, 4, size.width - 8, size.height - 8),
+      cut,
+    );
 
     canvas.drawPath(
       innerPath,

@@ -19,6 +19,7 @@ import 'overview_series_store.dart';
 import 'ucs_tokens.dart';
 import 'ucs_widgets.dart';
 import 'utility_limits_store.dart';
+import '../../shared/state/list_snapshot.dart';
 
 String _fixed(double? v, int digits) =>
     v == null || !v.isFinite ? '—' : v.toStringAsFixed(digits);
@@ -54,8 +55,20 @@ class KpiRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final summaries = context.watch<MonthlySummaryStore>();
-    final series = context.watch<OverviewSeriesStore>();
+    // Chi rebuild 4 the KPI khi daily (thang nay / truoc) hoac summary cua
+    // site doi - khong phai moi lan minute / hourly cua key khac cap nhat.
+    final dailyKeys = [
+      SeriesKey.daily(site, monthKey),
+      SeriesKey.daily(site, prevMonthKey(monthKey)),
+    ];
+    context.select<OverviewSeriesStore, ListSnapshot>(
+      (s) => s.snapshotOf(dailyKeys),
+    );
+    context.select<MonthlySummaryStore, ListSnapshot>(
+      (s) => s.snapshotOf([(site, monthKey)]),
+    );
+    final summaries = context.read<MonthlySummaryStore>();
+    final series = context.read<OverviewSeriesStore>();
 
     final rows = summaries.rowsOf(site, monthKey);
     final loading = rows.isEmpty && summaries.isLoading(site, monthKey);
@@ -191,6 +204,16 @@ class _KpiCard extends StatelessWidget {
                 child: child,
               ),
             ),
+            // Vach mau loai tren dinh: CHI o dang chon (dang hien tren ban
+            // do), cac o khac de vien trung tinh.
+            if (selected)
+              Positioned(
+                left: 0,
+                right: 0,
+                top: 0,
+                height: 2,
+                child: ColoredBox(color: accent),
+              ),
             // Tien do tu chuyen sang utility ke tiep (chi card dang chon).
             if (p != null)
               Positioned(
@@ -242,8 +265,10 @@ class _CardTitle extends StatelessWidget {
               title.toUpperCase(),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: Ucs.t11(color: Ucs.muted, w: FontWeight.w600)
-                  .copyWith(letterSpacing: 0.8),
+              style: Ucs.t11(
+                color: Ucs.muted,
+                w: FontWeight.w600,
+              ).copyWith(letterSpacing: 0.8),
             ),
           ),
           ?trailing,
@@ -339,7 +364,11 @@ class _CardLayout extends StatelessWidget {
               ? numbers
               : Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [Expanded(child: numbers), const SizedBox(width: 12), v],
+                  children: [
+                    Expanded(child: numbers),
+                    const SizedBox(width: 12),
+                    v,
+                  ],
                 ),
         ),
       ],
@@ -351,7 +380,18 @@ class _HeroValue extends StatelessWidget {
   final String value;
   final String unit;
 
-  const _HeroValue({required this.value, required this.unit});
+  /// Mau so: trang thai (gan / vuot nguong), mac dinh chu chinh.
+  final Color? color;
+
+  /// Mau don vi = mau loai (nhan dien nhe, khong lam so kem tuong phan).
+  final Color? unitColor;
+
+  const _HeroValue({
+    required this.value,
+    required this.unit,
+    this.color,
+    this.unitColor,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -362,9 +402,12 @@ class _HeroValue extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.baseline,
         textBaseline: TextBaseline.alphabetic,
         children: [
-          UcsFadeText(value, style: Ucs.t36()),
+          UcsFadeText(value, style: Ucs.t36(color: color ?? Ucs.text)),
           const SizedBox(width: 8),
-          Text(unit, style: Ucs.t13(color: Ucs.muted)),
+          Text(
+            unit,
+            style: Ucs.t13(color: unitColor ?? Ucs.muted, w: FontWeight.w600),
+          ),
         ],
       ),
     );
@@ -380,7 +423,9 @@ class _Footnote extends StatelessWidget {
 
   /// Chi nhan manh SO LIEU (89,803 / 24.8 / 432), khong nhan manh so ngay
   /// trong "Dec 1–2".
-  static final _number = RegExp(r'[−-]?\d{1,3}(?:,\d{3})+(?:\.\d+)?|[−-]?\d+\.\d+|\d{3,}');
+  static final _number = RegExp(
+    r'[−-]?\d{1,3}(?:,\d{3})+(?:\.\d+)?|[−-]?\d+\.\d+|\d{3,}',
+  );
 
   static List<InlineSpan> spans(String text) {
     final label = Ucs.t13(color: Ucs.muted);
@@ -388,11 +433,15 @@ class _Footnote extends StatelessWidget {
     final out = <InlineSpan>[];
     var i = 0;
     for (final m in _number.allMatches(text)) {
-      if (m.start > i) out.add(TextSpan(text: text.substring(i, m.start), style: label));
+      if (m.start > i) {
+        out.add(TextSpan(text: text.substring(i, m.start), style: label));
+      }
       out.add(TextSpan(text: m.group(0), style: value));
       i = m.end;
     }
-    if (i < text.length) out.add(TextSpan(text: text.substring(i), style: label));
+    if (i < text.length) {
+      out.add(TextSpan(text: text.substring(i), style: label));
+    }
     return out;
   }
 
@@ -463,13 +512,21 @@ class _ElectricityBody extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.baseline,
           textBaseline: TextBaseline.alphabetic,
           children: [
-            UcsFadeText(kwh == null ? placeholder : formatNumber(kwh), style: Ucs.t36()),
-            const SizedBox(width: 6),
-            Text('kWh', style: Ucs.t13(color: Ucs.muted)),
-            const SizedBox(width: 20),
             UcsFadeText(
-              usd == null ? placeholder : formatNumber(usd),
-              style: Ucs.t36(color: UtilityKind.elec.color),
+              kwh == null ? placeholder : formatNumber(kwh),
+              style: Ucs.t36(),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              'kWh',
+              style: Ucs.t13(color: UtilityKind.elec.color, w: FontWeight.w600),
+            ),
+            const SizedBox(width: 20),
+            UcsMoney(
+              builder: (c) => UcsFadeText(
+                usd == null ? placeholder : formatNumber(usd),
+                style: Ucs.t36(color: c),
+              ),
             ),
             const SizedBox(width: 6),
             Text('USD', style: Ucs.t13(color: Ucs.muted)),
@@ -477,7 +534,11 @@ class _ElectricityBody extends StatelessWidget {
               const SizedBox(width: 4),
               const Tooltip(
                 message: 'Some hours have no price table — cost is partial',
-                child: Icon(Icons.info_outline_rounded, size: 13, color: Ucs.warn),
+                child: Icon(
+                  Icons.info_outline_rounded,
+                  size: 13,
+                  color: Ucs.warn,
+                ),
               ),
             ],
           ],
@@ -487,7 +548,7 @@ class _ElectricityBody extends StatelessWidget {
         message: cmp == null
             ? 'Previous month total'
             : 'Change % compares the same completed days of both months '
-                '(today is excluded because it is still running).',
+                  '(today is excluded because it is still running).',
         child: _Footnote(_footnote()),
       ),
     );
@@ -515,6 +576,7 @@ class _AvgBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    UtilityLimitsStore.watchOf(context);
     final digits = kind == UtilityKind.air ? 2 : 1;
     final avg = item?.avgValue;
     final water = kind == UtilityKind.water;
@@ -540,6 +602,8 @@ class _AvgBody extends StatelessWidget {
       value: _HeroValue(
         value: avg == null ? (loading ? '…' : '—') : _fixed(avg, digits),
         unit: kind.unit,
+        color: UtilityLimits.valueColor(kind, avg),
+        unitColor: kind.color,
       ),
       footnote: _Footnote(
         'min ${_fixed(item?.minValue, digits)}  ·  max ${_fixed(item?.maxValue, digits)}',
@@ -569,12 +633,16 @@ class _Thermometer extends StatelessWidget {
   Widget build(BuildContext context) {
     UtilityLimitsStore.watchOf(context);
     return Tooltip(
-      message: 'Avg ${_fixed(avg, 1)} °C · min ${_fixed(min, 1)} · max ${_fixed(max, 1)}'
+      message:
+          'Avg ${_fixed(avg, 1)} °C · min ${_fixed(min, 1)} · max ${_fixed(max, 1)}'
           ' · limit ${UtilityLimits.text(UtilityLimits.waterTemp)} °C',
       child: SizedBox(
         width: 64,
         child: TweenAnimationBuilder<double>(
-          tween: Tween(begin: _ThermometerPainter.lo, end: avg ?? _ThermometerPainter.lo),
+          tween: Tween(
+            begin: _ThermometerPainter.lo,
+            end: avg ?? _ThermometerPainter.lo,
+          ),
           duration: const Duration(milliseconds: 700),
           curve: Curves.easeOutCubic,
           builder: (_, v, __) => CustomPaint(
@@ -645,8 +713,16 @@ class _ThermometerPainter extends CustomPainter {
       ],
     ).createShader(Offset.zero & size);
 
-    final tubeRect = Rect.fromLTRB(cx - tubeW / 2, top, cx + tubeW / 2, bulbC.dy);
-    final tube = RRect.fromRectAndRadius(tubeRect, const Radius.circular(tubeW / 2));
+    final tubeRect = Rect.fromLTRB(
+      cx - tubeW / 2,
+      top,
+      cx + tubeW / 2,
+      bulbC.dy,
+    );
+    final tube = RRect.fromRectAndRadius(
+      tubeRect,
+      const Radius.circular(tubeW / 2),
+    );
 
     // Vo kinh: nen toi + vien mảnh.
     final glass = Path()
@@ -662,7 +738,10 @@ class _ThermometerPainter extends CustomPainter {
     );
 
     // Nen vung mo trong ong.
-    final inner = RRect.fromRectAndRadius(tubeRect.deflate(3), const Radius.circular(3));
+    final inner = RRect.fromRectAndRadius(
+      tubeRect.deflate(3),
+      const Radius.circular(3),
+    );
     canvas.drawRRect(inner, Paint()..shader = zone(.16));
 
     // Chat long.
@@ -731,12 +810,21 @@ class _ThermometerPainter extends CustomPainter {
 }
 
 /// Ve chu canh giua theo truc doc tai [at] (canh trai).
-void _text(Canvas canvas, String s, Offset at, TextStyle style, {bool alignRight = false}) {
+void _text(
+  Canvas canvas,
+  String s,
+  Offset at,
+  TextStyle style, {
+  bool alignRight = false,
+}) {
   final tp = TextPainter(
     text: TextSpan(text: s, style: style),
     textDirection: TextDirection.ltr,
   )..layout();
-  tp.paint(canvas, Offset(alignRight ? at.dx - tp.width : at.dx, at.dy - tp.height / 2));
+  tp.paint(
+    canvas,
+    Offset(alignRight ? at.dx - tp.width : at.dx, at.dy - tp.height / 2),
+  );
 }
 
 // ============================================================
@@ -752,13 +840,18 @@ class _PressureGauge extends StatelessWidget {
   final double? min;
   final double? max;
 
-  const _PressureGauge({required this.avg, required this.min, required this.max});
+  const _PressureGauge({
+    required this.avg,
+    required this.min,
+    required this.max,
+  });
 
   @override
   Widget build(BuildContext context) {
     UtilityLimitsStore.watchOf(context);
     return Tooltip(
-      message: 'Avg ${_fixed(avg, 2)} kg/cm² · min ${_fixed(min, 2)} · max ${_fixed(max, 2)}'
+      message:
+          'Avg ${_fixed(avg, 2)} kg/cm² · min ${_fixed(min, 2)} · max ${_fixed(max, 2)}'
           ' · limit ${UtilityLimits.text(UtilityLimits.now(UtilityKind.air))}',
       child: AspectRatio(
         aspectRatio: 1.15,
@@ -812,7 +905,8 @@ class _GaugePainter extends CustomPainter {
     final c = Offset(size.width / 2, size.height / 2 + 2);
     final rect = Rect.fromCircle(center: c, radius: r);
 
-    double angleOf(double v) => _start + ((v - lo) / (hi - lo)).clamp(0.0, 1.0) * _sweep;
+    double angleOf(double v) =>
+        _start + ((v - lo) / (hi - lo)).clamp(0.0, 1.0) * _sweep;
     Offset at(double angle, double radius) =>
         c + Offset(math.cos(angle), math.sin(angle)) * radius;
 
@@ -822,7 +916,13 @@ class _GaugePainter extends CustomPainter {
       ..strokeCap = StrokeCap.round;
 
     // Nen cung.
-    canvas.drawArc(rect, _start, _sweep, false, arc(stroke)..color = Ucs.border);
+    canvas.drawArc(
+      rect,
+      _start,
+      _sweep,
+      false,
+      arc(stroke)..color = Ucs.border,
+    );
 
     // Tien do 3 -> TB.
     final v = avg;
@@ -863,7 +963,11 @@ class _GaugePainter extends CustomPainter {
     for (final m in [min, max]) {
       if (m == null || !m.isFinite) continue;
       final a = angleOf(m);
-      canvas.drawLine(at(a, r + stroke / 2 + 1), at(a, r + stroke / 2 + 5), tick);
+      canvas.drawLine(
+        at(a, r + stroke / 2 + 1),
+        at(a, r + stroke / 2 + 5),
+        tick,
+      );
     }
 
     // Nguong: vach do cat ngang cung.
@@ -881,7 +985,12 @@ class _GaugePainter extends CustomPainter {
     }
 
     // Nhan 2 dau + don vi o giua day.
-    _text(canvas, lo.toStringAsFixed(0), at(_start, r) + const Offset(-2, 9), label);
+    _text(
+      canvas,
+      lo.toStringAsFixed(0),
+      at(_start, r) + const Offset(-2, 9),
+      label,
+    );
     _text(
       canvas,
       hi.toStringAsFixed(0),
@@ -919,6 +1028,9 @@ class _SolarKpiCard extends StatefulWidget {
 }
 
 class _SolarKpiCardState extends State<_SolarKpiCard> {
+  /// Id polling theo instance (xem PollingTaskIds.solarMonthly).
+  late final String _pollTaskId = PollingTaskIds.solarMonthly(this);
+
   /// Song qua viec doi site / thang (giong SolarSummaryCard cu).
   static final Map<String, SolarDashboardData> _cache = {};
 
@@ -935,19 +1047,20 @@ class _SolarKpiCardState extends State<_SolarKpiCard> {
     super.initState();
     _polling = context.read<PollingCoordinator>();
     _polling.register(
-      id: PollingTaskIds.mapSolarMonthly,
+      id: _pollTaskId,
       scope: PollingScope.map,
       interval: DashboardPollingIntervals.mapSolarMonthly,
       action: _load,
       runImmediately: true,
     );
-    _polling.start(PollingTaskIds.mapSolarMonthly);
+    _polling.start(_pollTaskId);
   }
 
   @override
   void didUpdateWidget(covariant _SolarKpiCard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.site != widget.site || oldWidget.monthKey != widget.monthKey) {
+    if (oldWidget.site != widget.site ||
+        oldWidget.monthKey != widget.monthKey) {
       // Loi da hien qua _error; chi polling can nhan exception.
       _load().catchError((Object _) {});
     }
@@ -962,7 +1075,11 @@ class _SolarKpiCardState extends State<_SolarKpiCard> {
 
     try {
       final data = await RequestRetry.run(
-        (cancelToken) => _api.getMonthly(facId: site, month: month, cancelToken: cancelToken),
+        (cancelToken) => _api.getMonthly(
+          facId: site,
+          month: month,
+          cancelToken: cancelToken,
+        ),
         tag: 'solar/monthly $site $month',
         policy: RequestPolicy.solarMonthly,
         gate: RequestGate.overview,
@@ -980,8 +1097,8 @@ class _SolarKpiCardState extends State<_SolarKpiCard> {
   @override
   void dispose() {
     _version++;
-    _polling.stop(PollingTaskIds.mapSolarMonthly);
-    _polling.unregister(PollingTaskIds.mapSolarMonthly);
+    _polling.stop(_pollTaskId);
+    _polling.unregister(_pollTaskId);
     super.dispose();
   }
 
@@ -1014,7 +1131,11 @@ class _SolarKpiCardState extends State<_SolarKpiCard> {
           color: Ucs.solar,
           title: 'Solar MTD',
           trailing: _error && data != null
-              ? const Icon(Icons.error_outline_rounded, size: 14, color: Ucs.warn)
+              ? const Icon(
+                  Icons.error_outline_rounded,
+                  size: 14,
+                  color: Ucs.warn,
+                )
               : null,
         ),
         // Vong "mat troi" ben phai: % solar tren tong tieu thu, gradient
@@ -1040,8 +1161,16 @@ class _SolarKpiCardState extends State<_SolarKpiCard> {
             ),
           ),
         ),
-        value: _HeroValue(value: formatNumber(data?.solarKwh), unit: 'kWh'),
-        footnote: _SolarFootnote(data: data, site: widget.site, monthKey: widget.monthKey),
+        value: _HeroValue(
+          value: formatNumber(data?.solarKwh),
+          unit: 'kWh',
+          unitColor: Ucs.solar,
+        ),
+        footnote: _SolarFootnote(
+          data: data,
+          site: widget.site,
+          monthKey: widget.monthKey,
+        ),
       ),
     );
   }
@@ -1054,7 +1183,11 @@ class _SolarFootnote extends StatelessWidget {
   final String site;
   final String monthKey;
 
-  const _SolarFootnote({required this.data, required this.site, required this.monthKey});
+  const _SolarFootnote({
+    required this.data,
+    required this.site,
+    required this.monthKey,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -1072,7 +1205,8 @@ class _SolarFootnote extends StatelessWidget {
     final price = elec!.usdCost! / elec.value!;
 
     return Tooltip(
-      message: 'Estimate: ${formatNumber(data!.solarKwh)} kWh solar × '
+      message:
+          'Estimate: ${formatNumber(data!.solarKwh)} kWh solar × '
           '${price.toStringAsFixed(3)} USD/kWh (avg grid price this month)'
           '${elec.priceMissing ? ' · some hours have no price' : ''}',
       // Tien tiet kiem la diem nhan: icon la xanh + so trang dam (khong to
@@ -1087,9 +1221,18 @@ class _SolarFootnote extends StatelessWidget {
                 child: Icon(Icons.savings_outlined, size: 14, color: Ucs.solar),
               ),
             ),
-            TextSpan(text: formatNumber(saved), style: Ucs.t13(w: FontWeight.w700)),
-            TextSpan(text: ' USD saved', style: Ucs.t13(color: Ucs.muted)),
-            TextSpan(text: '   ·   ', style: Ucs.t13(color: Ucs.border)),
+            TextSpan(
+              text: formatNumber(saved),
+              style: Ucs.t13(w: FontWeight.w700),
+            ),
+            TextSpan(
+              text: ' USD saved',
+              style: Ucs.t13(color: Ucs.muted),
+            ),
+            TextSpan(
+              text: '   ·   ',
+              style: Ucs.t13(color: Ucs.border),
+            ),
             ..._Footnote.spans(rest),
           ],
         ),

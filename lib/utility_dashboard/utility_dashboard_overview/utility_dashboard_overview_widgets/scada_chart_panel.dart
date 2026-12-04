@@ -1,4 +1,3 @@
-import 'dart:ui';
 
 import 'package:flutter/material.dart';
 
@@ -30,12 +29,10 @@ class ScadaChartPanel extends StatelessWidget {
             painter: _ScadaChartPanelPainter(color),
             child: ClipPath(
               clipper: _ScadaChartPanelClipper(),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 2.5, sigmaY: 2.5),
-                child: Container(
-                  padding: const EdgeInsets.all(1),
-                  child: child,
-                ),
+              // (bo BackdropFilter blur 2.5: gan nhu khong thay, ton GPU)
+              child: Padding(
+                padding: const EdgeInsets.all(1),
+                child: child,
               ),
             ),
           ),

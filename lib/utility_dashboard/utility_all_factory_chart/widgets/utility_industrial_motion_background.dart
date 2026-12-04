@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:factory_utility_visualization/utility_dashboard/shared/motion/motion_controller.dart';
 
 enum UtilityPaintType { electricity, water, air }
 
@@ -24,7 +25,7 @@ class UtilityIndustrialMotionBackground extends StatefulWidget {
 
 class _UtilityIndustrialMotionBackgroundState
     extends State<UtilityIndustrialMotionBackground>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, AmbientMotion {
   late final AnimationController _controller;
 
   /// Outlives painter instances so cached paths/metrics are not thrown away on
@@ -54,22 +55,15 @@ class _UtilityIndustrialMotionBackgroundState
       duration: const Duration(seconds: 22),
     );
 
-    if (widget.animated) {
-      _controller.repeat();
-    }
+    // Nen dong: chi khi duoc phep animate (khong cuon) + Motion Full.
+    bindAmbient(_controller, when: () => widget.animated);
   }
 
   @override
   void didUpdateWidget(covariant UtilityIndustrialMotionBackground oldWidget) {
     super.didUpdateWidget(oldWidget);
 
-    if (oldWidget.animated != widget.animated) {
-      if (widget.animated) {
-        _controller.repeat();
-      } else {
-        _controller.stop();
-      }
-    }
+    if (oldWidget.animated != widget.animated) syncAmbient();
   }
 
   @override

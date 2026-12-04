@@ -1703,7 +1703,7 @@ class _KeyHint extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Tooltip(
-      message: 'Press  to search, Esc to clear, ↑ ↓ to switch device',
+      message: 'Press  to search, Esc to clear, Up / Down to switch device',
       child: Center(
         widthFactor: 1,
         child: Container(
