@@ -85,21 +85,9 @@ class ExecutiveSummaryStrip extends StatelessWidget {
                 '+${diff.toStringAsFixed(1)} over ${UtilityLimits.text(limit)} °C limit',
           ),
         );
-      } else if (now >= limit - UtilityLimits.waterNearBandOf(f.facId)) {
-        // Van DUOI nguong nhung da vao vung "gan nguong" (near band cua BE):
-        // ghi ro la sap cham nguong, khong phai loi.
-        issues.add(
-          _Issue(
-            severity: _Severity.nearLimit,
-            icon: Icons.thermostat_rounded,
-            subject: '${f.label} water',
-            value: '${now.toStringAsFixed(1)} °C',
-            detail:
-                '${(-diff).toStringAsFixed(1)} °C to the '
-                '${UtilityLimits.text(limit)} °C limit',
-          ),
-        );
       }
+      // Gan nguong (con duoi limit): KHONG len thanh nay - chi la thong tin,
+      // da the hien bang mau cam o KPI / footer / thanh Today.
     }
 
     // ---- Dien: tang manh so voi cung ky ----
@@ -271,10 +259,7 @@ class _PeriodChip extends StatelessWidget {
 
 enum _Severity {
   critical('CRITICAL', Ucs.limit),
-  warning('WARNING', Ucs.warn),
-
-  /// Chua vuot nguong, chi sap cham (vung near band) - nhan ro nghia.
-  nearLimit('NEAR LIMIT', Ucs.warn);
+  warning('WARNING', Ucs.warn);
 
   const _Severity(this.label, this.color);
 
