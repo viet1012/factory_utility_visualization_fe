@@ -48,15 +48,25 @@ class ExecutiveSummaryStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     final summaries = context.watch<MonthlySummaryStore>();
     final series = context.watch<OverviewSeriesStore>();
-    final ng = context.select<SignalHealthMatrixController, ({bool hasData, int ng, int total})>(
-      (c) => (hasData: c.hasData, ng: c.totalNgRegister, total: c.totalRegister),
-    );
+    final ng = context
+        .select<
+          SignalHealthMatrixController,
+          ({bool hasData, int ng, int total})
+        >(
+          (c) => (
+            hasData: c.hasData,
+            ng: c.totalNgRegister,
+            total: c.totalRegister,
+          ),
+        );
 
     final issues = <_Issue>[];
 
     // ---- Nuoc: fac gan / vuot nguong ----
     UtilityLimitsStore.watchOf(context);
-    final water = minuteSeriesByFactory(series.minute('KVH')?.water ?? const []);
+    final water = minuteSeriesByFactory(
+      series.minute('KVH')?.water ?? const [],
+    );
     for (final f in FactoryId.values) {
       final pts = water[f];
       if (pts == null || pts.isEmpty) continue;
@@ -71,17 +81,22 @@ class ExecutiveSummaryStrip extends StatelessWidget {
             icon: Icons.thermostat_rounded,
             subject: '${f.label} water',
             value: '${now.toStringAsFixed(1)} °C',
-            detail: '+${diff.toStringAsFixed(1)} over ${UtilityLimits.text(limit)} °C limit',
+            detail:
+                '+${diff.toStringAsFixed(1)} over ${UtilityLimits.text(limit)} °C limit',
           ),
         );
       } else if (now >= limit - UtilityLimits.waterNearBandOf(f.facId)) {
+        // Van DUOI nguong nhung da vao vung "gan nguong" (near band cua BE):
+        // ghi ro la sap cham nguong, khong phai loi.
         issues.add(
           _Issue(
-            severity: _Severity.warning,
+            severity: _Severity.nearLimit,
             icon: Icons.thermostat_rounded,
             subject: '${f.label} water',
             value: '${now.toStringAsFixed(1)} °C',
-            detail: '${(-diff).toStringAsFixed(1)} below limit',
+            detail:
+                '${(-diff).toStringAsFixed(1)} °C to the '
+                '${UtilityLimits.text(limit)} °C limit',
           ),
         );
       }
@@ -115,7 +130,9 @@ class ExecutiveSummaryStrip extends StatelessWidget {
           icon: Icons.sensors_off_rounded,
           subject: 'Signal',
           value: '${ng.ng} NG',
-          detail: ng.total > 0 ? 'of ${NumberFormat('#,##0').format(ng.total)} registers' : 'registers',
+          detail: ng.total > 0
+              ? 'of ${NumberFormat('#,##0').format(ng.total)} registers'
+              : 'registers',
           onTap: onOpenAlarms,
         ),
       );
@@ -125,11 +142,12 @@ class ExecutiveSummaryStrip extends StatelessWidget {
     issues.sort((a, b) => a.severity.index.compareTo(b.severity.index));
 
     // ---- Do moi du lieu ----
-    final updated = [
-      series.lastFetchedAt,
-      summaries.fetchedAtOf(site, monthKey),
-    ].whereType<DateTime>().fold<DateTime?>(null, (a, b) => a == null || b.isAfter(a) ? b : a);
-    final stale = updated != null && DateTime.now().difference(updated) > staleAfter;
+    final updated =
+        [series.lastFetchedAt, summaries.fetchedAtOf(site, monthKey)]
+            .whereType<DateTime>()
+            .fold<DateTime?>(null, (a, b) => a == null || b.isAfter(a) ? b : a);
+    final stale =
+        updated != null && DateTime.now().difference(updated) > staleAfter;
 
     return SizedBox(
       height: height,
@@ -148,7 +166,9 @@ class ExecutiveSummaryStrip extends StatelessWidget {
                 child: issues.isEmpty
                     ? const _AllNormalChip(key: ValueKey('ok'))
                     : Row(
-                        key: ValueKey(issues.map((i) => '${i.subject}${i.severity}').join()),
+                        key: ValueKey(
+                          issues.map((i) => '${i.subject}${i.severity}').join(),
+                        ),
                         children: [
                           for (var i = 0; i < issues.length; i++) ...[
                             if (i > 0) const SizedBox(width: 10),
@@ -199,7 +219,11 @@ class _PeriodChip extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.calendar_month_rounded, size: 16, color: Ucs.muted),
+            const Icon(
+              Icons.calendar_month_rounded,
+              size: 16,
+              color: Ucs.muted,
+            ),
             const SizedBox(width: 8),
             Column(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -247,7 +271,10 @@ class _PeriodChip extends StatelessWidget {
 
 enum _Severity {
   critical('CRITICAL', Ucs.limit),
-  warning('WARNING', Ucs.warn);
+  warning('WARNING', Ucs.warn),
+
+  /// Chua vuot nguong, chi sap cham (vung near band) - nhan ro nghia.
+  nearLimit('NEAR LIMIT', Ucs.warn);
 
   const _Severity(this.label, this.color);
 
@@ -286,7 +313,10 @@ class _Issue extends StatelessWidget {
       decoration: BoxDecoration(
         // Nen nhat cung mau + vien trai dam: nhin la biet muc do.
         gradient: LinearGradient(
-          colors: [c.withValues(alpha: critical ? .20 : .13), c.withValues(alpha: .04)],
+          colors: [
+            c.withValues(alpha: critical ? .20 : .13),
+            c.withValues(alpha: .04),
+          ],
         ),
         borderRadius: BorderRadius.circular(Ucs.radiusControl),
         border: Border.all(color: c.withValues(alpha: critical ? .55 : .35)),
@@ -310,10 +340,10 @@ class _Issue extends StatelessWidget {
                 ],
                 Text(
                   severity.label,
-                  style: Ucs.t11(color: Ucs.bg, w: FontWeight.w800).copyWith(
-                    letterSpacing: .8,
-                    height: 1,
-                  ),
+                  style: Ucs.t11(
+                    color: Ucs.bg,
+                    w: FontWeight.w800,
+                  ).copyWith(letterSpacing: .8, height: 1),
                 ),
               ],
             ),
@@ -325,10 +355,19 @@ class _Issue extends StatelessWidget {
             child: Text.rich(
               TextSpan(
                 children: [
-                  TextSpan(text: subject, style: Ucs.t13(color: Ucs.text)),
+                  TextSpan(
+                    text: subject,
+                    style: Ucs.t13(color: Ucs.text),
+                  ),
                   const TextSpan(text: '  '),
-                  TextSpan(text: value, style: Ucs.t15(color: c, w: FontWeight.w700)),
-                  TextSpan(text: '  $detail', style: Ucs.t13(color: Ucs.muted)),
+                  TextSpan(
+                    text: value,
+                    style: Ucs.t15(color: c, w: FontWeight.w700),
+                  ),
+                  TextSpan(
+                    text: '  $detail',
+                    style: Ucs.t13(color: Ucs.muted),
+                  ),
                 ],
               ),
               maxLines: 1,
@@ -369,7 +408,10 @@ class _AllNormalChip extends StatelessWidget {
         children: [
           const Icon(Icons.verified_rounded, size: 17, color: Ucs.good),
           const SizedBox(width: 8),
-          Text('All utilities normal', style: Ucs.t13(color: Ucs.good, w: FontWeight.w600)),
+          Text(
+            'All utilities normal',
+            style: Ucs.t13(color: Ucs.good, w: FontWeight.w600),
+          ),
         ],
       ),
     );
@@ -394,7 +436,9 @@ class _FreshnessBadge extends StatelessWidget {
     final color = stale ? Ucs.warn : Ucs.good;
 
     return Tooltip(
-      message: u == null ? 'Waiting for data' : 'Last data update ${DateFormat('HH:mm:ss').format(u)}',
+      message: u == null
+          ? 'Waiting for data'
+          : 'Last data update ${DateFormat('HH:mm:ss').format(u)}',
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -405,7 +449,10 @@ class _FreshnessBadge extends StatelessWidget {
           const SizedBox(width: 8),
           Text(
             stale ? 'DATA DELAYED' : 'LIVE',
-            style: Ucs.t11(color: color, w: FontWeight.w700).copyWith(letterSpacing: 1),
+            style: Ucs.t11(
+              color: color,
+              w: FontWeight.w700,
+            ).copyWith(letterSpacing: 1),
           ),
           const SizedBox(width: 6),
           Text(time, style: Ucs.t13(color: Ucs.muted)),
@@ -472,7 +519,10 @@ class _PulseDotState extends State<_PulseDot>
                 Container(
                   width: s,
                   height: s,
-                  decoration: BoxDecoration(shape: BoxShape.circle, color: widget.color),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: widget.color,
+                  ),
                 ),
               ],
             );
