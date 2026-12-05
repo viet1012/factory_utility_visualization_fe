@@ -57,10 +57,14 @@ class _RobotPainter extends CustomPainter {
     required this.eyeTrackY,
     required this.antennaScale,
     this.bodyBob = 0,
+    this.outfit = MascotOutfit.none,
   });
 
   /// Vertical bob applied to the upper body only; feet stay planted.
   final double bodyBob;
+
+  /// Holiday costume (see mascot_outfit_painter.dart).
+  final MascotOutfit outfit;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -237,6 +241,7 @@ class _RobotPainter extends CustomPainter {
         ..strokeWidth = 1.2,
     );
     _drawCollarAndPads(canvas, bodyRect);
+    drawScarf(canvas, l);
 
     // ===== HEAD (tilts around the neck) =====
     canvas.save();
@@ -350,14 +355,16 @@ class _RobotPainter extends CustomPainter {
     _drawMustache(canvas: canvas, center: mouthCenter);
     _drawScreenGlare(canvas, screenRRect);
 
-    _drawAntenna(
-      canvas,
-      base: Offset(cx, headY - 2),
-      tip: Offset(
-        cx + hairOffset * 0.4 + pose.antennaSway,
-        headY - 30 + hairOffset * 0.6,
-      ),
-    );
+    if (!outfit.hidesAntenna) {
+      _drawAntenna(
+        canvas,
+        base: Offset(cx, headY - 2),
+        tip: Offset(
+          cx + hairOffset * 0.4 + pose.antennaSway,
+          headY - 30 + hairOffset * 0.6,
+        ),
+      );
+    }
 
     _drawHairFringe(
       canvas: canvas,
@@ -366,6 +373,7 @@ class _RobotPainter extends CustomPainter {
       headW: headW,
       offset: hairOffset,
     );
+    drawHeadwear(canvas, l);
     canvas.restore(); // head tilt
 
     if (leftOverHead) {
@@ -1055,6 +1063,10 @@ class _RobotPainter extends CustomPainter {
 
     // round mitten hand
     final hand = wrist + Offset(math.cos(foreAngle), math.sin(foreAngle)) * 3;
+    // holiday prop is held in the right hand (drawn under the mitten)
+    if (!isLeft && outfit != MascotOutfit.none) {
+      drawHandProp(canvas, hand, _upperLen / 22.05);
+    }
     const handR = 6.2;
     canvas.drawCircle(
       hand + const Offset(0, 1.2),
@@ -1426,7 +1438,8 @@ class _RobotPainter extends CustomPainter {
         old.eyeTrackX != eyeTrackX ||
         old.eyeTrackY != eyeTrackY ||
         old.antennaScale != antennaScale ||
-        old.bodyBob != bodyBob;
+        old.bodyBob != bodyBob ||
+        old.outfit != outfit;
   }
 }
 

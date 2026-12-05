@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../shared/holiday/vn_holiday.dart';
 import '../shared/network/request_retry.dart';
 import 'main_layout/executive_summary_strip.dart';
 import 'main_layout/factory_map_panel.dart';
@@ -80,6 +81,10 @@ class _UtilityDashboardOverviewState extends State<UtilityDashboardOverview>
 
   Timer? _monthWatcher;
 
+  /// Ngay le hom nay (Noel, Tet...): trang tri header / ban do / mascot.
+  /// Cap nhat cung nhip [_monthWatcher] (qua nua dem tu doi).
+  VnHoliday? _holiday = VnHolidayCalendar.current();
+
   late final OverviewSeriesStore _series;
   late final MonthlySummaryStore _summaries;
 
@@ -106,7 +111,10 @@ class _UtilityDashboardOverviewState extends State<UtilityDashboardOverview>
     _series = context.read<OverviewSeriesStore>();
     _summaries = context.read<MonthlySummaryStore>();
 
-    _monthWatcher = Timer.periodic(const Duration(minutes: 1), (_) => _followMonth());
+    _monthWatcher = Timer.periodic(const Duration(minutes: 1), (_) {
+      _followMonth();
+      _followHoliday();
+    });
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -144,6 +152,12 @@ class _UtilityDashboardOverviewState extends State<UtilityDashboardOverview>
     final current = _currentMonth();
     if (current == _month) return;
     _update(() => _month = current);
+  }
+
+  void _followHoliday() {
+    if (!mounted) return;
+    final holiday = VnHolidayCalendar.current();
+    if (holiday != _holiday) setState(() => _holiday = holiday);
   }
 
   // ============================================================
@@ -340,6 +354,7 @@ class _UtilityDashboardOverviewState extends State<UtilityDashboardOverview>
           _weather.value = (weather: weather, unavailable: unavailable),
       onOpenAssistant: _openAssistant,
       onOpenAlarms: widget.onOpenAlarms,
+      holiday: _holiday,
     );
     final trend = TrendCard(
       utility: _utility,
@@ -363,6 +378,7 @@ class _UtilityDashboardOverviewState extends State<UtilityDashboardOverview>
         month: _month,
         onMonthChanged: _selectMonth,
         weather: _weather,
+        holiday: _holiday,
       ),
       const SizedBox(height: 10),
       ExecutiveSummaryStrip(

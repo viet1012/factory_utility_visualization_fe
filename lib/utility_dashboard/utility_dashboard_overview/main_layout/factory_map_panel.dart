@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../../weather_widgets/weather/model/weather_data.dart';
+import '../../shared/holiday/vn_holiday.dart';
 import '../../shared/polling/polling_coordinator.dart';
 import '../../shared/theme/light_mode.dart';
 import '../../shared/widgets/glyph_spans.dart';
@@ -15,6 +16,8 @@ import '../models/utility_daily_dashboard_response.dart';
 import '../providers/monthly_summary_store.dart';
 import '../utility_dashboard_overview_widgets/factory_map_with_rain.dart';
 import 'factory_zones.dart';
+import 'holiday_decor.dart';
+import 'holiday_props.dart';
 import 'map_mascot.dart';
 import 'overview_metrics.dart';
 import 'overview_series_store.dart';
@@ -83,6 +86,9 @@ class FactoryMapPanel extends StatefulWidget {
   /// Mascot: bam khi co NG register -> mo tab ALARMS.
   final VoidCallback? onOpenAlarms;
 
+  /// Ngay le dang dien ra (null = ngay thuong): trang tri ban do + mascot.
+  final VnHoliday? holiday;
+
   const FactoryMapPanel({
     super.key,
     required this.isActive,
@@ -95,6 +101,7 @@ class FactoryMapPanel extends StatefulWidget {
     required this.onWeatherChanged,
     required this.onOpenAssistant,
     this.onOpenAlarms,
+    this.holiday,
   });
 
   @override
@@ -359,6 +366,13 @@ class _FactoryMapPanelState extends State<FactoryMapPanel> {
                   ),
                 ),
 
+                // Ngay le: tuyet / hoa mai / den long... + day trang tri.
+                if (widget.holiday case final holiday?)
+                  HolidayDecorLayer(
+                    holiday: holiday,
+                    isActive: widget.isActive,
+                  ),
+
                 // Vung toa nha (to + vien) va hit-test.
                 MouseRegion(
                   cursor: _hovered == null
@@ -489,6 +503,23 @@ class _FactoryMapPanelState extends State<FactoryMapPanel> {
                     ),
                   ),
 
+                // Ngay le: vat dac trung (cay thong, chau mai...) dung tren
+                // mep footer / dock o goc trai, doi xung voi mascot goc phai.
+                if (widget.holiday case final holiday?)
+                  AnimatedPositioned(
+                    duration: const Duration(milliseconds: 280),
+                    curve: Curves.easeOutCubic,
+                    left: 6,
+                    bottom: (selected != null ? _kDockHeight : _kFooterHeight) - 1,
+                    // ~85% co mascot: trang tri phu, khong lan at so lieu
+                    width: mascotSize * .85,
+                    height: mascotSize * .85,
+                    child: HolidayGroundProp(
+                      holiday: holiday,
+                      isActive: widget.isActive,
+                    ),
+                  ),
+
                 // Mascot dung tren mep footer / dock, di toi canh toa dang chon.
                 MapMascot.positioned(
                   groundBottom: selected != null
@@ -509,6 +540,7 @@ class _FactoryMapPanelState extends State<FactoryMapPanel> {
                     pinMessage: mascotStatus.mood != MascotMood.normal,
                     tooltip: mascotStatus.tapHint,
                     onTap: mascotStatus.onTap,
+                    holiday: widget.holiday,
                   ),
                 ),
               ],
@@ -592,9 +624,10 @@ class _FactoryMapPanelState extends State<FactoryMapPanel> {
 
     return (
       mood: MascotMood.normal,
-      message: switch ((selected, ngTotal)) {
-        (_, null) => 'Checking signals…',
-        (final FactoryId f, _) => '${f.label}: all signals OK.',
+      message: switch ((selected, ngTotal, widget.holiday)) {
+        (_, null, _) => 'Checking signals…',
+        (final FactoryId f, _, _) => '${f.label}: all signals OK.',
+        (_, _, final VnHoliday h) => '${h.greeting} All systems normal.',
         _ => 'All systems normal. Tap a building for details.',
       },
       tapHint: 'Status',

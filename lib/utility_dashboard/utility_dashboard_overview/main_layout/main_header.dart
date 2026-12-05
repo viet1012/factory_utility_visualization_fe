@@ -8,6 +8,8 @@ import '../../../weather_widgets/weather/model/weather_data.dart';
 import '../../shared/formatters/month_formatter.dart';
 import '../utility_dashboard_overview_widgets/utility_dashboard_top_bar.dart'
     show showUtilityMonthPicker;
+import '../../shared/holiday/vn_holiday.dart';
+import 'holiday_decor.dart' show HolidayBadge;
 import 'ucs_tokens.dart';
 
 /// Thoi tiet hien tai do ban do lay (polling map.weather), header chi doc.
@@ -22,6 +24,9 @@ class MainHeader extends StatelessWidget {
   final ValueChanged<DateTime> onMonthChanged;
   final ValueListenable<WeatherSnapshot> weather;
 
+  /// Ngay le dang dien ra -> chip loi chuc canh tieu de.
+  final VnHoliday? holiday;
+
   const MainHeader({
     super.key,
     required this.isActive,
@@ -30,6 +35,7 @@ class MainHeader extends StatelessWidget {
     required this.month,
     required this.onMonthChanged,
     required this.weather,
+    this.holiday,
   });
 
   /// Duoi chieu rong nay 1 dong khong du cho -> tach 2 dong.
@@ -37,12 +43,22 @@ class MainHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final title = Text(
+    final titleText = Text(
       'Utility Control System',
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: Ucs.t18(),
     );
+    final holiday = this.holiday;
+    final Widget title = holiday == null
+        ? titleText
+        : Row(
+            children: [
+              Flexible(child: titleText),
+              const SizedBox(width: Ucs.gap),
+              Flexible(child: HolidayBadge(holiday: holiday)),
+            ],
+          );
     final site = _SiteSegmented(value: this.site, onChanged: onSiteChanged);
     final status = <Widget>[
       // Dong ho tick moi giay: lop ve rieng, khong ve lai ca header / Overview.

@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../shared/holiday/vn_holiday.dart';
 import '../../shared/theme/theme_filter_exempt.dart';
 import '../utility_dashboard_overview_widgets/monitoring_mascot.dart';
+import 'holiday_decor.dart' show mascotOutfitFor;
 import 'ucs_tokens.dart';
 
 export '../utility_dashboard_overview_widgets/monitoring_mascot.dart'
@@ -27,7 +29,11 @@ class MapMascot extends StatefulWidget {
     required this.pinMessage,
     required this.onTap,
     required this.tooltip,
+    this.holiday,
   });
+
+  /// Ngay le dang dien ra: mac trang phuc + bong thoai mau le (khi binh thuong).
+  final VnHoliday? holiday;
 
   final bool isActive;
   final double size;
@@ -123,7 +129,7 @@ class _MapMascotState extends State<MapMascot> {
   }
 
   Color get _moodColor => switch (widget.mood) {
-    MascotMood.normal => Ucs.good,
+    MascotMood.normal => widget.holiday?.primary ?? Ucs.good,
     MascotMood.alert => Ucs.warn,
     MascotMood.offline => Ucs.muted,
   };
@@ -151,6 +157,7 @@ class _MapMascotState extends State<MapMascot> {
           accentColor: Ucs.good,
           alertColor: Ucs.warn,
           offlineColor: Ucs.muted,
+          outfit: mascotOutfitFor(widget.holiday),
           tooltip: widget.tooltip,
           onTap: _handleTap,
           // Robot giu mau goc nhu anh flycam o che do sang; bong thoai theo
@@ -164,7 +171,8 @@ class _MapMascotState extends State<MapMascot> {
             // mui ten chi vao dau robot (giua chieu rong robot)
             tailInset: widget.size * .35 - _SpeechBubble.tailHalf,
             icon: switch (widget.mood) {
-              MascotMood.normal => Icons.check_circle_outline_rounded,
+              MascotMood.normal =>
+                widget.holiday?.icon ?? Icons.check_circle_outline_rounded,
               MascotMood.alert => Icons.warning_amber_rounded,
               MascotMood.offline => Icons.cloud_off_rounded,
             },

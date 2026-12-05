@@ -6,6 +6,26 @@ part of '../monitoring_mascot.dart';
 /// - [offline]: mat ket noi -> mau xam, mat lim dim, cui dau, dung yen.
 enum MascotMood { normal, alert, offline }
 
+/// Trang phuc theo ngay le (xem `VnHoliday`).
+/// - [santa]: mu + khan choang Noel.
+/// - [partyHat]: mu chop tiec nam moi.
+/// - [tet]: khan dong do vien vang + khan choang, cam bao li xi.
+/// - [lantern]: cam den ong sao (Trung thu).
+/// - [flag]: cam co do sao vang (le quoc gia).
+/// - [flower]: cai hoa tren dau (8/3, 20/10).
+enum MascotOutfit {
+  none,
+  santa,
+  partyHat,
+  tet,
+  lantern,
+  flag,
+  flower;
+
+  /// Mu che mat anten -> khong ve anten.
+  bool get hidesAntenna => this == santa || this == partyHat || this == tet;
+}
+
 @immutable
 class _MascotPose {
   final double facing;

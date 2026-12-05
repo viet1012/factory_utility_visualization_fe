@@ -26,6 +26,9 @@ class MonitoringMascot extends StatefulWidget {
   final Color alertColor;
   final Color offlineColor;
 
+  /// Trang phuc ngay le (mu Noel, khan dong Tet...).
+  final MascotOutfit outfit;
+
   const MonitoringMascot({
     super.key,
     this.size = 260,
@@ -40,6 +43,7 @@ class MonitoringMascot extends StatefulWidget {
     this.accentColor = const Color(0xFF3FB950),
     this.alertColor = const Color(0xFFF08A3C),
     this.offlineColor = const Color(0xFF8B949E),
+    this.outfit = MascotOutfit.none,
   });
 
   @override
@@ -375,6 +379,7 @@ class _MonitoringMascotState extends State<MonitoringMascot>
                           eyeTrackY: frame.eyeY,
                           antennaScale: 1,
                           bodyBob: frame.bob,
+                          outfit: widget.outfit,
                         ),
                         willChange: true,
                       ),

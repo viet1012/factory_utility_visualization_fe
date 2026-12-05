@@ -8,6 +8,7 @@ import 'package:factory_utility_visualization/utility_dashboard/shared/motion/mo
 part 'mascot/mascot_models.dart';
 part 'mascot/mascot_character.dart';
 part 'mascot/mascot_painter.dart';
+part 'mascot/mascot_outfit_painter.dart';
 
 /// Bong thoai tren dau mascot. [anchorRight] = mascot dang o nua phai ->
 /// bong thoai keo sang trai (canh phai voi robot) de khong tran khung.
@@ -36,6 +37,9 @@ class MovingMascot extends StatefulWidget {
   /// thoai.
   final Widget Function(Widget robot)? wrapRobot;
 
+  /// Trang phuc ngay le.
+  final MascotOutfit outfit;
+
   const MovingMascot({
     super.key,
     this.size = 180,
@@ -48,6 +52,7 @@ class MovingMascot extends StatefulWidget {
     this.tooltip,
     this.bubbleBuilder,
     this.wrapRobot,
+    this.outfit = MascotOutfit.none,
   });
 
   @override
@@ -301,6 +306,7 @@ class _MovingMascotState extends State<MovingMascot>
             accentColor: widget.accentColor,
             alertColor: widget.alertColor,
             offlineColor: widget.offlineColor,
+            outfit: widget.outfit,
           );
 
           final wrap = widget.wrapRobot;
