@@ -16,10 +16,9 @@ enum _CompareMode { volume, change }
 /// Dong co changePct > nguong nay duoc danh dau cam.
 const double _highlightPct = 5;
 
-const int _flexPurpose = 24;
-const int _flexValues = 18;
-const int _flexBars = 26;
-const int _flexLast7 = 16;
+const int _flexPurpose = 26;
+const int _flexValues = 20;
+const int _flexBars = 40;
 const int _flexChange = 12;
 
 /// Padding ngang chung cho header + moi dong -> cot thang hang tuyet doi.
@@ -156,7 +155,7 @@ class _PurposeTableCardState extends State<PurposeTableCard> {
           else
             ...body,
           const SizedBox(height: 8),
-          _Footer(mode: _mode),
+          _Footer(mode: _mode, labels: _valuesHeader),
         ],
       ),
     );
@@ -248,7 +247,6 @@ class _HeaderRow extends StatelessWidget {
             mode == _CompareMode.volume ? 'Volume compared' : 'Change compared',
             _flexBars,
           ),
-          cell('Last 7 days', _flexLast7),
           cell('Change', _flexChange, align: TextAlign.right),
         ],
       ),
@@ -414,19 +412,6 @@ class _PurposeRow extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.only(right: 20),
                 child: compare,
-              ),
-            ),
-            Expanded(
-              flex: _flexLast7,
-              child: Padding(
-                padding: const EdgeInsets.only(right: 16),
-                child: p == null || p.last7.isEmpty
-                    ? Text('—', style: Ucs.t13(color: Ucs.chartRef))
-                    // SizedBox: IntrinsicHeight cua bang can chieu cao that.
-                    : SizedBox(
-                        height: 24,
-                        child: Sparkline(values: p.last7, color: color),
-                      ),
               ),
             ),
             Expanded(
@@ -667,7 +652,10 @@ class _DivergingBar extends StatelessWidget {
 class _Footer extends StatelessWidget {
   final _CompareMode mode;
 
-  const _Footer({required this.mode});
+  /// (ky nay, ky truoc) - ngay that ('Dec 7', 'Dec 6') de doc chu giai ngay.
+  final (String, String) labels;
+
+  const _Footer({required this.mode, required this.labels});
 
   @override
   Widget build(BuildContext context) {
@@ -677,7 +665,7 @@ class _Footer extends StatelessWidget {
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         if (mode == _CompareMode.volume) ...[
-          const _BarKey(label: 'Current', height: 8, color: Ucs.muted),
+          _BarKey(label: labels.$1, height: 8, color: Ucs.muted),
           // Ky truoc = vach doc tren thanh.
           Row(
             mainAxisSize: MainAxisSize.min,
@@ -691,19 +679,23 @@ class _Footer extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 6),
-              Text('Previous', style: Ucs.t11()),
+              Text(labels.$2, style: Ucs.t11()),
             ],
           ),
-          Text('%  = share of grid kWh', style: Ucs.t11()),
+          Text('%  = share of total usage', style: Ucs.t11()),
+          Text(
+            'Click a purpose to see factories & meters',
+            style: Ucs.t11(color: Ucs.chartRef),
+          ),
         ] else ...[
           const LegendDot(
             color: ElectricityColors.up,
-            label: 'Increase',
+            label: 'Used more',
             square: true,
           ),
           const LegendDot(
             color: ElectricityColors.down,
-            label: 'Decrease',
+            label: 'Used less',
             square: true,
           ),
         ],
@@ -1028,7 +1020,6 @@ class _DetailRow extends StatelessWidget {
               ),
             ),
           ),
-          const Spacer(flex: _flexLast7),
           Expanded(
             flex: _flexChange,
             child: Align(

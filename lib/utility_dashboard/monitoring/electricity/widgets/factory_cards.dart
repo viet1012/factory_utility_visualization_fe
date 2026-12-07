@@ -25,11 +25,19 @@ class FactoryCompareCard extends StatelessWidget {
   /// true: cac khoi gian deu theo chieu cao card (bo cuc 1 trang).
   final bool expand;
 
+  /// true: cac nha may xep ngang thanh 1 dai (dat o cot trai rong, duoi
+  /// Energy supply mix); false: xep doc.
+  final bool horizontal;
+
   const FactoryCompareCard({
     super.key,
     required this.data,
     this.expand = false,
+    this.horizontal = false,
   });
+
+  /// Chieu cao toi thieu khi xep ngang (header card + 1 khoi nha may).
+  static const double horizontalMinHeight = 140;
 
   /// Nhan ngan: 'Dec 4' neu vua, khong thi This / Prev (tuan / thang).
   static String _short(String range, String fallback) =>
@@ -59,6 +67,35 @@ class FactoryCompareCard extends StatelessWidget {
       trailing: ChangeBadge(changePct: data.total.changePct),
       child: factories.isEmpty
           ? Text('No factory data', style: Ucs.t13(color: Ucs.muted))
+          : horizontal
+          ? Align(
+              alignment: Alignment.center,
+              child: IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final (i, f) in factories.indexed) ...[
+                      if (i > 0)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 16),
+                          child: VerticalDivider(
+                            width: 1,
+                            color: ElectricityColors.cardBorder,
+                          ),
+                        ),
+                      Expanded(
+                        child: _FactoryBlock(
+                          factory: f,
+                          scale: scale,
+                          currentLabel: curLabel,
+                          previousLabel: prevLabel,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            )
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               // 1 trang: cac khoi dan deu theo chieu cao, khong de khoang

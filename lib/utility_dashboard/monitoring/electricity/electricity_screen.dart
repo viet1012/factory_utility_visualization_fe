@@ -19,9 +19,9 @@ import 'widgets/top_meters_card.dart';
 /// ```
 /// ⚡ Power usage  ● LIVE                               [Day|Week|Month]
 /// [ Energy ] [ Cost ] [ Month forecast ] [ Solar coverage ]
-/// [ Change by purpose (bang chinh)        ] [ By factory       ]
-/// [                                       ] [ Period vs period ]
-/// [ Energy supply mix                                          ]
+/// [ Change by purpose (bang chinh)        ] [ Top meters       ]
+/// [ Energy supply mix                     ] [                  ]
+/// [ By factory (Fac A | Fac B | Fac C)    ] [                  ]
 /// ```
 class ElectricityScreen extends StatelessWidget {
   final PowerUsageController controller;
@@ -127,9 +127,9 @@ class ElectricityScreen extends StatelessWidget {
 
   /// ```
   /// [ Energy ] [ Cost ] [ Forecast ] [ Solar ]          <- co dinh
-  /// [ Change by purpose (lap day)  ] [ By factory       ] <- lap day
-  /// [                              ] [ (ky nay vs truoc)]
-  /// [ Energy supply mix            ] [                  ]
+  /// [ Change by purpose (lap day)  ] [ Top meters       ] <- lap day
+  /// [ Energy supply mix            ] [ (danh sach cuon) ]
+  /// [ By factory (A | B | C ngang) ] [                  ]
   /// ```
   Widget _fitPage(PowerUsageResponse data) {
     return Column(
@@ -143,9 +143,9 @@ class ElectricityScreen extends StatelessWidget {
             children: [
               Expanded(
                 flex: 66,
-                // Bang purpose cao theo noi dung (toi da 62% cot, mo chi tiet
-                // thi tu cuon); cho du con lai danh cho Top meters -> khong
-                // con khoang trong do dong bi gian ra.
+                // Bang purpose cao theo noi dung (mo chi tiet thi tu cuon);
+                // cho du con lai danh cho By factory -> khong con khoang
+                // trong do dong bi gian ra.
                 child: CustomMultiChildLayout(
                   delegate: _LeftColumnLayout(gap: _gap),
                   children: [
@@ -163,17 +163,11 @@ class ElectricityScreen extends StatelessWidget {
                       child: SupplyMixCard(data: data),
                     ),
                     LayoutId(
-                      id: _LeftSlot.top,
-                      // Delegate cho cao 0 khi khong du cho -> khong ve gi.
-                      child: LayoutBuilder(
-                        builder: (context, box) =>
-                            box.maxHeight < TopMetersCard.minUsefulHeight
-                            ? const SizedBox.shrink()
-                            : TopMetersCard(
-                                data: data,
-                                expand: true,
-                                onOpenMeter: onOpenMeter,
-                              ),
+                      id: _LeftSlot.byFactory,
+                      child: FactoryCompareCard(
+                        data: data,
+                        expand: true,
+                        horizontal: true,
                       ),
                     ),
                   ],
@@ -182,7 +176,11 @@ class ElectricityScreen extends StatelessWidget {
               const SizedBox(width: _gap),
               Expanded(
                 flex: 34,
-                child: FactoryCompareCard(data: data, expand: true),
+                child: TopMetersCard(
+                  data: data,
+                  expand: true,
+                  onOpenMeter: onOpenMeter,
+                ),
               ),
             ],
           ),
@@ -204,11 +202,11 @@ class ElectricityScreen extends StatelessWidget {
             onOpenMeter: onOpenMeter,
           ),
           const SizedBox(height: _gap),
-          FactoryCompareCard(data: data),
+          TopMetersCard(data: data, onOpenMeter: onOpenMeter),
           const SizedBox(height: _gap),
           SupplyMixCard(data: data),
           const SizedBox(height: _gap),
-          TopMetersCard(data: data, onOpenMeter: onOpenMeter),
+          FactoryCompareCard(data: data),
           const SizedBox(height: _gap),
         ],
       ),
@@ -220,21 +218,19 @@ class ElectricityScreen extends StatelessWidget {
 // LEFT COLUMN LAYOUT
 // ============================================================
 
-enum _LeftSlot { purpose, supply, top }
+enum _LeftSlot { purpose, supply, byFactory }
 
 /// Cot trai bo cuc 1 trang, tu tren xuong:
-/// 1. Supply mix: do truoc (cao theo noi dung, dat duoi bang purpose).
-/// 2. Bang purpose: cao theo noi dung, toi da phan con lai (tru supply) va
-///    toi da [purposeShare] cot khi con cho cho Top meters; mo chi tiet
-///    dai thi bang tu cuon ben trong.
-/// 3. Top meters: lap day phan con lai; thap hon minUsefulHeight thi an.
+/// 1. Bang purpose: cao theo noi dung, toi da phan con lai sau khi chua cho
+///    supply + By factory; mo chi tiet dai thi bang tu cuon ben trong.
+/// 2. Supply mix: cao theo noi dung.
+/// 3. By factory (xep ngang): lap day phan con lai, toi thieu
+///    [FactoryCompareCard.horizontalMinHeight].
 /// -> khong tran o man thap, khong con khoang trong o man cao.
 class _LeftColumnLayout extends MultiChildLayoutDelegate {
   final double gap;
 
   _LeftColumnLayout({required this.gap});
-
-  static const double purposeShare = .62;
 
   @override
   void performLayout(Size size) {
@@ -246,26 +242,24 @@ class _LeftColumnLayout extends MultiChildLayoutDelegate {
       BoxConstraints.tightFor(width: w),
     );
 
-    // Cho toi da cho bang purpose: khong de supply bi day ra ngoai.
-    final roomForPurpose = math.max(0.0, h - supply.height - gap);
-    final cap = math.min(roomForPurpose, math.max(h * purposeShare, 0.0));
+    const factoryMin = FactoryCompareCard.horizontalMinHeight;
+    final cap = math.max(0.0, h - supply.height - gap - factoryMin - gap);
     final purpose = layoutChild(
       _LeftSlot.purpose,
       BoxConstraints(minWidth: w, maxWidth: w, maxHeight: cap),
     );
 
     final rest = math.max(0.0, h - purpose.height - gap - supply.height - gap);
-    final showTop = rest >= TopMetersCard.minUsefulHeight;
     layoutChild(
-      _LeftSlot.top,
-      BoxConstraints.tightFor(width: w, height: showTop ? rest : 0),
+      _LeftSlot.byFactory,
+      BoxConstraints.tightFor(width: w, height: rest),
     );
 
     positionChild(_LeftSlot.purpose, Offset.zero);
     positionChild(_LeftSlot.supply, Offset(0, purpose.height + gap));
     positionChild(
-      _LeftSlot.top,
-      Offset(0, showTop ? purpose.height + gap + supply.height + gap : h),
+      _LeftSlot.byFactory,
+      Offset(0, purpose.height + gap + supply.height + gap),
     );
   }
 
@@ -317,21 +311,13 @@ class _Skeleton extends StatelessWidget {
                     Expanded(child: block()),
                     const SizedBox(height: _gap),
                     block(height: 130),
+                    const SizedBox(height: _gap),
+                    block(height: FactoryCompareCard.horizontalMinHeight),
                   ],
                 ),
               ),
               const SizedBox(width: _gap),
-              Expanded(
-                flex: 34,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    block(height: 190),
-                    const SizedBox(height: _gap),
-                    Expanded(child: block()),
-                  ],
-                ),
-              ),
+              Expanded(flex: 34, child: block()),
             ],
           ),
         ),
