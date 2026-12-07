@@ -39,7 +39,7 @@ class HolidayBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = holiday.primary;
+    final c = holiday.badgeColor;
     return Tooltip(
       message: holiday.viName,
       child: Container(

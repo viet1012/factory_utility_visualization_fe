@@ -174,6 +174,14 @@ enum VnHoliday {
   final HolidayGarland garland;
   final HolidayOutfit outfit;
 
+  /// Mau chip tren header: KHONG dung do (de nham voi canh bao / alarm cua
+  /// dashboard). Le co mau chinh do -> dung mau phu (xanh la / vang).
+  Color get badgeColor => switch (this) {
+    christmas => const Color(0xFF4CAF50),
+    tet || hungKings || reunification || nationalDay => secondary,
+    _ => primary,
+  };
+
   /// "UCS_HOLIDAY=tet" / "?holiday=christmas" -> enum; "off" / "none" ->
   /// [VnHolidayCalendar.off]; khong khop -> null (= theo lich).
   static Object? parse(String? raw) {
