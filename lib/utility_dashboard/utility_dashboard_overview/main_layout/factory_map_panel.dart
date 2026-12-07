@@ -389,7 +389,13 @@ class _FactoryMapPanelState extends State<FactoryMapPanel> {
                     behavior: HitTestBehavior.translucent,
                     onTapUp: (d) {
                       final hit = _hitTest(d.localPosition, imageRect);
-                      if (hit != null) widget.onFactorySelected(hit);
+                      if (hit == null) return;
+                      // Bấm lại đúng xưởng đang chọn -> mở trang chi tiết.
+                      if (hit == selected) {
+                        _openFactory(hit);
+                        return;
+                      }
+                      widget.onFactorySelected(hit);
                     },
                     child: CustomPaint(
                       painter: _ZonesPainter(
@@ -510,7 +516,8 @@ class _FactoryMapPanelState extends State<FactoryMapPanel> {
                     duration: const Duration(milliseconds: 280),
                     curve: Curves.easeOutCubic,
                     left: 6,
-                    bottom: (selected != null ? _kDockHeight : _kFooterHeight) - 1,
+                    bottom:
+                        (selected != null ? _kDockHeight : _kFooterHeight) - 1,
                     // ~85% co mascot: trang tri phu, khong lan at so lieu
                     width: mascotSize * .85,
                     height: mascotSize * .85,
@@ -1870,19 +1877,12 @@ class _Dock extends StatelessWidget {
           ),
           const Spacer(),
           if (factory != null && onOpenFactory != null) ...[
-            TextButton(
-              onPressed: onOpenFactory,
-              style: TextButton.styleFrom(
-                foregroundColor: utility.color,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(Ucs.radiusControl),
-                ),
-              ),
-              child: Text(
-                'Open ${factory!.label} ›',
-                style: Ucs.t13(color: utility.color, w: FontWeight.w600),
-              ),
+            _OpenFactoryButton(
+              // key theo xưởng: đổi xưởng -> nháy lại.
+              key: ValueKey('open-${factory!.facId}'),
+              label: factory!.label,
+              color: utility.color,
+              onPressed: onOpenFactory!,
             ),
             const SizedBox(width: 10),
           ] else ...[
@@ -1891,6 +1891,102 @@ class _Dock extends StatelessWidget {
           ],
           if (_kShowAssistantButton) _MascotButton(onTap: onOpenAssistant),
         ],
+      ),
+    );
+  }
+}
+
+/// Nút "Open FAC X": nền màu utility, vừa chọn xưởng thì phát sáng nhịp
+/// 3 lần để người dùng thấy chỗ bấm xem chi tiết; sau đó đứng yên.
+class _OpenFactoryButton extends StatefulWidget {
+  final String label;
+  final Color color;
+  final VoidCallback onPressed;
+
+  const _OpenFactoryButton({
+    super.key,
+    required this.label,
+    required this.color,
+    required this.onPressed,
+  });
+
+  @override
+  State<_OpenFactoryButton> createState() => _OpenFactoryButtonState();
+}
+
+class _OpenFactoryButtonState extends State<_OpenFactoryButton>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 2400),
+  )..forward();
+
+  bool _hovered = false;
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final color = widget.color;
+
+    return Tooltip(
+      message: 'Open ${widget.label} detail (or click the building again)',
+      waitDuration: const Duration(milliseconds: 400),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          onTap: widget.onPressed,
+          child: AnimatedBuilder(
+            animation: _pulse,
+            builder: (context, child) {
+              final t = _pulse.value;
+              // 3 nhịp 0 -> 1 -> 0, tắt dần; hết animation = 0.
+              final wave = _pulse.isAnimating
+                  ? (1 - (t * 3 % 1 * 2 - 1).abs()) * (1 - t * .6)
+                  : 0.0;
+
+              return Transform.scale(
+                scale: 1 + .06 * wave,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: _hovered ? .32 : .2),
+                    borderRadius: BorderRadius.circular(Ucs.radiusControl),
+                    border: Border.all(color: color.withValues(alpha: .85)),
+                    boxShadow: [
+                      BoxShadow(
+                        color: color.withValues(alpha: .55 * wave),
+                        blurRadius: 4 + 16 * wave,
+                        spreadRadius: 3 * wave,
+                      ),
+                    ],
+                  ),
+                  child: child,
+                ),
+              );
+            },
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Open ${widget.label} detail',
+                  style: Ucs.t13(color: Ucs.text, w: FontWeight.w700),
+                ),
+                const SizedBox(width: 6),
+                Icon(Icons.arrow_forward_rounded, size: 16, color: color),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
