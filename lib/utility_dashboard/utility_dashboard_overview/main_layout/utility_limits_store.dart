@@ -20,7 +20,8 @@ class UtilityLimitsStore extends ChangeNotifier with SafeChangeNotifier {
   /// Tang khi nguong doi (tu [UtilityLimits.version]).
   int get version => UtilityLimits.version;
 
-  Future<void> refresh() => _inFlight ??= _load().whenComplete(() => _inFlight = null);
+  Future<void> refresh() =>
+      _inFlight ??= _load().whenComplete(() => _inFlight = null);
 
   Future<void> _load() async {
     try {
@@ -32,5 +33,6 @@ class UtilityLimitsStore extends ChangeNotifier with SafeChangeNotifier {
   }
 
   /// Dang ky rebuild khi nguong doi; khong co store (man khac) -> bo qua.
-  static void watchOf(BuildContext context) => context.watch<UtilityLimitsStore?>();
+  static void watchOf(BuildContext context) =>
+      context.watch<UtilityLimitsStore?>();
 }

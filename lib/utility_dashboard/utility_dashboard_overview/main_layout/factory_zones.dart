@@ -44,9 +44,7 @@ const Map<FactoryId, List<Offset>> kFactoryZonePolygons = {
 
 /// Doi nhan so lieu khoi tam mai (ty le theo anh, am = len tren).
 /// FAC C: mai cao, tam mai sat footer / mascot -> day nhan len mot chut.
-const Map<FactoryId, Offset> kRoofLabelShift = {
-  FactoryId.c: Offset(0, -0.05),
-};
+const Map<FactoryId, Offset> kRoofLabelShift = {FactoryId.c: Offset(0, -0.05)};
 
 /// Tam nhan so lieu cua [id]: tam khung mai + [kRoofLabelShift].
 Offset roofLabelCenter(FactoryId id, Rect imageRect) {

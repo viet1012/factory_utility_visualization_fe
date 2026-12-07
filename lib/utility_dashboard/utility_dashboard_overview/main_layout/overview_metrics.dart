@@ -13,7 +13,8 @@ import 'ucs_widgets.dart' show formatNumber;
 // MONTH
 // ============================================================
 
-String monthKeyOf(DateTime d) => '${d.year}${d.month.toString().padLeft(2, '0')}';
+String monthKeyOf(DateTime d) =>
+    '${d.year}${d.month.toString().padLeft(2, '0')}';
 
 DateTime monthOfKey(String key) =>
     DateTime(int.parse(key.substring(0, 4)), int.parse(key.substring(4, 6)));
@@ -140,7 +141,10 @@ SameDaysComparison? todayVsYesterday(
   required bool sum,
 }) {
   final hours = {for (final p in today) p.x.hour};
-  final y = [for (final p in yesterday) if (hours.contains(p.x.hour)) p.y];
+  final y = [
+    for (final p in yesterday)
+      if (hours.contains(p.x.hour)) p.y,
+  ];
   final t = [for (final p in today) p.y];
   if (t.isEmpty || y.isEmpty) return null;
 
@@ -150,15 +154,26 @@ SameDaysComparison? todayVsYesterday(
   }
 
   // days = so gio dang so sanh.
-  return SameDaysComparison(current: agg(t), previous: agg(y), days: hours.length);
+  return SameDaysComparison(
+    current: agg(t),
+    previous: agg(y),
+    days: hours.length,
+  );
 }
 
 /// Uoc tinh tien tiet kiem nho Solar = kWh solar × don gia TB thang (USD /
 /// kWh luoi). Null khi thieu gia / kWh.
-double? solarSavingsUsd({required double? solarKwh, required EnergyMonthlySummary? elec}) {
+double? solarSavingsUsd({
+  required double? solarKwh,
+  required EnergyMonthlySummary? elec,
+}) {
   final kwh = elec?.value;
   final usd = elec?.usdCost;
-  if (solarKwh == null || kwh == null || usd == null || kwh <= 0 || solarKwh <= 0) {
+  if (solarKwh == null ||
+      kwh == null ||
+      usd == null ||
+      kwh <= 0 ||
+      solarKwh <= 0) {
     return null;
   }
   return solarKwh * (usd / kwh);
@@ -168,7 +183,8 @@ List<TrendPoint> _hourly(Iterable<(int, double?)> rows) {
   final now = DateTime.now();
   final points = [
     for (final (hour, value) in rows)
-      if (_finite(value)) TrendPoint(DateTime(now.year, now.month, now.day, hour), value!),
+      if (_finite(value))
+        TrendPoint(DateTime(now.year, now.month, now.day, hour), value!),
   ]..sort((a, b) => a.x.compareTo(b.x));
   return List.unmodifiable(points);
 }
@@ -232,7 +248,10 @@ SameDaysComparison? sameDaysComparison({
   required String month,
   required bool sum,
 }) {
-  final cur = [for (final p in current) if (p.value != 0 && p.value.isFinite) p];
+  final cur = [
+    for (final p in current)
+      if (p.value != 0 && p.value.isFinite) p,
+  ];
   if (cur.isEmpty) return null;
 
   var lastDay = cur.map((p) => p.date.day).reduce(math.max);
@@ -243,7 +262,10 @@ SameDaysComparison? sameDaysComparison({
   }
   if (lastDay < 1) return null;
 
-  final curDays = [for (final p in cur) if (p.date.day <= lastDay) p.value];
+  final curDays = [
+    for (final p in cur)
+      if (p.date.day <= lastDay) p.value,
+  ];
   final prevDays = [
     for (final p in previous)
       if (p.value != 0 && p.value.isFinite && p.date.day <= lastDay) p.value,
@@ -271,7 +293,10 @@ List<({DateTime date, double value})> dailyGridValues(
 
 List<({DateTime date, double value})> dailySensorValues(
   List<UtilityDailyPoint>? rows,
-) => [for (final p in rows ?? const <UtilityDailyPoint>[]) (date: p.date, value: p.value)];
+) => [
+  for (final p in rows ?? const <UtilityDailyPoint>[])
+    (date: p.date, value: p.value),
+];
 
 // ============================================================
 // MONTHLY SUMMARY PICKERS
@@ -294,7 +319,9 @@ EnergyMonthlySummary? summaryOf(
   // Nuoc co the co nhieu dong (nhiet do bon, ap suat ong): uu tien nhiet do.
   for (final r in matches) {
     final name = r.name.toUpperCase();
-    if (name.contains('COOLING') || name.contains('TEMP') || r.unit.contains('°')) {
+    if (name.contains('COOLING') ||
+        name.contains('TEMP') ||
+        r.unit.contains('°')) {
       return r;
     }
   }
@@ -382,7 +409,8 @@ ZoneReading electricityZone({
   final pct = cmp?.percent;
 
   final spark = [
-    for (final p in (daily?.electricity ?? const <UtilityDailyElectricityPoint>[]))
+    for (final p
+        in (daily?.electricity ?? const <UtilityDailyElectricityPoint>[]))
       if (p.displayGridKwh > 0) p.displayGridKwh,
   ];
 
@@ -433,7 +461,10 @@ ZoneReading waterZone(List<TrendPoint>? series, {String? facId}) {
     status: near ? ZoneStatus.nearLimit : ZoneStatus.normal,
     // Thang intensity 4 °C ngay duoi nguong cua fac.
     intensity: _clamp01(
-      (now - (limit - (UtilityLimits.waterIntensityHigh - UtilityLimits.waterIntensityLow))) /
+      (now -
+              (limit -
+                  (UtilityLimits.waterIntensityHigh -
+                      UtilityLimits.waterIntensityLow))) /
           (UtilityLimits.waterIntensityHigh - UtilityLimits.waterIntensityLow),
     ),
   );
@@ -443,7 +474,11 @@ ZoneReading waterZone(List<TrendPoint>? series, {String? facId}) {
 /// "Fac_X - ..."). Khong co -> hien "—" / No data.
 /// [window]: khoang cua series de ghi nhan delta ('1h' minute, 'today' hourly).
 /// [facId]: nguong rieng cua fac (BE); vuot low / high -> nearLimit.
-ZoneReading airZone(List<TrendPoint>? series, {String window = '1h', String? facId}) {
+ZoneReading airZone(
+  List<TrendPoint>? series, {
+  String window = '1h',
+  String? facId,
+}) {
   if (series == null || series.isEmpty) {
     return const ZoneReading(
       value: null,

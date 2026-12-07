@@ -272,7 +272,10 @@ class _ClockState extends State<_Clock> {
     if (!widget.isActive) return;
 
     setStateIfMounted();
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) => setStateIfMounted());
+    _timer = Timer.periodic(
+      const Duration(seconds: 1),
+      (_) => setStateIfMounted(),
+    );
   }
 
   void setStateIfMounted() {
@@ -329,7 +332,9 @@ class _Weather extends StatelessWidget {
 
     if (weather == null) {
       return Tooltip(
-        message: snapshot.unavailable ? 'Weather API unavailable' : 'Loading weather',
+        message: snapshot.unavailable
+            ? 'Weather API unavailable'
+            : 'Loading weather',
         child: Text('— °C', style: Ucs.t13(color: Ucs.muted)),
       );
     }
@@ -347,7 +352,10 @@ class _Weather extends StatelessWidget {
         children: [
           Icon(_icon(weather.condition), size: 18, color: Ucs.muted),
           const SizedBox(width: 6),
-          Text('${weather.temperature.toStringAsFixed(0)} °C', style: Ucs.t13()),
+          Text(
+            '${weather.temperature.toStringAsFixed(0)} °C',
+            style: Ucs.t13(),
+          ),
           if (condition.isNotEmpty) ...[
             const SizedBox(width: 6),
             Text(condition, style: Ucs.t13(color: Ucs.muted)),
@@ -391,7 +399,11 @@ class _MonthButton extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.calendar_month_outlined, size: 16, color: Ucs.muted),
+              const Icon(
+                Icons.calendar_month_outlined,
+                size: 16,
+                color: Ucs.muted,
+              ),
               const SizedBox(width: 8),
               Text(MonthFormatter.fromDateTime(month), style: Ucs.t13()),
               const SizedBox(width: 4),

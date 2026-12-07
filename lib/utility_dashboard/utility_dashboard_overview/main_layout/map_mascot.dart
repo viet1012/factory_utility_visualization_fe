@@ -205,7 +205,9 @@ class _SpeechBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final alignment = anchorRight ? Alignment.bottomRight : Alignment.bottomLeft;
+    final alignment = anchorRight
+        ? Alignment.bottomRight
+        : Alignment.bottomLeft;
 
     return AnimatedOpacity(
       opacity: visible ? 1 : 0,
@@ -282,10 +284,7 @@ class _TailPainter extends CustomPainter {
       ..lineTo(size.width, -1)
       ..lineTo(size.width / 2, size.height)
       ..close();
-    canvas.drawPath(
-      path,
-      Paint()..color = Ucs.surface.withValues(alpha: .96),
-    );
+    canvas.drawPath(path, Paint()..color = Ucs.surface.withValues(alpha: .96));
     canvas.drawPath(
       Path()
         ..moveTo(0, 0)

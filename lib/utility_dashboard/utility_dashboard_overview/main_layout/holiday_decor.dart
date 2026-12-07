@@ -249,13 +249,17 @@ class HolidayDecorPainter extends CustomPainter {
   }
 
   /// Cuong do 0..1 tai giay [t]; chuyen muc em trong 1/4 cuoi khung.
-  static double showerIntensityAt(double t, [HolidayParticles kind = HolidayParticles.snow]) {
+  static double showerIntensityAt(
+    double t, [
+    HolidayParticles kind = HolidayParticles.snow,
+  ]) {
     final x = t / _slotSeconds;
     final slot = x.floor();
     final f = x - slot;
     final k = ((f - .75) / .25).clamp(0.0, 1.0);
     final ease = k * k * (3 - 2 * k);
-    final a = _slotLevel(slot, kind.index), b = _slotLevel(slot + 1, kind.index);
+    final a = _slotLevel(slot, kind.index),
+        b = _slotLevel(slot + 1, kind.index);
     return a + (b - a) * ease;
   }
 
@@ -289,7 +293,8 @@ class HolidayDecorPainter extends CustomPainter {
 
       // moi luot 1 cot khac; dot day -> lac manh + troi xien theo gio
       final x0 = _hash(i * 3 + 1, round);
-      final sway = math.sin(2 * math.pi * (loop * p.swayFreq + p.phase)) *
+      final sway =
+          math.sin(2 * math.pi * (loop * p.swayFreq + p.phase)) *
           p.sway *
           (1 + intensity * 1.5);
       final xN = x0 + sway + travel * intensity * .08;
@@ -306,14 +311,35 @@ class HolidayDecorPainter extends CustomPainter {
         case HolidayParticles.blossoms:
           _blossom(canvas, c, p, angle, fade);
         case HolidayParticles.confetti:
-          _confettiPiece(canvas, c, p, angle, fade, _confetti[p.tone % _confetti.length]);
+          _confettiPiece(
+            canvas,
+            c,
+            p,
+            angle,
+            fade,
+            _confetti[p.tone % _confetti.length],
+          );
         case HolidayParticles.lanterns:
           _floatingLantern(canvas, c, p, loop, fade);
         case HolidayParticles.stars:
           if (p.tone % 3 == 0) {
-            _star(canvas, c, 3 + p.size * 3.5, angle, const Color(0xFFFFD600), fade);
+            _star(
+              canvas,
+              c,
+              3 + p.size * 3.5,
+              angle,
+              const Color(0xFFFFD600),
+              fade,
+            );
           } else {
-            _confettiPiece(canvas, c, p, angle, fade * .8, const Color(0xFFE53935));
+            _confettiPiece(
+              canvas,
+              c,
+              p,
+              angle,
+              fade * .8,
+              const Color(0xFFE53935),
+            );
           }
         case HolidayParticles.petals:
           _petal(canvas, c, p, angle, fade);
@@ -349,7 +375,13 @@ class HolidayDecorPainter extends CustomPainter {
     );
   }
 
-  void _blossom(Canvas canvas, Offset c, _Particle p, double angle, double fade) {
+  void _blossom(
+    Canvas canvas,
+    Offset c,
+    _Particle p,
+    double angle,
+    double fade,
+  ) {
     // 60% mai vang, 40% dao hong
     final mai = p.tone % 5 < 3;
     final petal = mai ? const Color(0xFFFFD54F) : const Color(0xFFF8BBD0);
@@ -361,9 +393,17 @@ class HolidayDecorPainter extends CustomPainter {
     final paint = Paint()..color = petal.withValues(alpha: .92 * fade);
     for (var k = 0; k < 5; k++) {
       final a = k * 2 * math.pi / 5;
-      canvas.drawCircle(Offset(math.cos(a), math.sin(a)) * r * .55, r * .5, paint);
+      canvas.drawCircle(
+        Offset(math.cos(a), math.sin(a)) * r * .55,
+        r * .5,
+        paint,
+      );
     }
-    canvas.drawCircle(Offset.zero, r * .28, Paint()..color = heart.withValues(alpha: fade));
+    canvas.drawCircle(
+      Offset.zero,
+      r * .28,
+      Paint()..color = heart.withValues(alpha: fade),
+    );
     canvas.restore();
   }
 
@@ -381,14 +421,20 @@ class HolidayDecorPainter extends CustomPainter {
     // lat 3D: co theo cos
     canvas.scale(1, math.cos(angle * 1.7).abs() * .8 + .2);
     canvas.drawRect(
-      Rect.fromCenter(center: Offset.zero, width: 3 + p.size * 2.5, height: 6 + p.size * 4),
+      Rect.fromCenter(
+        center: Offset.zero,
+        width: 3 + p.size * 2.5,
+        height: 6 + p.size * 4,
+      ),
       Paint()..color = color.withValues(alpha: .9 * fade),
     );
     canvas.restore();
   }
 
   void _petal(Canvas canvas, Offset c, _Particle p, double angle, double fade) {
-    final color = p.tone.isEven ? const Color(0xFFF48FB1) : const Color(0xFFF8BBD0);
+    final color = p.tone.isEven
+        ? const Color(0xFFF48FB1)
+        : const Color(0xFFF8BBD0);
     canvas.save();
     canvas.translate(c.dx, c.dy);
     canvas.rotate(angle);
@@ -401,14 +447,22 @@ class HolidayDecorPainter extends CustomPainter {
     canvas.restore();
   }
 
-  void _floatingLantern(Canvas canvas, Offset c, _Particle p, double v, double fade) {
+  void _floatingLantern(
+    Canvas canvas,
+    Offset c,
+    _Particle p,
+    double v,
+    double fade,
+  ) {
     final w = 7 + p.size * 6;
     final flicker = .75 + .25 * math.sin(2 * math.pi * (v * 9 + p.phase));
     canvas.drawCircle(
       c,
       w * 1.4,
       Paint()
-        ..color = const Color(0xFFFFB300).withValues(alpha: .30 * fade * flicker)
+        ..color = const Color(
+          0xFFFFB300,
+        ).withValues(alpha: .30 * fade * flicker)
         ..maskFilter = MaskFilter.blur(BlurStyle.normal, w * .8),
     );
     final body = RRect.fromRectAndRadius(
@@ -429,7 +483,14 @@ class HolidayDecorPainter extends CustomPainter {
     );
   }
 
-  void _star(Canvas canvas, Offset c, double r, double angle, Color color, double fade) {
+  void _star(
+    Canvas canvas,
+    Offset c,
+    double r,
+    double angle,
+    Color color,
+    double fade,
+  ) {
     canvas.drawPath(
       _starPath(c, r, r * .45, angle),
       Paint()..color = color.withValues(alpha: .95 * fade),
@@ -453,7 +514,14 @@ class HolidayDecorPainter extends CustomPainter {
   static Offset _sagAt(double x0, double x1, double y, double sag, double t) =>
       Offset(x0 + (x1 - x0) * t, y + sag * 4 * t * (1 - t));
 
-  void _wire(Canvas canvas, double x0, double x1, double y, double sag, Color color) {
+  void _wire(
+    Canvas canvas,
+    double x0,
+    double x1,
+    double y,
+    double sag,
+    Color color,
+  ) {
     canvas.drawPath(
       Path()
         ..moveTo(x0, y)
@@ -504,7 +572,11 @@ class HolidayDecorPainter extends CustomPainter {
           );
         }
         canvas.drawRect(
-          Rect.fromCenter(center: at + const Offset(0, 1.5), width: 3.5, height: 3),
+          Rect.fromCenter(
+            center: at + const Offset(0, 1.5),
+            width: 3.5,
+            height: 3,
+          ),
           Paint()..color = const Color(0xFF37474F),
         );
         // tat: bong toi mau (van thay hinh bong), sang: gan trang o loi
@@ -570,21 +642,33 @@ class HolidayDecorPainter extends CustomPainter {
       ..strokeWidth = 1;
     for (final f in [.3, .7]) {
       canvas.drawOval(
-        Rect.fromCenter(center: body.center, width: body.width * f, height: body.height),
+        Rect.fromCenter(
+          center: body.center,
+          width: body.width * f,
+          height: body.height,
+        ),
         rib,
       );
     }
     final cap = Paint()..color = const Color(0xFFFFC940);
     canvas.drawRRect(
       RRect.fromRectAndRadius(
-        Rect.fromCenter(center: Offset(top.dx, body.top + 1), width: w * .5, height: 5 * scale),
+        Rect.fromCenter(
+          center: Offset(top.dx, body.top + 1),
+          width: w * .5,
+          height: 5 * scale,
+        ),
         Radius.circular(2 * scale),
       ),
       cap,
     );
     canvas.drawRRect(
       RRect.fromRectAndRadius(
-        Rect.fromCenter(center: Offset(top.dx, body.bottom - 1), width: w * .5, height: 5 * scale),
+        Rect.fromCenter(
+          center: Offset(top.dx, body.bottom - 1),
+          width: w * .5,
+          height: 5 * scale,
+        ),
         Radius.circular(2 * scale),
       ),
       cap,
@@ -622,10 +706,18 @@ class HolidayDecorPainter extends CustomPainter {
           ..close();
         canvas.drawPath(
           flag,
-          Paint()..color = red ? const Color(0xFFDA251D) : const Color(0xFFFFD600),
+          Paint()
+            ..color = red ? const Color(0xFFDA251D) : const Color(0xFFFFD600),
         );
         if (red) {
-          _star(canvas, at + Offset(flutter * .3, 5), 2.6, 0, const Color(0xFFFFFF00), 1);
+          _star(
+            canvas,
+            at + Offset(flutter * .3, 5),
+            2.6,
+            0,
+            const Color(0xFFFFFF00),
+            1,
+          );
         }
         idx++;
       }

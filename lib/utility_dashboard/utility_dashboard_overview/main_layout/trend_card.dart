@@ -63,7 +63,10 @@ Set<SeriesKey> trendKeys({
           : {SeriesKey.hourly(site)};
     case TrendRange.daily:
       return water
-          ? {for (final f in FactoryId.values) SeriesKey.daily(f.facId, monthKey)}
+          ? {
+              for (final f in FactoryId.values)
+                SeriesKey.daily(f.facId, monthKey),
+            }
           : {SeriesKey.daily(site, monthKey)};
   }
 }
@@ -109,22 +112,30 @@ class TrendCard extends StatelessWidget {
   bool get _stacked => utility == UtilityKind.elec && range == TrendRange.daily;
 
   /// Dien / khi tung phut: 1 duong duy nhat + tom tat Now / Avg / Max.
-  bool get _minuteStats => range == TrendRange.minutely && utility != UtilityKind.water;
+  bool get _minuteStats =>
+      range == TrendRange.minutely && utility != UtilityKind.water;
 
   /// Dien / khi theo gio: Hom nay (dam) + Hom qua (xam) chong len nhau.
   /// Nuoc da co 3 duong FAC A/B/C nen khong them hom qua.
-  bool get _hourlyCompare => range == TrendRange.hourly && utility != UtilityKind.water;
+  bool get _hourlyCompare =>
+      range == TrendRange.hourly && utility != UtilityKind.water;
 
   List<TrendSeries> _series(OverviewSeriesStore store) {
-    final name = site == 'KVH' ? 'KVH' : site.replaceAll('_', ' ').toUpperCase();
+    final name = site == 'KVH'
+        ? 'KVH'
+        : site.replaceAll('_', ' ').toUpperCase();
 
     if (utility == UtilityKind.water) {
       List<TrendPoint> pointsOf(FactoryId f) => switch (range) {
-        TrendRange.minutely => minuteSeriesByFactory(
-          store.minute('KVH')?.water ?? const [],
-        )[f] ?? const [],
-        TrendRange.hourly => hourlySensorSeries(store.hourly(f.facId)?.water ?? const []),
-        TrendRange.daily => dailySensorSeries(store.daily(f.facId, monthKey)?.water ?? const []),
+        TrendRange.minutely =>
+          minuteSeriesByFactory(store.minute('KVH')?.water ?? const [])[f] ??
+              const [],
+        TrendRange.hourly => hourlySensorSeries(
+          store.hourly(f.facId)?.water ?? const [],
+        ),
+        TrendRange.daily => dailySensorSeries(
+          store.daily(f.facId, monthKey)?.water ?? const [],
+        ),
       };
 
       return [
@@ -141,8 +152,16 @@ class TrendCard extends StatelessWidget {
     if (_stacked) {
       final rows = store.daily(site, monthKey)?.electricity ?? const [];
       return [
-        TrendSeries(name: 'Grid', color: Ucs.chartElec, points: dailyGridSeries(rows)),
-        TrendSeries(name: 'Solar', color: Ucs.chartSolar, points: dailySolarSeries(rows)),
+        TrendSeries(
+          name: 'Grid',
+          color: Ucs.chartElec,
+          points: dailyGridSeries(rows),
+        ),
+        TrendSeries(
+          name: 'Solar',
+          color: Ucs.chartSolar,
+          points: dailySolarSeries(rows),
+        ),
       ];
     }
 
@@ -171,26 +190,35 @@ class TrendCard extends StatelessWidget {
 
     final points = switch (range) {
       TrendRange.minutely => minuteSeries(
-        (elec ? store.minute(site)?.electricity : store.minute(site)?.air) ?? const [],
+        (elec ? store.minute(site)?.electricity : store.minute(site)?.air) ??
+            const [],
       ),
-      TrendRange.hourly => elec
-          ? hourlyEnergySeries(store.hourly(site)?.electricity ?? const [])
-          : hourlySensorSeries(store.hourly(site)?.air ?? const []),
-      TrendRange.daily => dailySensorSeries(store.daily(site, monthKey)?.air ?? const []),
+      TrendRange.hourly =>
+        elec
+            ? hourlyEnergySeries(store.hourly(site)?.electricity ?? const [])
+            : hourlySensorSeries(store.hourly(site)?.air ?? const []),
+      TrendRange.daily => dailySensorSeries(
+        store.daily(site, monthKey)?.air ?? const [],
+      ),
     };
-    return [TrendSeries(name: name, color: chartColorOf(utility), points: points)];
+    return [
+      TrendSeries(name: name, color: chartColorOf(utility), points: points),
+    ];
   }
 
   /// "KVH" / "FAC B" - pham vi dang ve (theo toa nha dang chon tren ban do).
   String get _scopeLabel =>
-      FactoryId.tryParse(site)?.label ?? (site == 'KVH' ? 'KVH' : site.toUpperCase());
+      FactoryId.tryParse(site)?.label ??
+      (site == 'KVH' ? 'KVH' : site.toUpperCase());
 
   /// Mot dong giai thich bieu do dang ve gi (doc duoc tren TV khong can hoi).
   String get _subtitle {
     final period = switch (range) {
       TrendRange.minutely => 'Last 60 minutes',
       TrendRange.hourly =>
-        utility == UtilityKind.water ? 'Today, by hour' : 'Today vs yesterday, by hour',
+        utility == UtilityKind.water
+            ? 'Today, by hour'
+            : 'Today vs yesterday, by hour',
       TrendRange.daily => '${monthShortLabel(monthKey)}, by day',
     };
     final what = switch (utility) {
@@ -208,19 +236,29 @@ class TrendCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final keys = trendKeys(utility: utility, range: range, site: site, monthKey: monthKey);
+    final keys = trendKeys(
+      utility: utility,
+      range: range,
+      site: site,
+      monthKey: monthKey,
+    );
     // Chi rebuild (ve lai chart) khi cac key cua trend doi.
-    context.select<OverviewSeriesStore, SeriesSnapshot>((s) => s.snapshotOf(keys));
+    context.select<OverviewSeriesStore, SeriesSnapshot>(
+      (s) => s.snapshotOf(keys),
+    );
     final store = context.read<OverviewSeriesStore>();
     final series = _series(store);
 
     final hasPoints = series.any((s) => s.points.isNotEmpty);
     final loading = !hasPoints && keys.any(store.isLoading);
-    final failed = !hasPoints && !loading && keys.any((k) => store.errorOf(k) != null);
+    final failed =
+        !hasPoints && !loading && keys.any((k) => store.errorOf(k) != null);
 
     UtilityLimitsStore.watchOf(context);
     // Khi theo 1 fac: nguong rieng cua fac (BE); nuoc ve ca 3 fac -> KVH.
-    final limitFac = utility == UtilityKind.air ? FactoryId.tryParse(site)?.facId : null;
+    final limitFac = utility == UtilityKind.air
+        ? FactoryId.tryParse(site)?.facId
+        : null;
     // Dien: khong co nguong (rong). Khi: ca low + high neu BE co.
     final bounds = UtilityLimits.bounds(utility, limitFac);
 
@@ -252,7 +290,12 @@ class TrendCard extends StatelessWidget {
                   utility: utility,
                 )
               else
-                _MaxLabel(series: series, range: range, utility: utility, stacked: _stacked),
+                _MaxLabel(
+                  series: series,
+                  range: range,
+                  utility: utility,
+                  stacked: _stacked,
+                ),
             ],
           ),
           const SizedBox(height: 2),
@@ -299,43 +342,47 @@ class TrendCard extends StatelessWidget {
               switchInCurve: Curves.easeOutCubic,
               switchOutCurve: Curves.easeIn,
               child: hasPoints
-                ? RepaintBoundary(
-                    key: ValueKey('chart-$utility-$range'),
-                    child: _TrendChart(
-                      series: series,
-                      range: range,
-                      utility: utility,
-                      bounds: bounds,
-                      stacked: _stacked,
-                      // Nhiet do / ap suat khong bat dau tu 0 (cot 0..30 °C
-                      // cao nhu nhau, khong doc duoc chenh lech).
-                      zeroBased: utility == UtilityKind.elec,
-                      month: monthOfKey(monthKey),
-                    ),
-                  )
-                : loading
-                    ? UcsShimmer(
-                        key: ValueKey('skeleton-$range'),
-                        child: _ChartSkeleton(columns: range == TrendRange.daily),
-                      )
-                    : Center(
-                        key: const ValueKey('empty'),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              failed ? Icons.cloud_off_rounded : Icons.insights_rounded,
-                              size: 28,
-                              color: Ucs.muted.withValues(alpha: .6),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              failed ? 'Cannot load data' : 'No data for this range',
-                              style: Ucs.t13(color: Ucs.muted),
-                            ),
-                          ],
-                        ),
+                  ? RepaintBoundary(
+                      key: ValueKey('chart-$utility-$range'),
+                      child: _TrendChart(
+                        series: series,
+                        range: range,
+                        utility: utility,
+                        bounds: bounds,
+                        stacked: _stacked,
+                        // Nhiet do / ap suat khong bat dau tu 0 (cot 0..30 °C
+                        // cao nhu nhau, khong doc duoc chenh lech).
+                        zeroBased: utility == UtilityKind.elec,
+                        month: monthOfKey(monthKey),
                       ),
+                    )
+                  : loading
+                  ? UcsShimmer(
+                      key: ValueKey('skeleton-$range'),
+                      child: _ChartSkeleton(columns: range == TrendRange.daily),
+                    )
+                  : Center(
+                      key: const ValueKey('empty'),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            failed
+                                ? Icons.cloud_off_rounded
+                                : Icons.insights_rounded,
+                            size: 28,
+                            color: Ucs.muted.withValues(alpha: .6),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            failed
+                                ? 'Cannot load data'
+                                : 'No data for this range',
+                            style: Ucs.t13(color: Ucs.muted),
+                          ),
+                        ],
+                      ),
+                    ),
             ),
           ),
         ],
@@ -408,7 +455,10 @@ class _MaxLabel extends StatelessWidget {
           '${_value(best.y, utility)} ${utility.unit}',
           style: Ucs.t13(w: FontWeight.w600),
         ),
-        Text('  ·  ${_formatX(best.x, range)}$who', style: Ucs.t13(color: Ucs.muted)),
+        Text(
+          '  ·  ${_formatX(best.x, range)}$who',
+          style: Ucs.t13(color: Ucs.muted),
+        ),
       ],
     );
   }
@@ -439,7 +489,10 @@ class _NowAvgMax extends StatelessWidget {
       textBaseline: TextBaseline.alphabetic,
       children: [
         Text('$label ', style: Ucs.t13(color: Ucs.muted)),
-        Text(value, style: Ucs.t13(color: color, w: FontWeight.w600)),
+        Text(
+          value,
+          style: Ucs.t13(color: color, w: FontWeight.w600),
+        ),
       ],
     );
 
@@ -483,17 +536,23 @@ class _TodayVsYesterday extends StatelessWidget {
 
     final pct = cmp.percent;
     // Dien tang = cam, giam = xanh; khi: trung tinh.
-    final color = pct == null || !elec ? Ucs.text : (pct > 0 ? Ucs.warn : Ucs.good);
+    final color = pct == null || !elec
+        ? Ucs.text
+        : (pct > 0 ? Ucs.warn : Ucs.good);
 
     return Tooltip(
-      message: 'Same ${cmp.days} hours: today ${_value(cmp.current, utility)} '
+      message:
+          'Same ${cmp.days} hours: today ${_value(cmp.current, utility)} '
           'vs yesterday ${_value(cmp.previous, utility)} ${utility.unit}',
       child: Row(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.baseline,
         textBaseline: TextBaseline.alphabetic,
         children: [
-          Text(elec ? 'Today ' : 'Today avg ', style: Ucs.t13(color: Ucs.muted)),
+          Text(
+            elec ? 'Today ' : 'Today avg ',
+            style: Ucs.t13(color: Ucs.muted),
+          ),
           Text(
             '${_value(cmp.current, utility)} ${utility.unit}',
             style: Ucs.t13(color: utility.color, w: FontWeight.w600),
@@ -524,7 +583,11 @@ class _Legend extends StatelessWidget {
   /// Hien gia tri diem cuoi cung canh ten series ("FAC A 29.1").
   final bool showLast;
 
-  const _Legend({required this.series, required this.utility, this.showLast = false});
+  const _Legend({
+    required this.series,
+    required this.utility,
+    this.showLast = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -571,6 +634,7 @@ class _TrendChart extends StatelessWidget {
   final List<TrendSeries> series;
   final TrendRange range;
   final UtilityKind utility;
+
   /// Nguong 2 phia (BE); rong = khong ve.
   final LimitBounds bounds;
   final bool stacked;
@@ -595,7 +659,10 @@ class _TrendChart extends StatelessWidget {
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
     colors: c == Ucs.chartSolar
-        ? [Ucs.chartSolar.withValues(alpha: .9), Ucs.chartSolarDeep.withValues(alpha: .45)]
+        ? [
+            Ucs.chartSolar.withValues(alpha: .9),
+            Ucs.chartSolarDeep.withValues(alpha: .45),
+          ]
         : [c, c.withValues(alpha: .4)],
   );
 
@@ -604,7 +671,15 @@ class _TrendChart extends StatelessWidget {
     if (raw <= 0 || !raw.isFinite) return 1;
     final exp = math.pow(10, (math.log(raw) / math.ln10).floor()).toDouble();
     final f = raw / exp;
-    final nice = f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10;
+    final nice = f <= 1
+        ? 1
+        : f <= 2
+        ? 2
+        : f <= 2.5
+        ? 2.5
+        : f <= 5
+        ? 5
+        : 10;
     return nice * exp;
   }
 
@@ -620,7 +695,10 @@ class _TrendChart extends StatelessWidget {
   ({double min, double max}) _yRange() {
     final values = stacked
         ? [for (final p in _totals(series)) p.y]
-        : [for (final s in series) for (final p in s.points) p.y];
+        : [
+            for (final s in series)
+              for (final p in s.points) p.y,
+          ];
     var lo = values.reduce(math.min);
     var hi = values.reduce(math.max);
     for (final l in bounds.values) {
@@ -638,7 +716,10 @@ class _TrendChart extends StatelessWidget {
   Widget build(BuildContext context) {
     final y = _niceRange();
     final axisLabel = Ucs.t13(color: Ucs.muted);
-    final grid = MajorGridLines(width: 1, color: Ucs.border.withValues(alpha: .6));
+    final grid = MajorGridLines(
+      width: 1,
+      color: Ucs.border.withValues(alpha: .6),
+    );
     final low = bounds.low;
     final high = bounds.high;
     final near = bounds.nearBand;
@@ -655,7 +736,8 @@ class _TrendChart extends StatelessWidget {
       minimum: y.min,
       maximum: y.max,
       interval: y.interval,
-      axisLabelFormatter: (args) => ChartAxisLabel(axisText(args.value), axisLabel),
+      axisLabelFormatter: (args) =>
+          ChartAxisLabel(axisText(args.value), axisLabel),
       labelStyle: axisLabel,
       axisLine: const AxisLine(width: 0),
       majorTickLines: const MajorTickLines(size: 0),
@@ -696,7 +778,8 @@ class _TrendChart extends StatelessWidget {
             borderColor: Ucs.limit,
             dashArray: const <double>[6, 4],
             shouldRenderAboveSeries: true,
-            text: '${low != null ? 'Max' : 'Limit'} ${_value(high, utility)} $unit',
+            text:
+                '${low != null ? 'Max' : 'Limit'} ${_value(high, utility)} $unit',
             textStyle: Ucs.t13(color: Ucs.limit, w: FontWeight.w600),
             horizontalTextAlignment: TextAnchor.end,
             verticalTextAlignment: TextAnchor.start,
@@ -709,7 +792,8 @@ class _TrendChart extends StatelessWidget {
             borderColor: Ucs.limit,
             dashArray: const <double>[6, 4],
             shouldRenderAboveSeries: true,
-            text: '${high != null ? 'Min' : 'Limit'} ${_value(low, utility)} $unit',
+            text:
+                '${high != null ? 'Min' : 'Limit'} ${_value(low, utility)} $unit',
             textStyle: Ucs.t13(color: Ucs.limit, w: FontWeight.w600),
             horizontalTextAlignment: TextAnchor.end,
             verticalTextAlignment: TextAnchor.end,
@@ -738,8 +822,16 @@ class _TrendChart extends StatelessWidget {
         ? DateTimeAxis(
             // Luon hien du ca thang (ngay 1 .. ngay cuoi) nhu chart DAILY cu,
             // ke ca ngay chua co du lieu.
-            minimum: DateTime(month.year, month.month, 1).subtract(const Duration(hours: 12)),
-            maximum: DateTime(month.year, month.month + 1, 0).add(const Duration(hours: 12)),
+            minimum: DateTime(
+              month.year,
+              month.month,
+              1,
+            ).subtract(const Duration(hours: 12)),
+            maximum: DateTime(
+              month.year,
+              month.month + 1,
+              0,
+            ).add(const Duration(hours: 12)),
             intervalType: DateTimeIntervalType.days,
             interval: 1,
             dateFormat: DateFormat('d'),
@@ -828,7 +920,10 @@ class _TrendChart extends StatelessWidget {
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [s.color.withValues(alpha: .30), s.color.withValues(alpha: 0)],
+            colors: [
+              s.color.withValues(alpha: .30),
+              s.color.withValues(alpha: 0),
+            ],
           ),
           borderColor: s.color,
           borderWidth: 2,
@@ -921,7 +1016,10 @@ class _ChartSkeletonPainter extends CustomPainter {
     for (var i = 0; i <= 4; i++) {
       final y = plot.top + plot.height * i / 4;
       canvas.drawRRect(
-        RRect.fromRectAndRadius(Rect.fromLTWH(4, y - 4, 24, 8), const Radius.circular(3)),
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(4, y - 4, 24, 8),
+          const Radius.circular(3),
+        ),
         fill,
       );
       canvas.drawLine(
@@ -940,7 +1038,12 @@ class _ChartSkeletonPainter extends CustomPainter {
         final h = plot.height * _bars[i];
         canvas.drawRRect(
           RRect.fromRectAndCorners(
-            Rect.fromLTWH(plot.left + slot * i + slot * .18, plot.bottom - h, slot * .64, h),
+            Rect.fromLTWH(
+              plot.left + slot * i + slot * .18,
+              plot.bottom - h,
+              slot * .64,
+              h,
+            ),
             topLeft: const Radius.circular(4),
             topRight: const Radius.circular(4),
           ),
@@ -953,9 +1056,12 @@ class _ChartSkeletonPainter extends CustomPainter {
       const steps = 60;
       for (var i = 0; i <= steps; i++) {
         final t = i / steps;
-        final y = plot.top +
+        final y =
+            plot.top +
             plot.height *
-                (.45 + .18 * math.sin(t * math.pi * 3.2) + .06 * math.sin(t * math.pi * 9));
+                (.45 +
+                    .18 * math.sin(t * math.pi * 3.2) +
+                    .06 * math.sin(t * math.pi * 9));
         path.lineTo(plot.left + plot.width * t, y);
       }
       path
@@ -978,5 +1084,6 @@ class _ChartSkeletonPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _ChartSkeletonPainter old) => old.columns != columns;
+  bool shouldRepaint(covariant _ChartSkeletonPainter old) =>
+      old.columns != columns;
 }

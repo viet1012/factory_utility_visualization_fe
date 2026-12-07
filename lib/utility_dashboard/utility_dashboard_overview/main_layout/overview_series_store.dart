@@ -73,10 +73,12 @@ class OverviewSeriesStore extends ChangeNotifier with SafeChangeNotifier {
   // ============================================================
 
   UtilityMinuteDashboardResponse? minute(String facId) =>
-      _entries[SeriesKey.minute(facId)]?.data as UtilityMinuteDashboardResponse?;
+      _entries[SeriesKey.minute(facId)]?.data
+          as UtilityMinuteDashboardResponse?;
 
   UtilityHourlyDashboardResponse? hourly(String facId) =>
-      _entries[SeriesKey.hourly(facId)]?.data as UtilityHourlyDashboardResponse?;
+      _entries[SeriesKey.hourly(facId)]?.data
+          as UtilityHourlyDashboardResponse?;
 
   UtilityDailyDashboardResponse? daily(String facId, String month) =>
       _entries[SeriesKey.daily(facId, month)]?.data
@@ -187,22 +189,24 @@ class OverviewSeriesStore extends ChangeNotifier with SafeChangeNotifier {
     var failed = false;
     try {
       final Object data = switch (key.kind) {
-        SeriesKind.minute => await api
-            .getMinuteDashboard(facId: key.facId, minutes: 60)
-            .timeout(_realtimeTimeout),
-        SeriesKind.hourly => await api
-            .getHourlyDashboard(facId: key.facId)
-            .timeout(_realtimeTimeout),
+        SeriesKind.minute =>
+          await api
+              .getMinuteDashboard(facId: key.facId, minutes: 60)
+              .timeout(_realtimeTimeout),
+        SeriesKind.hourly =>
+          await api
+              .getHourlyDashboard(facId: key.facId)
+              .timeout(_realtimeTimeout),
         SeriesKind.daily => await RequestRetry.run(
-            (cancelToken) => api.getDailyDashboard(
-              facId: key.facId,
-              month: key.month!,
-              cancelToken: cancelToken,
-            ),
-            tag: 'energy-daily ${key.facId} ${key.month}',
-            policy: RequestPolicy.energyDaily,
-            gate: RequestGate.overview,
+          (cancelToken) => api.getDailyDashboard(
+            facId: key.facId,
+            month: key.month!,
+            cancelToken: cancelToken,
           ),
+          tag: 'energy-daily ${key.facId} ${key.month}',
+          policy: RequestPolicy.energyDaily,
+          gate: RequestGate.overview,
+        ),
       };
 
       if (_disposed) return;
