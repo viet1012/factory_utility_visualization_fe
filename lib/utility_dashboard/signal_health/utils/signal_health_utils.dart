@@ -1,9 +1,17 @@
 import '../models/signal_health_view_models.dart';
 
-/// A signal counts as abnormal when it reports any status other than OK.
+/// Status BE trả khi giá trị đứng yên vì máy dừng (I = 0, V có điện):
+/// không phải lỗi, không tính NG.
+const String kStatusStopped = 'STOPPED';
+
+bool isStoppedStatus(Object? status) =>
+    '${status ?? ''}'.trim().toUpperCase() == kStatusStopped;
+
+/// A signal counts as abnormal when it reports any status other than OK
+/// or STOPPED (machine idle).
 bool isSignalNg(Map<String, dynamic> signal) {
   final status = '${signal['status'] ?? ''}'.trim().toUpperCase();
-  return status.isNotEmpty && status != 'OK';
+  return status.isNotEmpty && status != 'OK' && status != kStatusStopped;
 }
 
 String firstNonEmpty(Iterable<dynamic> values, {String fallback = ''}) {

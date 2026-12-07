@@ -300,22 +300,41 @@ class _CategoryBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isElectric = text.toLowerCase().contains('electric');
+    final v = text.toLowerCase();
+
+    // Chữ trung tính (không đỏ/cam); màu loại chỉ nằm ở icon nhỏ.
+    final (IconData icon, Color accent) = v.contains('water')
+        ? (Icons.water_drop_rounded, const Color(0xff38bdf8))
+        : v.contains('air') || v.contains('compress')
+        ? (Icons.air_rounded, const Color(0xff2dd4bf))
+        : v.contains('electric')
+        ? (Icons.bolt_rounded, const Color(0xfffbbf24))
+        : (Icons.category_outlined, kSubText);
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
       decoration: BoxDecoration(
-        color: isElectric ? const Color(0xfffff7ed) : const Color(0xffeff6ff),
+        color: Colors.white.withValues(alpha: .05),
         borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: kBorder.withValues(alpha: .8)),
       ),
-      child: Text(
-        text,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          color: isElectric ? const Color(0xffea580c) : const Color(0xff2563eb),
-          fontWeight: FontWeight.w800,
-          fontSize: 12,
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: accent),
+          const SizedBox(width: 5),
+          Flexible(
+            child: Text(
+              text,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: kSubText,
+                fontWeight: FontWeight.w700,
+                fontSize: 12,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

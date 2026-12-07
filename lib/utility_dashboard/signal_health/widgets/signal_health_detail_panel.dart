@@ -204,8 +204,16 @@ class _SignalMetricCard extends StatelessWidget {
         Row(
           children: [
             Icon(
-              !isNg ? Icons.check_circle : Icons.warning_amber_rounded,
-              color: !isNg ? kGreen : kOrange,
+              isNg
+                  ? Icons.warning_amber_rounded
+                  : isStoppedStatus(status)
+                  ? Icons.pause_circle_outline_rounded
+                  : Icons.check_circle,
+              color: isNg
+                  ? kOrange
+                  : isStoppedStatus(status)
+                  ? kSubText
+                  : kGreen,
               size: 18,
             ),
             const SizedBox(width: 8),
@@ -272,7 +280,11 @@ class _SignalMetricCard extends StatelessWidget {
                 value:
                     '${signal['currentValue'] ?? '-'} '
                     '${signal['unit'] ?? ''}',
-                color: !isNg ? kGreen : kRed,
+                color: isNg
+                    ? kRed
+                    : isStoppedStatus(status)
+                    ? kText
+                    : kGreen,
                 highlight: true,
               ),
             ),
