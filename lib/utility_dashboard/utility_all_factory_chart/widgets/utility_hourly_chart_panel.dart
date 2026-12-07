@@ -278,7 +278,6 @@ class UtilityHourlyChartPanel extends StatelessWidget {
       child: content,
     );
   }
-
 }
 
 // ============================================================

@@ -836,7 +836,11 @@ class _UtilityMinuteChartPanelState extends State<UtilityMinuteChartPanel> {
         for (final point in prepared.medianBreaches)
           _BreachMark(
             point.ts,
-            breachMarkValue(series.thresholds, point.level!, value: point.value),
+            breachMarkValue(
+              series.thresholds,
+              point.level!,
+              value: point.value,
+            ),
             point.level!,
           )
       else

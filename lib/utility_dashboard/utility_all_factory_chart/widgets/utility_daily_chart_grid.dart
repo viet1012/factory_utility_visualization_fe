@@ -274,7 +274,9 @@ class _DailySignalChartCard extends StatelessWidget {
         final unit = spec.resolveUnit(rawUnit);
 
         final name = _displaySignalName(
-          (series?.name.isNotEmpty ?? false) ? series!.name : chart.nameEn ?? '',
+          (series?.name.isNotEmpty ?? false)
+              ? series!.name
+              : chart.nameEn ?? '',
         );
 
         final points = series?.points ?? const <DailyPoint>[];
@@ -442,7 +444,11 @@ class _DailyLatestInfoBar extends StatelessWidget {
               borderRadius: BorderRadius.circular(8),
               border: Border.all(color: color.withValues(alpha: .22)),
             ),
-            child: Icon(_dailySignalStyle(name, '').icon, color: color, size: 17),
+            child: Icon(
+              _dailySignalStyle(name, '').icon,
+              color: color,
+              size: 17,
+            ),
           ),
 
           const SizedBox(width: 8),

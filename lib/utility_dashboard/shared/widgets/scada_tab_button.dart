@@ -11,6 +11,16 @@ class ScadaTabButton extends StatelessWidget {
   final Color color;
   final double minWidth;
   final double height;
+
+  /// Nhãn phụ nhỏ sau label (vd "380V"); null = không có.
+  final String? badge;
+
+  /// Màu nhấn của [badge]; null = trung tính (xám).
+  final Color? badgeColor;
+
+  /// Tooltip khi rê chuột; null = không có.
+  final String? tooltip;
+
   const ScadaTabButton({
     super.key,
     required this.label,
@@ -19,11 +29,74 @@ class ScadaTabButton extends StatelessWidget {
     this.color = const Color(0xFF00C2FF),
     this.minWidth = 72,
     this.height = 34,
+    this.badge,
+    this.badgeColor,
+    this.tooltip,
   });
+
+  Widget _label(bool light) {
+    final text = Text(
+      label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: light
+          ? TextStyle(
+              // mau theme toi: bo loc dao thanh chu xam than / xam
+              color: selected
+                  ? const Color(0xFFE6EDF3)
+                  : const Color(0xFF9AA4B2),
+              fontSize: 12,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              letterSpacing: 0.2,
+            )
+          : TextStyle(
+              color: selected
+                  ? Colors.white
+                  : Colors.white.withValues(alpha: 0.72),
+              fontSize: 12,
+              fontWeight: FontWeight.w900,
+              letterSpacing: 0.5,
+            ),
+    );
+
+    final b = badge;
+    if (b == null) return text;
+
+    // Nhãn phụ tinh tế: chữ nhỏ, viền mảnh, không nền đặc.
+    final c = badgeColor ?? Colors.white.withValues(alpha: .55);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(child: text),
+        const SizedBox(width: 7),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+          decoration: BoxDecoration(
+            color: c.withValues(alpha: selected ? .16 : .08),
+            borderRadius: BorderRadius.circular(3),
+            border: Border.all(
+              color: c.withValues(alpha: selected ? .75 : .45),
+              width: .8,
+            ),
+          ),
+          child: Text(
+            b,
+            style: TextStyle(
+              color: c,
+              fontSize: 9,
+              fontWeight: FontWeight.w800,
+              letterSpacing: .4,
+              height: 1.1,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    return LightModeBuilder(
+    final button = LightModeBuilder(
       builder: (context, light) => Material(
         color: Colors.transparent,
         child: InkWell(
@@ -35,45 +108,25 @@ class ScadaTabButton extends StatelessWidget {
             child: ConstrainedBox(
               constraints: BoxConstraints(
                 minWidth: minWidth,
-                maxWidth: 140,
+                maxWidth: badge == null ? 140 : 180,
                 minHeight: height,
                 maxHeight: height,
               ),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 14),
-                child: Center(
-                  widthFactor: 1,
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: light
-                        ? TextStyle(
-                            // mau theme toi: bo loc dao thanh chu xam than / xam
-                            color: selected
-                                ? const Color(0xFFE6EDF3)
-                                : const Color(0xFF9AA4B2),
-                            fontSize: 12,
-                            fontWeight: selected
-                                ? FontWeight.w700
-                                : FontWeight.w500,
-                            letterSpacing: 0.2,
-                          )
-                        : TextStyle(
-                            color: selected
-                                ? Colors.white
-                                : Colors.white.withValues(alpha: 0.72),
-                            fontSize: 12,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 0.5,
-                          ),
-                  ),
-                ),
+                child: Center(widthFactor: 1, child: _label(light)),
               ),
             ),
           ),
         ),
       ),
+    );
+    final t = tooltip;
+    if (t == null) return button;
+    return Tooltip(
+      message: t,
+      waitDuration: const Duration(milliseconds: 350),
+      child: button,
     );
   }
 }

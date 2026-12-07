@@ -33,6 +33,9 @@ class UtilityChartFilters extends StatelessWidget {
 
   final ChartTheme theme;
 
+  /// Nhãn điện áp cho chip BOX GROUP / DEVICE (chỉ Electricity).
+  final UtilityChipNote? Function(String label)? boxNoteOf;
+
   const UtilityChartFilters({
     super.key,
     required this.expanded,
@@ -56,6 +59,7 @@ class UtilityChartFilters extends StatelessWidget {
     required this.onBoxDeviceChanged,
     required this.onAllDevicesSelected,
     required this.theme,
+    this.boxNoteOf,
   });
 
   @override
@@ -114,6 +118,7 @@ class UtilityChartFilters extends StatelessWidget {
                         selectedIndex: selectedBoxIdIndex,
                         onSelect: onBoxIdChanged,
                         theme: theme,
+                        noteOf: boxNoteOf,
                       ),
                     ),
                   ),
@@ -141,6 +146,7 @@ class UtilityChartFilters extends StatelessWidget {
                         showAllChip: true,
                         allChipSelected: selectedAllDevices,
                         onAllTap: onAllDevicesSelected,
+                        noteOf: boxNoteOf,
                       ),
                     ),
                   ),
