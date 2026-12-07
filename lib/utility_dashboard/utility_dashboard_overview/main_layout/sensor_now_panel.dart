@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
 import 'overview_metrics.dart';
@@ -146,8 +144,6 @@ class _Item {
   /// Tốc độ đang đi VỀ PHÍA ngưỡng (nước tăng / khí giảm).
   final bool towardLimit;
 
-  final List<double> spark;
-
   const _Item({
     required this.factory,
     required this.value,
@@ -155,7 +151,6 @@ class _Item {
     required this.headroom,
     required this.ratePerHour,
     required this.towardLimit,
-    required this.spark,
   });
 
   static _Item of(
@@ -201,7 +196,6 @@ class _Item {
       headroom: headroom,
       ratePerHour: rate,
       towardLimit: toward,
-      spark: reading?.spark ?? const [],
     );
   }
 
@@ -292,22 +286,6 @@ class _Row extends StatelessWidget {
               ],
             ),
           ),
-          if (item.spark.length >= 2) ...[
-            const SizedBox(width: 8),
-            Tooltip(
-              message: 'Last hour',
-              child: SizedBox(
-                width: 64,
-                height: 24,
-                child: CustomPaint(
-                  painter: _SparkPainter(
-                    values: item.spark,
-                    color: status == _Status.ok ? utility.color : status.color,
-                  ),
-                ),
-              ),
-            ),
-          ],
         ],
       ),
     );
@@ -492,49 +470,4 @@ class _CountDot extends StatelessWidget {
       ],
     );
   }
-}
-
-class _SparkPainter extends CustomPainter {
-  final List<double> values;
-  final Color color;
-
-  _SparkPainter({required this.values, required this.color});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (values.length < 2) return;
-    final lo = values.reduce(math.min);
-    final hi = values.reduce(math.max);
-    final span = hi - lo <= 0 ? 1.0 : hi - lo;
-
-    double y(double v) => size.height - (v - lo) / span * (size.height - 4) - 2;
-
-    final path = Path();
-    for (var i = 0; i < values.length; i++) {
-      final px = i / (values.length - 1) * size.width;
-      if (i == 0) {
-        path.moveTo(px, y(values[i]));
-      } else {
-        path.lineTo(px, y(values[i]));
-      }
-    }
-
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = color
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.4
-        ..strokeJoin = StrokeJoin.round,
-    );
-    canvas.drawCircle(
-      Offset(size.width, y(values.last)),
-      2.2,
-      Paint()..color = color,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _SparkPainter old) =>
-      old.values != values || old.color != color;
 }
