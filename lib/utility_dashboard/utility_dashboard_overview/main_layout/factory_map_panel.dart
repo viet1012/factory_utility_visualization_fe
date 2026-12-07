@@ -21,6 +21,7 @@ import 'holiday_props.dart';
 import 'map_mascot.dart';
 import 'overview_metrics.dart';
 import 'overview_series_store.dart';
+import 'sensor_now_panel.dart';
 import 'ucs_tokens.dart';
 import 'ucs_widgets.dart';
 import 'utility_limits_store.dart';
@@ -428,6 +429,15 @@ class _FactoryMapPanelState extends State<FactoryMapPanel> {
                   child: _RankPanel(
                     utility: widget.utility,
                     selected: selected,
+                    readings: readings,
+                    windowLabel: {
+                      for (final f in FactoryId.values)
+                        f:
+                            airFromHourly.contains(f) &&
+                                widget.utility == UtilityKind.air
+                            ? 'today'
+                            : '1h',
+                    },
                     // Chua co so nao + dang tai -> skeleton thay vi "No data".
                     loading: switch (widget.utility) {
                       UtilityKind.elec =>
@@ -1189,10 +1199,16 @@ class _RankPanel extends StatelessWidget {
   /// Lan dau chua co so -> skeleton shimmer.
   final bool loading;
 
+  /// Nuoc / khi: so doc + chuoi gan day tung fac (thuoc, sparkline, xu huong).
+  final Map<FactoryId, ZoneReading> readings;
+  final Map<FactoryId, String> windowLabel;
+
   const _RankPanel({
     required this.utility,
     required this.values,
     required this.selected,
+    this.readings = const {},
+    this.windowLabel = const {},
     this.solar = const {},
     this.loading = false,
   });
@@ -1275,7 +1291,7 @@ class _RankPanel extends StatelessWidget {
 
     return Container(
       // Rong hon + chu lon hon: doc duoc tu xa tren TV treo tuong.
-      width: 330,
+      width: utility == UtilityKind.elec ? 330 : 380,
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
       decoration: BoxDecoration(
         color: Ucs.bg.withValues(alpha: .86),
@@ -1320,6 +1336,13 @@ class _RankPanel extends StatelessWidget {
             selected: selected,
             solarAb: showSolar ? solarAb : null,
             solarC: showSolar ? solarC : null,
+          )
+        : readings.isNotEmpty
+        ? SensorNowPanel(
+            utility: utility,
+            readings: readings,
+            selected: selected,
+            windowLabel: windowLabel,
           )
         : Column(
             mainAxisSize: MainAxisSize.min,
