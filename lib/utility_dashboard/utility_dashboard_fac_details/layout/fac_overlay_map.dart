@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../../shared/theme/theme_filter_exempt.dart';
 import '../helpers/map_geometry_helper.dart';
+import '../models/box_current_info.dart';
 import '../models/fac_box_view_data.dart';
 import '../models/fac_detail_callbacks.dart';
 import '../models/group_frame_types.dart';
@@ -23,6 +24,9 @@ class FacOverlayMap extends StatefulWidget {
   // ✅ thêm
   final Map<String, PanelRankInfo> panelRanks;
 
+  /// Dòng điện hiện tại theo box_id upper-case (/api/utility/box-current).
+  final Map<String, BoxCurrentInfo> boxCurrents;
+
   final Map<String, Offset> groupLayout;
 
   final Map<String, ArrowDirection> directions;
@@ -37,6 +41,19 @@ class FacOverlayMap extends StatefulWidget {
 
   final UpdateGroupPosition onUpdateGroupPosition;
 
+  /// Yêu cầu hiện 1 box từ bên ngoài (click hàng By panel, bảng current…).
+  /// Mỗi lần click tăng [focusSerial] -> map mở box [focusBoxId], đưa vào
+  /// giữa khung và nháy sáng (click lại cùng box vẫn chạy lại).
+  final String? focusBoxId;
+  final int focusSerial;
+
+  /// Box đang mở trên map thay đổi (null = đóng) -> để tô sáng hàng ở list.
+  final ValueChanged<String?>? onSelectedBoxChanged;
+
+  /// true: bảng signal nổi trên map (cũ). false: map chỉ chọn + báo ra
+  /// ngoài, bảng do cha hiện cạnh map; map vẫn kéo / zoom được.
+  final bool inlineDetail;
+
   const FacOverlayMap({
     super.key,
     required this.facId,
@@ -46,6 +63,8 @@ class FacOverlayMap extends StatefulWidget {
     // ✅
     required this.panelRanks,
 
+    this.boxCurrents = const {},
+
     required this.groupLayout,
     required this.directions,
     required this.colors,
@@ -53,6 +72,10 @@ class FacOverlayMap extends StatefulWidget {
     required this.editingBoxId,
     required this.onPickEditingBox,
     required this.onUpdateGroupPosition,
+    this.focusBoxId,
+    this.focusSerial = 0,
+    this.onSelectedBoxChanged,
+    this.inlineDetail = true,
   });
 
   @override
@@ -61,9 +84,24 @@ class FacOverlayMap extends StatefulWidget {
   }
 }
 
-class _FacOverlayMapState extends State<FacOverlayMap> {
+class _FacOverlayMapState extends State<FacOverlayMap>
+    with SingleTickerProviderStateMixin {
   final TransformationController _transformController =
       TransformationController();
+
+  late final AnimationController _panController = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 420),
+  );
+  Animation<Matrix4>? _panAnimation;
+
+  /// Box đang nháy sáng + số lần (đổi số -> chạy lại hiệu ứng).
+  String? _pulseBoxId;
+  int _pulseSerial = 0;
+
+  /// Kích thước vùng map + vùng ảnh ở lần layout gần nhất (để tính pan).
+  Size? _lastContainerSize;
+  Rect? _lastImageRect;
 
   final FocusNode _focusNode = FocusNode();
 
@@ -89,7 +127,20 @@ class _FacOverlayMapState extends State<FacOverlayMap> {
   void initState() {
     super.initState();
 
+    _panController.addListener(() {
+      final animation = _panAnimation;
+      if (animation != null) {
+        _transformController.value = animation.value;
+      }
+    });
+
     _loadImageSize();
+
+    if (widget.focusSerial > 0 && widget.focusBoxId != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _focusBox(widget.focusBoxId!);
+      });
+    }
   }
 
   @override
@@ -99,6 +150,17 @@ class _FacOverlayMapState extends State<FacOverlayMap> {
     if (oldWidget.facId != widget.facId) {
       _resetMap();
       _loadImageSize();
+      return;
+    }
+
+    // focusSerial đổi: focusBoxId != null -> mở box; null -> đóng (nút X).
+    if (oldWidget.focusSerial != widget.focusSerial && !widget.editMode) {
+      final focusBoxId = widget.focusBoxId;
+      if (focusBoxId == null) {
+        _closeTable();
+      } else {
+        _focusBox(focusBoxId);
+      }
       return;
     }
 
@@ -125,6 +187,7 @@ class _FacOverlayMapState extends State<FacOverlayMap> {
   @override
   void dispose() {
     _focusNode.dispose();
+    _panController.dispose();
     _transformController.dispose();
 
     super.dispose();
@@ -207,8 +270,12 @@ class _FacOverlayMapState extends State<FacOverlayMap> {
   }
 
   void _resetMap() {
+    _panController.stop();
+    _notifySelected(null);
+
     setState(() {
       _selectedBoxId = null;
+      _pulseBoxId = null;
 
       _imageReady = false;
       _imageSize = ScadaStyle.imageFallbackSize;
@@ -250,9 +317,13 @@ class _FacOverlayMapState extends State<FacOverlayMap> {
       return;
     }
 
+    final next = _selectedBoxId == boxId ? null : boxId;
+
     setState(() {
-      _selectedBoxId = _selectedBoxId == boxId ? null : boxId;
+      _selectedBoxId = next;
     });
+
+    _notifySelected(next);
   }
 
   void _closeTable() {
@@ -263,6 +334,95 @@ class _FacOverlayMapState extends State<FacOverlayMap> {
     setState(() {
       _selectedBoxId = null;
     });
+
+    _notifySelected(null);
+  }
+
+  /// Báo ra ngoài sau frame (có thể đang ở giữa build/didUpdateWidget).
+  void _notifySelected(String? boxId) {
+    final cb = widget.onSelectedBoxChanged;
+    if (cb == null) return;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) cb(boxId);
+    });
+  }
+
+  // ============================================================
+  // FOCUS TỪ BÊN NGOÀI (click hàng list / bảng)
+  // ============================================================
+
+  String? _resolveBoxId(String boxId) {
+    final key = boxId.trim().toUpperCase();
+    for (final id in widget.boxIds) {
+      if (id.trim().toUpperCase() == key) return id;
+    }
+    return null;
+  }
+
+  void _focusBox(String rawBoxId) {
+    final boxId = _resolveBoxId(rawBoxId);
+    if (boxId == null) return;
+
+    final box = _boxOf(boxId);
+    final hasSignals = box != null && box.signals.isNotEmpty;
+
+    setState(() {
+      // Mở luôn bảng live signal của box (nếu có signal).
+      _selectedBoxId = hasSignals ? boxId : null;
+      _pulseBoxId = boxId;
+      _pulseSerial++;
+    });
+
+    // Box chưa có signal vẫn nháy + giữ highlight hàng ở list.
+    _notifySelected(boxId);
+    _panToBox(boxId);
+  }
+
+  /// Đang zoom: đưa box vào giữa khung, giữ mức zoom. Không zoom: giữ nguyên.
+  void _panToBox(String boxId) {
+    final size = _lastContainerSize;
+    final imageRect = _lastImageRect;
+    if (size == null || imageRect == null) return;
+
+    final current = _transformController.value;
+    final scale = current.getMaxScaleOnAxis();
+    if (scale <= 1.001) {
+      if (current != Matrix4.identity()) _animateTo(Matrix4.identity());
+      return;
+    }
+
+    final pos = _boxPosition(boxId);
+    final point = Offset(
+      imageRect.left + pos.dx * imageRect.width,
+      imageRect.top + pos.dy * imageRect.height,
+    );
+
+    double clampAxis(double t, double extent) {
+      final min = extent - extent * scale;
+      return t.clamp(min, 0.0);
+    }
+
+    final tx = clampAxis(size.width / 2 - point.dx * scale, size.width);
+    final ty = clampAxis(size.height / 2 - point.dy * scale, size.height);
+
+    _animateTo(
+      Matrix4.identity()
+        ..translateByDouble(tx, ty, 0, 1)
+        ..scaleByDouble(scale, scale, 1, 1),
+    );
+  }
+
+  void _animateTo(Matrix4 target) {
+    _panAnimation =
+        Matrix4Tween(
+          begin: _transformController.value.clone(),
+          end: target,
+        ).animate(
+          CurvedAnimation(parent: _panController, curve: Curves.easeOutCubic),
+        );
+
+    _panController.forward(from: 0);
   }
 
   void _handleMapTap() {
@@ -400,7 +560,11 @@ class _FacOverlayMapState extends State<FacOverlayMap> {
           imageRect.width,
           imageRect.height,
         );
-        final tableOpened = _selectedBoxId != null;
+        // Bảng nổi che map -> khoá kéo/zoom. Bảng ở ngoài -> không khoá.
+        final tableOpened = widget.inlineDetail && _selectedBoxId != null;
+
+        _lastContainerSize = containerSize;
+        _lastImageRect = imageRect;
 
         return Focus(
           focusNode: _focusNode,
@@ -454,7 +618,7 @@ class _FacOverlayMapState extends State<FacOverlayMap> {
                       child: Stack(
                         clipBehavior: Clip.hardEdge,
                         children: [
-                          for (final boxId in widget.boxIds)
+                          for (final boxId in _paintOrder())
                             _buildBoxFrame(
                               boxId: boxId,
                               imageRect: localImageRect,
@@ -472,6 +636,20 @@ class _FacOverlayMapState extends State<FacOverlayMap> {
         );
       },
     );
+  }
+
+  /// Box đang chọn / đang nháy vẽ sau cùng để nằm trên các nhãn khác.
+  List<String> _paintOrder() {
+    final top = {
+      if (_pulseBoxId != null) _pulseBoxId!,
+      if (_selectedBoxId != null) _selectedBoxId!,
+    };
+    if (top.isEmpty) return widget.boxIds;
+
+    return [
+      ...widget.boxIds.where((id) => !top.contains(id)),
+      ...widget.boxIds.where(top.contains),
+    ];
   }
 
   PanelRankInfo? _rankOf(String boxId) {
@@ -499,7 +677,11 @@ class _FacOverlayMapState extends State<FacOverlayMap> {
 
     final rankInfo = _rankOf(boxId);
 
+    final current = widget.boxCurrents[boxId.trim().toUpperCase()];
+
     return Positioned(
+      // Key: thứ tự vẽ đổi (_paintOrder) mà state nhãn không bị tráo.
+      key: ValueKey('box-$boxId'),
       left: position.dx * imageRect.width,
 
       top: position.dy * imageRect.height,
@@ -509,59 +691,65 @@ class _FacOverlayMapState extends State<FacOverlayMap> {
             ? SystemMouseCursors.move
             : SystemMouseCursors.click,
 
-        child: GroupFrame(
-          boxDeviceId: box.boxId,
+        child: _FocusPulse(
+          trigger: _pulseBoxId == boxId ? _pulseSerial : 0,
+          child: GroupFrame(
+            boxDeviceId: box.boxId,
 
-          scadaText: box.scadaText,
+            scadaText: box.scadaText,
 
-          cate: box.primaryCategory,
+            cate: box.primaryCategory,
 
-          // ================================================
-          // RANK
-          // ================================================
-          rank: rankInfo?.rank,
+            // ================================================
+            // RANK
+            // ================================================
+            rank: rankInfo?.rank,
 
-          value: rankInfo?.value,
+            value: rankInfo?.value,
 
-          unit: rankInfo?.unit,
+            unit: rankInfo?.unit,
 
-          boxColor: widget.colors[boxId],
+            boxColor: widget.colors[boxId],
 
-          hasAlarm: false,
+            current: current,
 
-          groupPos01: position,
+            // Quá dòng định mức (>= alarm_pct): nhãn nhấp nháy đỏ.
+            hasAlarm: current?.isAlarm ?? false,
 
-          parentSize: imageRect.size,
+            groupPos01: position,
 
-          editMode: widget.editMode,
+            parentSize: imageRect.size,
 
-          isEditing: widget.editMode
-              ? widget.editingBoxId == boxId
-              : isTableSelected,
+            editMode: widget.editMode,
 
-          direction: widget.directions[boxId] ?? ArrowDirection.right,
+            isEditing: widget.editMode
+                ? widget.editingBoxId == boxId
+                : isTableSelected,
 
-          onTap: () {
-            _focusNode.requestFocus();
+            direction: widget.directions[boxId] ?? ArrowDirection.right,
 
-            if (widget.editMode) {
-              widget.onPickEditingBox(boxId);
+            onTap: () {
+              _focusNode.requestFocus();
 
-              return;
-            }
+              if (widget.editMode) {
+                widget.onPickEditingBox(boxId);
 
-            _toggleTable(boxId);
-          },
+                return;
+              }
 
-          onDragGroup01: widget.editMode
-              ? (newPosition) {
-                  return widget.onUpdateGroupPosition(
-                    boxDeviceId: boxId,
+              _toggleTable(boxId);
+            },
 
-                    position: newPosition,
-                  );
-                }
-              : null,
+            onDragGroup01: widget.editMode
+                ? (newPosition) {
+                    return widget.onUpdateGroupPosition(
+                      boxDeviceId: boxId,
+
+                      position: newPosition,
+                    );
+                  }
+                : null,
+          ),
         ),
       ),
     );
@@ -574,7 +762,7 @@ class _FacOverlayMapState extends State<FacOverlayMap> {
   Widget _buildSelectedTable(Rect imageRect) {
     final boxId = _selectedBoxId;
 
-    if (boxId == null || widget.editMode) {
+    if (boxId == null || widget.editMode || !widget.inlineDetail) {
       return const SizedBox.shrink();
     }
 
@@ -606,6 +794,92 @@ class _FacOverlayMapState extends State<FacOverlayMap> {
 
       onEnterPanel: () {},
       onExitPanel: () {},
+    );
+  }
+}
+
+// ============================================================
+// FOCUS PULSE
+//
+// Nháy sáng nhãn box 3 lần khi được chọn từ list (trigger đổi, > 0).
+// Ngoài lúc chạy hiệu ứng: chỉ trả child, không tốn repaint.
+// ============================================================
+
+class _FocusPulse extends StatefulWidget {
+  final int trigger;
+  final Widget child;
+
+  const _FocusPulse({required this.trigger, required this.child});
+
+  @override
+  State<_FocusPulse> createState() => _FocusPulseState();
+}
+
+class _FocusPulseState extends State<_FocusPulse>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1500),
+  );
+
+  static const Color _glow = Color(0xFFFFE082);
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.trigger > 0) _controller.forward(from: 0);
+  }
+
+  @override
+  void didUpdateWidget(covariant _FocusPulse oldWidget) {
+    super.didUpdateWidget(oldWidget);
+
+    if (widget.trigger > 0 && widget.trigger != oldWidget.trigger) {
+      _controller.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      child: widget.child,
+      builder: (context, child) {
+        final t = _controller.value;
+        final active = _controller.isAnimating && t > 0 && t < 1;
+
+        // 3 nhịp: 0 -> 1 -> 0, tắt dần.
+        final wave = active
+            ? (1 - (t * 3 % 1 * 2 - 1).abs()) * (1 - t * .5)
+            : 0.0;
+
+        // Giữ nguyên cấu trúc cây (không return child trần) để GroupFrame
+        // không bị tạo lại state khi hiệu ứng bắt đầu / kết thúc.
+        return Transform.scale(
+          scale: 1 + .12 * wave,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(8),
+              boxShadow: wave <= 0
+                  ? const []
+                  : [
+                      BoxShadow(
+                        color: _glow.withValues(alpha: .85 * wave),
+                        blurRadius: 18 * wave + 2,
+                        spreadRadius: 4 * wave,
+                      ),
+                    ],
+            ),
+            child: child,
+          ),
+        );
+      },
     );
   }
 }

@@ -9,11 +9,15 @@ class DataRowTile extends StatefulWidget {
   final String scadaId;
   final bool isEven;
 
+  /// Bản gọn: không cột SCADA, cột hẹp hơn.
+  final bool compact;
+
   const DataRowTile({
     super.key,
     required this.signal,
     required this.scadaId,
     required this.isEven,
+    this.compact = false,
   });
 
   @override
@@ -47,8 +51,13 @@ class _DataRowTileState extends State<DataRowTile> {
     return formatTime(recordedAt);
   }
 
+  static const double _gapW = PanelStyle.gap;
+
+  bool get compact => widget.compact;
+
   @override
   Widget build(BuildContext context) {
+    final gap = compact ? PanelStyle.gapCompact : PanelStyle.gap;
     final backgroundColor = _hovered
         ? PanelStyle.accent.withValues(alpha: 0.13)
         : widget.isEven
@@ -86,11 +95,13 @@ class _DataRowTileState extends State<DataRowTile> {
         ),
         child: Row(
           children: [
-            SizedBox(
-              width: PanelStyle.scadaW,
-              child: CellText(widget.scadaId, bold: true),
-            ),
-            const SizedBox(width: PanelStyle.gap),
+            if (!compact) ...[
+              SizedBox(
+                width: PanelStyle.scadaW,
+                child: CellText(widget.scadaId, bold: true),
+              ),
+              const SizedBox(width: _gapW),
+            ],
 
             Expanded(
               child: Tooltip(
@@ -99,16 +110,16 @@ class _DataRowTileState extends State<DataRowTile> {
                 child: CellText(_nameText),
               ),
             ),
-            const SizedBox(width: PanelStyle.gap),
+            SizedBox(width: gap),
 
             SizedBox(
-              width: PanelStyle.plcW,
+              width: compact ? PanelStyle.plcWCompact : PanelStyle.plcW,
               child: CellText(clean(signal.plcAddress), bold: true),
             ),
-            const SizedBox(width: PanelStyle.gap),
+            SizedBox(width: gap),
 
             SizedBox(
-              width: PanelStyle.valueW,
+              width: compact ? PanelStyle.valueWCompact : PanelStyle.valueW,
               child: Align(
                 alignment: Alignment.centerRight,
                 child: RichText(
@@ -133,10 +144,10 @@ class _DataRowTileState extends State<DataRowTile> {
                 ),
               ),
             ),
-            const SizedBox(width: PanelStyle.gap),
+            SizedBox(width: gap),
 
             SizedBox(
-              width: PanelStyle.timeW,
+              width: compact ? PanelStyle.timeWCompact : PanelStyle.timeW,
               child: Align(
                 alignment: Alignment.centerRight,
                 child: Text(

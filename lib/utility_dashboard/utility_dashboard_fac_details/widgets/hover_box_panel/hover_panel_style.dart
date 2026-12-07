@@ -14,6 +14,12 @@ class PanelStyle {
   static const double timeW = 92;
   static const double gap = 12;
 
+  // Bản gọn (panel cố định cạnh map, ~400px): ẩn cột SCADA (đã có ở header).
+  static const double plcWCompact = 62;
+  static const double valueWCompact = 104;
+  static const double timeWCompact = 62;
+  static const double gapCompact = 8;
+
   static final radius = BorderRadius.circular(Ucs.radiusCard);
 
   static final panelDecoration = BoxDecoration(

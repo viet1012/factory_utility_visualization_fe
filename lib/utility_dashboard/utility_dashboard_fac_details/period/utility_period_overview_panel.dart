@@ -85,12 +85,20 @@ class UtilityPeriodOverviewPanel extends StatefulWidget {
   final String utilityType;
   final ValueChanged<UtilityPeriodDashboard?>? onDataChanged;
 
+  /// Box đang chọn trên map (upper-case) -> tô sáng hàng tương ứng.
+  final String? selectedBoxId;
+
+  /// Click panel (By panel / heatmap / Top panel) -> hiện box trên map.
+  final ValueChanged<String>? onPanelTap;
+
   const UtilityPeriodOverviewPanel({
     super.key,
     required this.facId,
     required this.api,
     required this.utilityType,
     this.onDataChanged,
+    this.selectedBoxId,
+    this.onPanelTap,
   });
 
   @override
@@ -112,6 +120,16 @@ class _UtilityPeriodOverviewPanelState
   // ============================================================
 
   String _period = _week;
+
+  bool _isSelected(String boxId) =>
+      widget.selectedBoxId != null &&
+      widget.selectedBoxId == boxId.trim().toUpperCase();
+
+  VoidCallback? _tapOf(String boxId) {
+    final cb = widget.onPanelTap;
+    if (cb == null || boxId.trim().isEmpty) return null;
+    return () => cb(boxId.trim());
+  }
 
   DateTime _selectedDate = DateTime.now();
 
@@ -451,6 +469,11 @@ class _UtilityPeriodOverviewPanelState
         Expanded(
           child: _KpiTile(
             label: _isMonth ? 'Total · month' : 'Total · 7 days',
+            labelTooltip: data.isOfficial
+                ? 'Grid electricity (official) - same number as Overview:\n'
+                      'EVN if imported, else measured grid\n'
+                      '= hourly max(load - solar, 0), outliers removed.'
+                : null,
             accent: look.accent,
             value: formatNumber(data.total),
             unit: unit,
@@ -495,6 +518,7 @@ class _UtilityPeriodOverviewPanelState
         const SizedBox(width: Ucs.gap),
         Expanded(
           child: _KpiTile(
+            onTap: top == null ? null : _tapOf(top.boxId),
             label: 'Top panel',
             value: top?.boxId.trim() ?? '—',
             valueStyle: Ucs.t18(),
@@ -526,9 +550,40 @@ class _UtilityPeriodOverviewPanelState
     final ranked = stats.ranked;
     final max = ranked.isEmpty ? 0.0 : ranked.first.total;
 
+    final panelTotal = data.panelTotal;
+    final showGap = data.isOfficial && panelTotal != null && panelTotal > 0;
+    final gap = showGap ? data.total - panelTotal : 0.0;
+
     return _Section(
       title: 'By panel',
-      subtitle: '${ranked.length} panels · ${data.unit}',
+      subtitle: showGap
+          ? '${ranked.length} panels · measured ${formatNumber(panelTotal)} ${data.unit}'
+          : '${ranked.length} panels · ${data.unit}',
+      trailing: showGap
+          ? Tooltip(
+              message:
+                  'By panel = kWh measured by each panel meter.\n'
+                  'Total (grid, official) = ${formatNumber(data.total)} ${data.unit}\n'
+                  'Sum of panels = ${formatNumber(panelTotal)} ${data.unit}\n'
+                  'Difference = ${gap >= 0 ? '+' : '−'}${formatNumber(gap.abs())} ${data.unit} '
+                  '(solar, losses, outliers, unmetered loads).',
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Δ vs total ${gap >= 0 ? '+' : '−'}${formatNumber(gap.abs())}',
+                    style: Ucs.t11(),
+                  ),
+                  const SizedBox(width: 4),
+                  const Icon(
+                    Icons.info_outline_rounded,
+                    size: 13,
+                    color: Ucs.muted,
+                  ),
+                ],
+              ),
+            )
+          : null,
       accent: look.accent,
       child: ranked.isEmpty
           ? const _EmptyNote('No panel consumption in this period')
@@ -546,6 +601,8 @@ class _UtilityPeriodOverviewPanelState
                   unit: data.unit,
                   color: look.chart,
                   accent: look.accent,
+                  selected: _isSelected(box.boxId),
+                  onTap: _tapOf(box.boxId),
                 );
               },
             ),
@@ -760,6 +817,8 @@ class _UtilityPeriodOverviewPanelState
                             showValues: showValues,
                             nameWidth: nameW,
                             totalWidth: totalW,
+                            selected: _isSelected(row.boxId),
+                            onTap: _tapOf(row.boxId),
                           );
                         },
                       ),
@@ -869,18 +928,36 @@ class _KpiTile extends StatelessWidget {
   final Widget footer;
   final Color? accent;
   final TextStyle? valueStyle;
+  final VoidCallback? onTap;
+  final String? labelTooltip;
 
   const _KpiTile({
+    this.labelTooltip,
     required this.label,
     required this.value,
     required this.unit,
     required this.footer,
     this.accent,
     this.valueStyle,
+    this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
+    final tile = _buildTile();
+    if (onTap == null) return tile;
+
+    return Tooltip(
+      message: 'Show on map',
+      waitDuration: const Duration(milliseconds: 400),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(onTap: onTap, child: tile),
+      ),
+    );
+  }
+
+  Widget _buildTile() {
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
       decoration: Ucs.card(),
@@ -901,7 +978,7 @@ class _KpiTile extends StatelessWidget {
                 ),
                 const SizedBox(width: 6),
               ],
-              Expanded(
+              Flexible(
                 child: Text(
                   label.toUpperCase(),
                   maxLines: 1,
@@ -911,6 +988,17 @@ class _KpiTile extends StatelessWidget {
                   ).copyWith(letterSpacing: .6),
                 ),
               ),
+              if (labelTooltip != null) ...[
+                const SizedBox(width: 4),
+                Tooltip(
+                  message: labelTooltip!,
+                  child: const Icon(
+                    Icons.info_outline_rounded,
+                    size: 13,
+                    color: Ucs.muted,
+                  ),
+                ),
+              ],
             ],
           ),
           FittedBox(
@@ -1082,6 +1170,8 @@ class _RankRow extends StatelessWidget {
   final String unit;
   final Color color;
   final Color accent;
+  final bool selected;
+  final VoidCallback? onTap;
 
   const _RankRow({
     required this.rank,
@@ -1092,6 +1182,8 @@ class _RankRow extends StatelessWidget {
     required this.unit,
     required this.color,
     required this.accent,
+    this.selected = false,
+    this.onTap,
   });
 
   @override
@@ -1101,73 +1193,124 @@ class _RankRow extends StatelessWidget {
     return Tooltip(
       message:
           '#$rank $name\n${formatNumber(value)} $unit · '
-          '${share.toStringAsFixed(1)}% of total',
+          '${share.toStringAsFixed(1)}% of total'
+          '${onTap == null ? '' : '\nClick to show on map'}',
       waitDuration: const Duration(milliseconds: 400),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 24,
-            child: Text(
-              '$rank',
-              style: Ucs.t11(
-                color: rank <= 3 ? accent : Ucs.muted,
-                w: FontWeight.w700,
-              ),
+      child: _SelectableRow(
+        selected: selected,
+        accent: accent,
+        onTap: onTap,
+        child: _rankRowContent(first),
+      ),
+    );
+  }
+
+  Widget _rankRowContent(bool first) {
+    return Row(
+      children: [
+        SizedBox(
+          width: 24,
+          child: Text(
+            '$rank',
+            style: Ucs.t11(
+              color: rank <= 3 ? accent : Ucs.muted,
+              w: FontWeight.w700,
             ),
           ),
-          SizedBox(
-            width: 92,
-            child: Text(
-              name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Ucs.t13(w: first ? FontWeight.w600 : FontWeight.w500),
-            ),
+        ),
+        SizedBox(
+          width: 92,
+          child: Text(
+            name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Ucs.t13(w: first ? FontWeight.w600 : FontWeight.w500),
           ),
-          Expanded(
-            child: Container(
-              height: 8,
-              alignment: Alignment.centerLeft,
-              decoration: BoxDecoration(
-                color: Ucs.border.withValues(alpha: .55),
-                borderRadius: BorderRadius.circular(4),
-              ),
-              child: FractionallySizedBox(
-                widthFactor: ratio.clamp(0.0, 1.0),
-                child: Container(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(4),
-                    gradient: LinearGradient(
-                      colors: first
-                          ? [accent.withValues(alpha: .55), accent]
-                          : [
-                              color.withValues(alpha: .3),
-                              color.withValues(alpha: .8),
-                            ],
-                    ),
+        ),
+        Expanded(
+          child: Container(
+            height: 8,
+            alignment: Alignment.centerLeft,
+            decoration: BoxDecoration(
+              color: Ucs.border.withValues(alpha: .55),
+              borderRadius: BorderRadius.circular(4),
+            ),
+            child: FractionallySizedBox(
+              widthFactor: ratio.clamp(0.0, 1.0),
+              child: Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(4),
+                  gradient: LinearGradient(
+                    colors: first
+                        ? [accent.withValues(alpha: .55), accent]
+                        : [
+                            color.withValues(alpha: .3),
+                            color.withValues(alpha: .8),
+                          ],
                   ),
                 ),
               ),
             ),
           ),
-          SizedBox(
-            width: 72,
-            child: Text(
-              formatNumber(value),
-              textAlign: TextAlign.right,
-              style: Ucs.t13(w: FontWeight.w600),
-            ),
+        ),
+        SizedBox(
+          width: 72,
+          child: Text(
+            formatNumber(value),
+            textAlign: TextAlign.right,
+            style: Ucs.t13(w: FontWeight.w600),
           ),
-          SizedBox(
-            width: 50,
-            child: Text(
-              '${share.toStringAsFixed(1)}%',
-              textAlign: TextAlign.right,
-              style: Ucs.t11(),
-            ),
+        ),
+        SizedBox(
+          width: 50,
+          child: Text(
+            '${share.toStringAsFixed(1)}%',
+            textAlign: TextAlign.right,
+            style: Ucs.t11(),
           ),
-        ],
+        ),
+      ],
+    );
+  }
+}
+
+/// Hàng bấm được: nền + vạch trái màu accent khi đang chọn.
+class _SelectableRow extends StatelessWidget {
+  final bool selected;
+  final Color accent;
+  final VoidCallback? onTap;
+  final Widget child;
+
+  const _SelectableRow({
+    required this.selected,
+    required this.accent,
+    required this.onTap,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    // foregroundDecoration: viền không chiếm chỗ -> cột vẫn thẳng header.
+    final body = Container(
+      decoration: BoxDecoration(
+        color: selected ? accent.withValues(alpha: .14) : null,
+        borderRadius: BorderRadius.circular(4),
       ),
+      foregroundDecoration: selected
+          ? BoxDecoration(
+              borderRadius: BorderRadius.circular(4),
+              border: Border.all(color: accent.withValues(alpha: .9)),
+            )
+          : null,
+      child: child,
+    );
+
+    if (onTap == null) return body;
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(4),
+      child: body,
     );
   }
 }
@@ -1319,6 +1462,8 @@ class _HeatRow extends StatelessWidget {
   final bool showValues;
   final double nameWidth;
   final double totalWidth;
+  final bool selected;
+  final VoidCallback? onTap;
 
   const _HeatRow({
     required this.row,
@@ -1329,10 +1474,21 @@ class _HeatRow extends StatelessWidget {
     required this.showValues,
     required this.nameWidth,
     required this.totalWidth,
+    this.selected = false,
+    this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
+    return _SelectableRow(
+      selected: selected,
+      accent: color,
+      onTap: onTap,
+      child: _content(),
+    );
+  }
+
+  Widget _content() {
     final name = row.boxId.trim();
 
     return Row(

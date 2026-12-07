@@ -21,17 +21,27 @@ class HoverBoxPanel extends StatefulWidget {
 
   final String? category;
 
+  /// true: panel cố định cạnh map (lấp đầy chỗ cha cho), bảng gọn,
+  /// có nút đóng. false: popup nổi trên map cạnh nhãn (cũ).
+  final bool docked;
+
+  final VoidCallback? onClose;
+
   const HoverBoxPanel({
     super.key,
     required this.boxId,
     required this.scadaId,
-    required this.imageRect,
-    required this.pos01,
+    this.imageRect = Rect.zero,
+    this.pos01 = Offset.zero,
     required this.rows,
-    required this.onEnterPanel,
-    required this.onExitPanel,
+    this.onEnterPanel = _noop,
+    this.onExitPanel = _noop,
     this.category,
+    this.docked = false,
+    this.onClose,
   });
+
+  static void _noop() {}
 
   @override
   State<HoverBoxPanel> createState() {
@@ -116,8 +126,28 @@ class _HoverBoxPanelState extends State<HoverBoxPanel>
       return const SizedBox.shrink();
     }
 
-    final rect = _panelRect;
     final theme = _theme;
+
+    if (widget.docked) {
+      return Material(
+        color: Colors.transparent,
+        child: Container(
+          decoration: _panelDecoration(theme),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _buildHeader(theme),
+              _buildSummaryBar(theme),
+              _buildTableHeader(),
+              Expanded(child: _buildList(theme)),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final rect = _panelRect;
 
     return Positioned(
       left: rect.left,
@@ -270,6 +300,19 @@ class _HoverBoxPanelState extends State<HoverBoxPanel>
           const SizedBox(width: 12),
 
           _buildRegisterCounter(theme),
+          if (widget.onClose != null) ...[
+            const SizedBox(width: 6),
+            IconButton(
+              tooltip: 'Close (Esc)',
+              onPressed: widget.onClose,
+              visualDensity: VisualDensity.compact,
+              icon: Icon(
+                Icons.close_rounded,
+                size: 18,
+                color: Colors.white.withValues(alpha: .6),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -335,7 +378,7 @@ class _HoverBoxPanelState extends State<HoverBoxPanel>
 
   Widget _buildRegisterCounter(ChartTheme theme) {
     return Container(
-      constraints: const BoxConstraints(minWidth: 100),
+      constraints: BoxConstraints(minWidth: widget.docked ? 64 : 100),
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 7),
       decoration: BoxDecoration(
         color: Colors.black.withValues(alpha: .18),
@@ -409,20 +452,22 @@ class _HoverBoxPanelState extends State<HoverBoxPanel>
                 : Colors.white.withValues(alpha: .38),
           ),
           const Spacer(),
-          Icon(
-            Icons.info_outline_rounded,
-            size: 14,
-            color: Colors.white.withValues(alpha: .32),
-          ),
-          const SizedBox(width: 5),
-          Text(
-            'Click outside to close',
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: .34),
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
+          if (!widget.docked) ...[
+            Icon(
+              Icons.info_outline_rounded,
+              size: 14,
+              color: Colors.white.withValues(alpha: .32),
             ),
-          ),
+            const SizedBox(width: 5),
+            Text(
+              'Click outside to close',
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: .34),
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -441,7 +486,7 @@ class _HoverBoxPanelState extends State<HoverBoxPanel>
           bottom: BorderSide(color: Colors.white.withValues(alpha: .06)),
         ),
       ),
-      child: const TableHeader(),
+      child: TableHeader(compact: widget.docked),
     );
   }
 
@@ -475,6 +520,7 @@ class _HoverBoxPanelState extends State<HoverBoxPanel>
                 signal: signal,
                 scadaId: widget.scadaId,
                 isEven: index.isEven,
+                compact: widget.docked,
               ),
             ),
           );

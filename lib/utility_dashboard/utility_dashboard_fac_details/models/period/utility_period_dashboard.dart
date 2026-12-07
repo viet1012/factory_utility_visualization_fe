@@ -21,6 +21,16 @@ class UtilityPeriodDashboard {
 
   final double grandTotal;
 
+  /// Điện: 'OFFICIAL' = total / trend là điện lưới chính thức (cùng số
+  /// Overview); 'MEASURED' = tổng đo theo panel (nước / khí, BE cũ).
+  final String totalSource;
+
+  /// Điện: tổng kWh đo theo panel (cơ sở By panel / heatmap); null nếu
+  /// không áp dụng.
+  final double? panelTotal;
+
+  bool get isOfficial => totalSource.toUpperCase() == 'OFFICIAL';
+
   const UtilityPeriodDashboard({
     required this.fromDate,
     required this.toDate,
@@ -33,6 +43,8 @@ class UtilityPeriodDashboard {
     required this.boxTrend,
     required this.columnTotals,
     required this.grandTotal,
+    this.totalSource = 'MEASURED',
+    this.panelTotal,
   });
 
   factory UtilityPeriodDashboard.fromJson(Map<String, dynamic> json) {
@@ -73,6 +85,10 @@ class UtilityPeriodDashboard {
           .toList(),
 
       grandTotal: _toDouble(json['grandTotal']),
+
+      totalSource: json['totalSource']?.toString() ?? 'MEASURED',
+
+      panelTotal: jsonDouble(json['panelTotal']),
     );
   }
 

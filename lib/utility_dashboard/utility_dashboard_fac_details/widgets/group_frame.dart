@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../utility_dashboard_common/chart_theme.dart';
+import '../models/box_current_info.dart';
 import '../models/group_frame_types.dart';
 import 'arrow_label.dart';
 import 'frame_content.dart';
@@ -23,6 +24,7 @@ class GroupFrame extends StatefulWidget {
   final int? rank;
   final double? value;
   final String? unit;
+  final BoxCurrentInfo? current;
 
   const GroupFrame({
     super.key,
@@ -39,6 +41,7 @@ class GroupFrame extends StatefulWidget {
     this.rank,
     this.value,
     this.unit,
+    this.current,
 
     this.scadaText,
     this.boxColor,
@@ -261,6 +264,8 @@ class _GroupFrameState extends State<GroupFrame>
                       value: widget.value,
 
                       unit: widget.unit,
+
+                      current: widget.current,
 
                       editMode: widget.editMode,
                     ),

@@ -9,6 +9,7 @@ import '../../shared/polling/dashboard_polling_intervals.dart';
 import '../../shared/polling/polling_coordinator.dart';
 import '../../shared/polling/polling_scope.dart';
 import '../../shared/polling/polling_task_ids.dart';
+import '../api/box_current_api.dart';
 import '../api/utility_period_api.dart';
 import '../controllers/fac_detail_edit_controller.dart';
 import '../helpers/fac_detail_formatters.dart';
@@ -18,12 +19,15 @@ import '../../utility_dashboard_overview/main_layout/ucs_tokens.dart';
 import '../../utility_dashboard_overview/main_layout/ucs_widgets.dart';
 import '../mappers/fac_box_group_mapper.dart';
 import '../mappers/latest_tree_device_mapper.dart';
+import '../models/box_current_info.dart';
 import '../models/fac_box_view_data.dart';
 import '../models/group_frame_types.dart';
 import '../models/panel_rank_info.dart';
 import '../models/period/utility_period_dashboard.dart';
 import '../period/utility_period_overview_panel.dart';
+import '../widgets/box_current_table.dart';
 import '../widgets/color_picker_dialog.dart';
+import '../widgets/hover_box_panel.dart';
 import '../widgets/top_header.dart';
 
 // ============================================================
@@ -84,6 +88,108 @@ class _FacDetailBodyState extends State<FacDetailBody> {
   Future<void> _latestRefreshQueue = Future<void>.value();
 
   // ============================================================
+  // BOX CURRENT (dòng điện hiện tại / % tải theo tủ)
+  //
+  // Key = box_id upper-case. Lỗi API: giữ giá trị cũ, map vẫn chạy.
+  // ============================================================
+
+  late final BoxCurrentApi _boxCurrentApi;
+  Map<String, BoxCurrentInfo> _boxCurrents = const {};
+
+  Future<void> _loadBoxCurrents(String facId) async {
+    try {
+      final data = await _boxCurrentApi.getBoxCurrents(facId);
+
+      if (!mounted || widget.facId != facId) return;
+
+      setState(() {
+        _boxCurrents = data;
+      });
+    } catch (e) {
+      debugPrint('box-current $facId: $e');
+    }
+  }
+
+  Future<void> _refreshLatestAndCurrents(String facId, {required bool silent}) {
+    return Future.wait([
+      _latestProvider.refreshFacility(facId, silent: silent),
+      _loadBoxCurrents(facId),
+    ]);
+  }
+
+  // ============================================================
+  // FOCUS PANEL
+  //
+  // Click hàng By panel / heatmap / Top panel / bảng current
+  // -> map mở box tương ứng. _selectedPanel (upper-case) do map báo lại,
+  // dùng để tô sáng hàng ở mọi list.
+  // ============================================================
+
+  String? _focusBoxId;
+  int _focusSerial = 0;
+  String? _selectedPanel;
+
+  /// Box id (upper-case) đang có trên map, cập nhật mỗi lần build.
+  Set<String> _mapBoxKeys = const {};
+
+  void _focusPanel(String boxId) {
+    final key = _normalizeBoxId(boxId);
+    if (key.isEmpty) return;
+
+    if (_editController.editMode) return;
+
+    if (!_mapBoxKeys.contains(key)) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text('${boxId.trim()} is not on the factory layout'),
+            behavior: SnackBarBehavior.floating,
+            width: 360,
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      return;
+    }
+
+    setState(() {
+      _focusBoxId = key;
+      _focusSerial++;
+      _selectedPanel = key;
+    });
+  }
+
+  /// Nút X trên panel chi tiết: báo map đóng (focusBoxId null + serial mới).
+  void _closeDetail() {
+    setState(() {
+      _focusBoxId = null;
+      _focusSerial++;
+      _selectedPanel = null;
+    });
+  }
+
+  FacBoxViewData? _detailBoxOf(Map<String, FacBoxViewData> boxesById) {
+    final key = _selectedPanel;
+    if (key == null || _editController.editMode) return null;
+
+    for (final entry in boxesById.entries) {
+      if (_normalizeBoxId(entry.key) == key) {
+        return entry.value.signals.isEmpty ? null : entry.value;
+      }
+    }
+    return null;
+  }
+
+  void _onMapSelectionChanged(String? boxId) {
+    final key = boxId == null ? null : _normalizeBoxId(boxId);
+    if (key == _selectedPanel) return;
+
+    setState(() {
+      _selectedPanel = key;
+    });
+  }
+
+  // ============================================================
   // INIT
   // ============================================================
 
@@ -133,13 +239,14 @@ class _FacDetailBodyState extends State<FacDetailBody> {
     super.initState();
 
     _periodApi = UtilityPeriodApi(DioClient.dio);
+    _boxCurrentApi = BoxCurrentApi(DioClient.dio);
     _latestProvider = context.read<LatestProvider>();
     _pollingCoordinator = context.read<PollingCoordinator>();
     _pollingCoordinator.register(
       id: _pollTaskId,
       scope: PollingScope.facilityDetail,
       interval: DashboardPollingIntervals.facilityLatest,
-      action: () => _latestProvider.refreshFacility(widget.facId, silent: true),
+      action: () => _refreshLatestAndCurrents(widget.facId, silent: true),
     );
     _pollingCoordinator.activateScope(PollingScope.facilityDetail);
 
@@ -163,6 +270,9 @@ class _FacDetailBodyState extends State<FacDetailBody> {
     // Khi đổi FAC:
     // mặc định quay lại Electricity.
     _utilityType = _electricity;
+    _boxCurrents = const {};
+    _focusBoxId = null;
+    _selectedPanel = null;
 
     _refreshFacility();
   }
@@ -183,7 +293,7 @@ class _FacDetailBodyState extends State<FacDetailBody> {
       _latestRefreshQueue = _latestRefreshQueue.then((_) async {
         if (!mounted || widget.facId != facId) return;
 
-        await _latestProvider.refreshFacility(facId, silent: false);
+        await _refreshLatestAndCurrents(facId, silent: false);
 
         if (!mounted || widget.facId != facId) return;
 
@@ -214,6 +324,8 @@ class _FacDetailBodyState extends State<FacDetailBody> {
 
       // Không cho data utility cũ hiện tạm
       _periodDashboard = null;
+      _focusBoxId = null;
+      _selectedPanel = null;
     });
 
     _editController.clearSelection();
@@ -388,6 +500,8 @@ class _FacDetailBodyState extends State<FacDetailBody> {
 
     final boxIds = FacBoxGroupMapper.sortedKeys(boxesById);
 
+    _mapBoxKeys = boxIds.map(_normalizeBoxId).toSet();
+
     // ==========================================================
     // LAST UPDATED
     // ==========================================================
@@ -509,10 +623,21 @@ class _FacDetailBodyState extends State<FacDetailBody> {
                 final width = constraints.maxWidth;
 
                 // ================================================
-                // FACTORY MAP = 50%
+                // PANEL CHI TIẾT (live signal) nằm giữa map và report
+                // khi đang chọn 1 box; map + report chia đôi phần còn lại.
                 // ================================================
 
-                final mapWidth = (width - Ucs.gap) * .5;
+                final detailBox = _detailBoxOf(boxesById);
+
+                final detailWidth = detailBox == null
+                    ? 0.0
+                    : (width * .22).clamp(360.0, 440.0);
+
+                final mapWidth =
+                    (width -
+                        Ucs.gap -
+                        (detailBox == null ? 0 : detailWidth + Ucs.gap)) *
+                    .5;
 
                 return Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -525,53 +650,86 @@ class _FacDetailBodyState extends State<FacDetailBody> {
                     SizedBox(
                       width: mapWidth,
 
-                      child: _MapCard(
-                        panelCount: boxIds.length,
-
-                        editMode: editController.editMode,
-
-                        utilityType: _utilityType,
-
-                        child: FacOverlayMap(
-                          facId: widget.facId,
-
-                          boxIds: boxIds,
-
-                          boxesById: boxesById,
-
-                          // ✅ thêm
-                          panelRanks: panelRanks,
-
-                          groupLayout: groupLayout,
-
-                          directions: directions,
-
-                          colors: groupColors,
+                      child: _withCurrentTable(
+                        height: constraints.maxHeight,
+                        boxIds: boxIds,
+                        map: _MapCard(
+                          panelCount: boxIds.length,
 
                           editMode: editController.editMode,
 
-                          editingBoxId: editingBoxId,
+                          utilityType: _utilityType,
 
-                          onPickEditingBox: (boxId) {
-                            editController.selectDevice(boxId);
-                          },
+                          child: FacOverlayMap(
+                            facId: widget.facId,
 
-                          onUpdateGroupPosition:
-                              ({required boxDeviceId, required position}) {
-                                final boxId = boxDeviceId.trim();
+                            boxIds: boxIds,
 
-                                final direction =
-                                    directions[boxId] ?? ArrowDirection.right;
+                            boxesById: boxesById,
 
-                                return _savePosition(
-                                  boxId: boxId,
-                                  position: position,
-                                  direction: direction,
-                                );
-                              },
+                            // ✅ thêm
+                            panelRanks: panelRanks,
+
+                            boxCurrents: _boxCurrents,
+
+                            groupLayout: groupLayout,
+
+                            directions: directions,
+
+                            colors: groupColors,
+
+                            editMode: editController.editMode,
+
+                            editingBoxId: editingBoxId,
+
+                            focusBoxId: _focusBoxId,
+
+                            focusSerial: _focusSerial,
+
+                            onSelectedBoxChanged: _onMapSelectionChanged,
+
+                            // Bảng signal hiện ở cột giữa, không đè map.
+                            inlineDetail: false,
+
+                            onPickEditingBox: (boxId) {
+                              editController.selectDevice(boxId);
+                            },
+
+                            onUpdateGroupPosition:
+                                ({required boxDeviceId, required position}) {
+                                  final boxId = boxDeviceId.trim();
+
+                                  final direction =
+                                      directions[boxId] ?? ArrowDirection.right;
+
+                                  return _savePosition(
+                                    boxId: boxId,
+                                    position: position,
+                                    direction: direction,
+                                  );
+                                },
+                          ),
                         ),
                       ),
                     ),
+
+                    // ===========================================
+                    // MIDDLE: LIVE SIGNALS CỦA BOX ĐANG CHỌN
+                    // ===========================================
+                    if (detailBox != null) ...[
+                      const SizedBox(width: Ucs.gap),
+                      SizedBox(
+                        width: detailWidth,
+                        child: HoverBoxPanel(
+                          docked: true,
+                          boxId: detailBox.boxId,
+                          scadaId: detailBox.scadaText,
+                          rows: detailBox.signals,
+                          category: detailBox.primaryCategory,
+                          onClose: _closeDetail,
+                        ),
+                      ),
+                    ],
 
                     // ===========================================
                     // GAP
@@ -591,6 +749,10 @@ class _FacDetailBodyState extends State<FacDetailBody> {
                         // Không tạo API mới mỗi build.
                         api: _periodApi,
                         onDataChanged: _onPeriodDashboardChanged,
+
+                        selectedBoxId: _selectedPanel,
+
+                        onPanelTap: _focusPanel,
                       ),
                     ),
                   ],
@@ -600,6 +762,51 @@ class _FacDetailBodyState extends State<FacDetailBody> {
           ),
         ),
       ),
+    );
+  }
+
+  // ============================================================
+  // MAP + BẢNG DÒNG ĐIỆN
+  //
+  // Chỉ các tủ đang hiện trên map (theo utility đang chọn) và có trong
+  // F2_Utility_Box_Master. Không có tủ nào / đang edit layout -> chỉ map.
+  // ============================================================
+
+  Widget _withCurrentTable({
+    required double height,
+    required List<String> boxIds,
+    required Widget map,
+  }) {
+    final visible = boxIds.map(_normalizeBoxId).toSet();
+
+    final items = _boxCurrents.entries
+        .where((e) => visible.contains(e.key))
+        .map((e) => e.value)
+        .toList();
+
+    if (items.isEmpty || _editController.editMode) {
+      return map;
+    }
+
+    // header 44 + column header 30 + row 30 / tủ, tối đa ~40% chiều cao
+    final maxHeight = height * .4 < 140.0 ? 140.0 : height * .4;
+
+    final tableHeight = (74.0 + items.length * 30 + 2).clamp(140.0, maxHeight);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(child: map),
+        const SizedBox(height: Ucs.gap),
+        SizedBox(
+          height: tableHeight,
+          child: BoxCurrentTable(
+            items: items,
+            selectedBoxId: _selectedPanel,
+            onPanelTap: _focusPanel,
+          ),
+        ),
+      ],
     );
   }
 
@@ -665,7 +872,7 @@ class _MapCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final hint = editMode
         ? 'Drag a label to move it · pick color / arrow in the top bar'
-        : 'Click a label for live signals · scroll to zoom';
+        : 'Click a label or any panel row for live signals · scroll to zoom';
 
     return Container(
       decoration: Ucs.card(
