@@ -616,14 +616,30 @@ class _FactoryMapPanelState extends State<FactoryMapPanel> {
           f,
     ];
     if (hot.isNotEmpty) {
-      final f = selected != null && hot.contains(selected)
+      // Uu tien xuong VUOT nguong, roi toi xuong dang chon.
+      final over = [
+        for (final f in hot)
+          if (waterNow[f]! >= limitOf(f)) f,
+      ];
+      final pool = over.isNotEmpty ? over : hot;
+      final f = selected != null && pool.contains(selected)
           ? selected
-          : hot.first;
+          : pool.first;
+      final value = waterNow[f]!;
+      final limit = limitOf(f);
+      final isOver = value >= limit;
+
       return (
-        mood: MascotMood.alert,
-        message:
-            'Cooling water at ${f.label} is ${waterNow[f]!.toStringAsFixed(1)} °C '
-            '(limit ${UtilityLimits.text(limitOf(f))} °C).',
+        // Vuot nguong = canh bao. Chi GAN nguong = luu y (mood binh thuong),
+        // khop header "All utilities normal".
+        mood: isOver ? MascotMood.alert : MascotMood.normal,
+        message: isOver
+            ? 'Cooling water at ${f.label} is ${value.toStringAsFixed(1)} °C, '
+                  'over the ${UtilityLimits.text(limit)} °C limit!'
+            : 'Heads-up: cooling water at ${f.label} is '
+                  '${value.toStringAsFixed(1)} °C, '
+                  '${(limit - value).toStringAsFixed(1)} °C below the '
+                  '${UtilityLimits.text(limit)} °C limit.',
         tapHint: 'Show ${f.label}',
         onTap: f == selected ? null : () => widget.onFactorySelected(f),
       );
