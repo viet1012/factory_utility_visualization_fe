@@ -37,6 +37,7 @@ import 'package:provider/provider.dart';
 import '../utility_api/api_config.dart';
 import '../utility_api/dio_client.dart';
 import 'utility_dashboard_fac_details/api/utility_facade_service.dart';
+import 'monitoring/electric_report/electric_report_screen.dart';
 import 'monitoring/electric_consumption/api/electric_consumption_api.dart';
 import 'monitoring/electric_consumption/controller/electric_consumption_controller.dart';
 import 'monitoring/electric_consumption/electric_consumption_screen.dart';
@@ -132,6 +133,7 @@ class _UtilityDashboardScreenState extends State<UtilityDashboardScreen>
   late final UtilityMinuteDashboardProvider minuteDashboardProvider;
   late final UtilityHourlyDashboardProvider hourlyDashboardProvider;
   late final UtilityDailyDashboardProvider dailyDashboardProvider;
+
   /// Cache GET /monthly-summary dung chung giua panel SUMMARY va o Fac_A/B/C.
   late final MonthlySummaryStore monthlySummaryStore;
   late final UtilityMonthlySummaryProvider monthlySummaryProvider;
@@ -552,8 +554,7 @@ class _UtilityDashboardScreenState extends State<UtilityDashboardScreen>
     );
     sync(
       PollingScope.electricConsumption,
-      onMonitoring &&
-          _monitoringSubTab == MonitoringSubTab.electricConsumption,
+      onMonitoring && _monitoringSubTab == MonitoringSubTab.electricConsumption,
     );
   }
 
@@ -636,7 +637,6 @@ class _UtilityDashboardScreenState extends State<UtilityDashboardScreen>
     return _NgStatusBuilder(
       controller: signalHealthController,
       builder: (context, ng, connected) {
-
         return UtilityIconSidebar(
           controller: _tabController,
           connected: connected,
@@ -798,6 +798,7 @@ class _UtilityDashboardScreenState extends State<UtilityDashboardScreen>
           electricConsumption: ElectricConsumptionScreen(
             controller: electricConsumptionController,
           ),
+          electricReport: const ElectricReportScreen(),
           waterCheckBuilder: (subTabs) => WaterCheckScreen(
             controller: waterCheckController,
             onOpenInCharts: _openInCharts,
@@ -923,5 +924,6 @@ class _NgStatusBuilderState extends State<_NgStatusBuilder> {
   }
 
   @override
-  Widget build(BuildContext context) => widget.builder(context, _value.$1, _value.$2);
+  Widget build(BuildContext context) =>
+      widget.builder(context, _value.$1, _value.$2);
 }

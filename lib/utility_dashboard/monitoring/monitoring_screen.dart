@@ -37,6 +37,12 @@ enum MonitoringSubTab {
         '(${PeriodBasisFormatter.billPeriodSpanText}), '
         'as in the F2 Excel report',
   ),
+  electricReport(
+    'Report',
+    Icons.summarize_outlined,
+    MonitoringGroup.electricity,
+    'Monthly report: time-band split (EVN) and consumption by category',
+  ),
   waterCheck(
     'Water',
     Icons.water_drop_outlined,
@@ -65,6 +71,7 @@ class MonitoringScreen extends StatelessWidget {
   final ValueChanged<MonitoringSubTab> onChanged;
   final ElectricityScreen electricity;
   final ElectricConsumptionScreen electricConsumption;
+  final Widget electricReport;
 
   /// [subTabs]: thanh tab con dat trong header Water check (null khi an).
   final Widget Function(Widget? subTabs) waterCheckBuilder;
@@ -78,6 +85,7 @@ class MonitoringScreen extends StatelessWidget {
     required this.onChanged,
     required this.electricity,
     required this.electricConsumption,
+    required this.electricReport,
     required this.waterCheckBuilder,
     this.hideSubTabBar = false,
   });
@@ -111,6 +119,7 @@ class MonitoringScreen extends StatelessWidget {
               MonitoringSubTab.electricConsumption => withTabRow(
                 electricConsumption,
               ),
+              MonitoringSubTab.electricReport => withTabRow(electricReport),
               MonitoringSubTab.waterCheck => waterCheckBuilder(subTabs),
             },
           ),
