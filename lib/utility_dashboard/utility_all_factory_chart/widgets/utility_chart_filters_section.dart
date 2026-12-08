@@ -1,17 +1,11 @@
 import 'package:flutter/material.dart';
 
-import '../../../utility_api/dio_client.dart';
 import '../../utility_dashboard_common/chart_theme.dart';
-import '../../utility_dashboard_fac_details/api/box_current_api.dart';
-import '../../utility_dashboard_fac_details/models/box_current_info.dart';
+import '../controllers/box_profile_store.dart';
 import '../controllers/utility_chart_catalog_controller.dart';
 import '../controllers/utility_chart_controller.dart';
 import 'utility_chart_filters.dart';
 import 'utility_glass_tab_row.dart';
-
-// Màu nhãn điện áp: dịu, khác hẳn màu trạng thái (không đỏ/cam).
-const _kVolt200 = Color(0xFF7DD3FC); // xanh băng nhạt
-const _kVolt380 = Color(0xFFC4B5FD); // tím lavender nhạt
 
 /// Immutable snapshot of everything [UtilityChartFilters] renders.
 ///
@@ -117,52 +111,22 @@ class _UtilityChartFiltersSectionState
     extends State<UtilityChartFiltersSection> {
   late _FiltersVm _vm;
 
-  // ---- Điện áp tủ (F2_Utility_Box_Master) - master tĩnh, cache theo fac ----
-  static final Map<String, Future<Map<String, BoxCurrentInfo>>> _boxCache = {};
-  static final _boxApi = BoxCurrentApi(DioClient.dio);
+  // Điện áp tủ (F2_Utility_Box_Master), dùng chung với thẻ chart.
+  final _boxes = BoxProfileStore.instance;
 
-  Map<String, BoxCurrentInfo> _boxes = const {};
-  String? _boxesFac;
-
-  void _ensureBoxes(String fac) {
-    if (_boxesFac == fac) return;
-    _boxesFac = fac;
-    _boxes = const {};
-
-    final future = _boxCache.putIfAbsent(
-      fac,
-      () => _boxApi.getBoxCurrents(fac),
-    );
-    future
-        .then((data) {
-          if (!mounted || _boxesFac != fac) return;
-          setState(() => _boxes = data);
-        })
-        .catchError((Object _) {
-          // Lỗi API: bỏ cache để lần sau thử lại; chip vẫn hiển thị bình thường.
-          _boxCache.remove(fac);
-        });
-  }
-
-  BoxCurrentInfo? _boxOf(String label) {
-    final key = label.trim().toUpperCase();
-    final exact = _boxes[key];
-    if (exact != null) return exact;
-
-    // Device "P-1.6_ES35-SW" -> tủ "P-1.6".
-    final cut = key.indexOf('_');
-    return cut > 0 ? _boxes[key.substring(0, cut)] : null;
+  void _onBoxesChanged() {
+    if (mounted) setState(() {});
   }
 
   UtilityChipNote? _voltNote(String label) {
-    final info = _boxOf(label);
+    final info = _boxes.lookup(widget.controller.selectedFac, label);
     final v = info?.voltageV;
     if (info == null || v == null) return null;
 
     final rated = info.ratedCurrentA;
     return UtilityChipNote(
       text: '${v}V',
-      color: v >= 300 ? _kVolt380 : _kVolt200,
+      color: voltClassColor(v),
       tooltip: [
         '${info.boxName.isEmpty ? info.boxId : info.boxName} · $v V',
         if (rated != null) 'Rated ${rated.toStringAsFixed(0)} A',
@@ -175,7 +139,8 @@ class _UtilityChartFiltersSectionState
     super.initState();
 
     _vm = _readVm();
-    _ensureBoxes(widget.controller.selectedFac);
+    _boxes.ensure(widget.controller.selectedFac);
+    _boxes.addListener(_onBoxesChanged);
     widget.controller.addListener(_handleControllerChanged);
   }
 
@@ -262,7 +227,7 @@ class _UtilityChartFiltersSectionState
   void _handleControllerChanged() {
     if (!mounted) return;
 
-    _ensureBoxes(widget.controller.selectedFac);
+    _boxes.ensure(widget.controller.selectedFac);
 
     final next = _readVm();
     if (next == _vm) return;
@@ -308,7 +273,9 @@ class _UtilityChartFiltersSectionState
       theme: widget.theme,
 
       // Chỉ điện mới có khái niệm 200V / 380V.
-      boxNoteOf: controller.selectedCateIndex == 0 && _boxes.isNotEmpty
+      boxNoteOf:
+          controller.selectedCateIndex == 0 &&
+              _boxes.hasFac(controller.selectedFac)
           ? _voltNote
           : null,
     );
@@ -317,6 +284,7 @@ class _UtilityChartFiltersSectionState
   @override
   void dispose() {
     widget.controller.removeListener(_handleControllerChanged);
+    _boxes.removeListener(_onBoxesChanged);
 
     super.dispose();
   }

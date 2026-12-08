@@ -49,13 +49,7 @@ class UtilityMinuteChartController
 
   @override
   HistoryWindow windowAt(DateTime now) {
-    final minute = DateTime(
-      now.year,
-      now.month,
-      now.day,
-      now.hour,
-      now.minute,
-    );
+    final minute = DateTime(now.year, now.month, now.day, now.hour, now.minute);
     final to = includeRunningBucket ? minute.add(kMinuteBucket) : minute;
     return HistoryWindow(from: to.subtract(window), to: to);
   }

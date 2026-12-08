@@ -30,6 +30,7 @@ import '../../utility_dashboard_widgets/center_message.dart';
 import '../controllers/series_history_chart_controller.dart';
 import '../controllers/utility_minute_chart_controller.dart';
 import '../models/utility_minute_models.dart';
+import 'box_rating_tag.dart';
 
 // ============================================================
 // INTERNAL MODELS
@@ -553,6 +554,11 @@ class _UtilityMinuteChartPanelState extends State<UtilityMinuteChartPanel> {
     }
     final note = reading?.note;
 
+    // Dòng / áp điện: nối với cấp điện áp + định mức của tủ.
+    final showRating =
+        ChartThemes.typeOf(widget.cate) == UtilityType.power &&
+        BoxRatingTag.appliesTo(unit);
+
     return Container(
       height: 42,
       padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -628,6 +634,15 @@ class _UtilityMinuteChartPanelState extends State<UtilityMinuteChartPanel> {
               ],
             ),
           ),
+          if (showRating) ...[
+            const SizedBox(width: 8),
+            BoxRatingTag(
+              facId: widget.facId,
+              boxDeviceId: _box,
+              unit: unit,
+              value: reading?.value ?? latest.value,
+            ),
+          ],
           if (status.shouldShow) ...[
             const SizedBox(width: 8),
             _buildStatusChip(status),

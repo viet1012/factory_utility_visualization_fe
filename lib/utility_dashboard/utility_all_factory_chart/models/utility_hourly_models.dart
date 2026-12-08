@@ -197,8 +197,7 @@ class HourlySignalSeries {
 
   /// Nguong `thresholds[]` chi ap cho ANALOG (avg / min / max); backend
   /// khong tinh nguong tren delta cua COUNTER, STATUS ve ma trang thai.
-  bool get showThresholds =>
-      kind == SignalKind.analog && thresholds.isNotEmpty;
+  bool get showThresholds => kind == SignalKind.analog && thresholds.isNotEmpty;
 
   /// Badge "N breaches": chi ANALOG.
   int get visibleBreachCount => kind == SignalKind.analog ? breachCount : 0;
