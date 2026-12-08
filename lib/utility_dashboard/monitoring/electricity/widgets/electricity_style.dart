@@ -171,6 +171,30 @@ String formatPlantRange(String from, String to) {
   return startText == endText ? startText : '$startText–$endText';
 }
 
+/// Khoảng thời gian rõ giờ: `Dec 8 00:00–08:00` (cùng ngày) hoặc
+/// `Dec 1 00:00 – Dec 8 08:00`. Mốc kết thúc 00:00 = `24:00` của ngày trước.
+String formatPlantSpan(String from, String to) {
+  final start = PlantTime.tryParse(from);
+  final end = PlantTime.tryParse(to);
+  if (start == null || end == null) return formatPlantRange(from, to);
+
+  String hm(int h, int m) =>
+      '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}';
+
+  var endDate = end.date;
+  var endTime = hm(end.hour, end.minute);
+  if (end.isMidnight && endDate.isAfter(start.date)) {
+    endDate = endDate.subtract(const Duration(days: 1));
+    endTime = '24:00';
+  }
+
+  final startText =
+      '${PlantTime.formatDate(start.date)} ${hm(start.hour, start.minute)}';
+  return endDate == start.date
+      ? '$startText–$endTime'
+      : '$startText – ${PlantTime.formatDate(endDate)} $endTime';
+}
+
 // ============================================================
 // WIDGETS
 // ============================================================

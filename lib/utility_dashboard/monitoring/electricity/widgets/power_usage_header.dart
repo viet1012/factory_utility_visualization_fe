@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../../shared/charts/value_format.dart';
 import '../../../utility_dashboard_overview/main_layout/ucs_tokens.dart';
 import '../controller/power_usage_controller.dart';
 import '../model/power_usage.dart';
@@ -21,15 +20,9 @@ class PowerUsageHeader extends StatelessWidget {
     final data = controller.data;
     if (data == null) return 'All factories';
 
-    var current = formatPlantRange(data.from, data.to);
-    if (controller.isViewingToday && current != kMissingValue) {
-      final end = PlantTime.tryParse(data.to);
-      final hour = end != null && !end.isMidnight
-          ? end.hour
-          : DateTime.now().hour;
-      current = '$current, until ${PlantTime.formatHour(hour)}';
-    }
-    final previous = formatPlantRange(data.prevFrom, data.prevTo);
+    // Giờ rõ ràng: kỳ trước luôn cùng độ dài (cùng khung giờ) với kỳ này.
+    final current = formatPlantSpan(data.from, data.to);
+    final previous = formatPlantSpan(data.prevFrom, data.prevTo);
 
     return 'All factories  ·  $current  vs  $previous';
   }

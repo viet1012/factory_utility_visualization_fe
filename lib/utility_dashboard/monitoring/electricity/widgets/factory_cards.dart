@@ -61,7 +61,9 @@ class FactoryCompareCard extends StatelessWidget {
 
     return ElectricityCard(
       title: 'By factory',
-      subtitle: '$curLabel vs $prevLabel · kWh incl. solar',
+      subtitle:
+          '${formatPlantSpan(data.from, data.to)} vs '
+          '${formatPlantSpan(data.prevFrom, data.prevTo)} · kWh incl. solar',
       accent: Ucs.chartFacA,
       expand: expand,
       trailing: ChangeBadge(changePct: data.total.changePct),

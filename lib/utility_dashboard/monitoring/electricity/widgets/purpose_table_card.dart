@@ -17,9 +17,12 @@ enum _CompareMode { volume, change }
 const double _highlightPct = 5;
 
 const int _flexPurpose = 26;
-const int _flexValues = 20;
-const int _flexBars = 40;
-const int _flexChange = 12;
+const int _flexValues = 15;
+const int _flexChange = 9;
+const int _flexBars = 48;
+
+/// Một màu cho mọi thanh khối lượng (màu hạng mục chỉ ở icon).
+const Color _barColor = Ucs.chartFacA;
 
 /// Padding ngang chung cho header + moi dong -> cot thang hang tuyet doi.
 const double _padLeft = 12;
@@ -55,11 +58,12 @@ class _PurposeTableCardState extends State<PurposeTableCard> {
   /// Nhom dang mo chi tiet fac -> meter (moi luc 1 nhom); mac dinh dong.
   PurposeSlot? _expandedSlot;
 
-  String get _subtitle => switch (widget.period) {
-    PowerPeriod.day => 'today vs yesterday',
-    PowerPeriod.week => 'this week vs last week',
-    PowerPeriod.month => 'this month vs last month',
-  };
+  /// Ghi rõ khung giờ so sánh: `Dec 8 00:00–08:00 vs Dec 7 00:00–08:00`.
+  String get _subtitle {
+    final d = widget.data;
+    return '${formatPlantSpan(d.from, d.to)}  vs  '
+        '${formatPlantSpan(d.prevFrom, d.prevTo)}';
+  }
 
   /// (ky nay, ky truoc) cho header cot so: ngay that ('Dec 4', 'Dec 3')
   /// neu ngan, khong thi nhan chung (tuan / thang dai qua).
@@ -243,11 +247,57 @@ class _HeaderRow extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          cell(
-            mode == _CompareMode.volume ? 'Volume compared' : 'Change compared',
-            _flexBars,
+          cell('Change', _flexChange),
+          const SizedBox(width: 16),
+          // Cùng cấu trúc với ô thanh của dòng (Expanded + cột % rộng cố
+          // định) -> tiêu đề thẳng hàng tuyệt đối với thanh và số %.
+          Expanded(
+            flex: _flexBars,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Tooltip(
+                    message: mode == _CompareMode.volume
+                        ? 'Bar = this period, tick = previous period '
+                              '(same scale).'
+                        : 'Change vs the previous period: '
+                              'right = up, left = down.',
+                    child: Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(
+                            text: mode == _CompareMode.volume
+                                ? 'VOLUME COMPARED'
+                                : 'CHANGE COMPARED',
+                            style: electricityCaps(),
+                          ),
+                          if (mode == _CompareMode.volume)
+                            TextSpan(
+                              text: '   bar = now · tick = prev',
+                              style: Ucs.t11(color: Ucs.chartRef),
+                            ),
+                        ],
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+                if (mode == _CompareMode.volume)
+                  SizedBox(
+                    width: _VolumeBar._shareWidth,
+                    child: Tooltip(
+                      message: 'Share of the total grid usage of this period',
+                      child: Text(
+                        'SHARE',
+                        textAlign: TextAlign.right,
+                        style: electricityCaps(),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
-          cell('Change', _flexChange, align: TextAlign.right),
         ],
       ),
     );
@@ -321,7 +371,6 @@ class _PurposeRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = row.purpose;
-    final color = purposeColor(row.slot);
     final highlight = (p?.changePct ?? 0) > _highlightPct;
 
     Widget compare;
@@ -339,7 +388,7 @@ class _PurposeRow extends StatelessWidget {
         current: p.kwh,
         previous: p.prevKwh,
         max: maxVolume,
-        color: color,
+        color: _barColor,
         share: p.sharePct ?? share,
       );
     } else {
@@ -371,14 +420,7 @@ class _PurposeRow extends StatelessWidget {
               flex: _flexPurpose,
               child: Row(
                 children: [
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: color,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
+                  PurposeIcon(slot: row.slot),
                   const SizedBox(width: 10),
                   Flexible(
                     child: Text(
@@ -408,19 +450,14 @@ class _PurposeRow extends StatelessWidget {
               child: _ValuesText(current: p?.kwh, previous: p?.prevKwh),
             ),
             Expanded(
-              flex: _flexBars,
-              child: Padding(
-                padding: const EdgeInsets.only(right: 20),
-                child: compare,
-              ),
-            ),
-            Expanded(
               flex: _flexChange,
               child: Align(
-                alignment: Alignment.centerRight,
+                alignment: Alignment.centerLeft,
                 child: ChangeBadge(changePct: p?.changePct),
               ),
             ),
+            const SizedBox(width: 16),
+            Expanded(flex: _flexBars, child: compare),
           ],
         ),
       );
@@ -494,7 +531,7 @@ class _VolumeBar extends StatelessWidget {
     this.compact = false,
   });
 
-  static const double _shareWidth = 44;
+  static const double _shareWidth = 60;
 
   @override
   Widget build(BuildContext context) {
@@ -538,17 +575,7 @@ class _VolumeBar extends StatelessWidget {
                     height: barH,
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(barH / 2),
-                      gradient: LinearGradient(
-                        colors: [color.withValues(alpha: .55), color],
-                      ),
-                      boxShadow: compact
-                          ? null
-                          : [
-                              BoxShadow(
-                                color: color.withValues(alpha: .25),
-                                blurRadius: 6,
-                              ),
-                            ],
+                      color: color,
                     ),
                   ),
                 ),
@@ -585,7 +612,9 @@ class _VolumeBar extends StatelessWidget {
                 : Text(
                     fmtPct(share),
                     textAlign: TextAlign.right,
-                    style: Ucs.t11(color: Ucs.muted, w: FontWeight.w600),
+                    style: compact
+                        ? Ucs.t11(color: Ucs.muted, w: FontWeight.w600)
+                        : Ucs.t13(w: FontWeight.w600),
                   ),
           ),
         ],
@@ -752,6 +781,38 @@ class _BarKey extends StatelessWidget {
 // ============================================================
 
 /// Mau cham / thanh cua tung nhom trong khoi chi tiet.
+IconData purposeIcon(PurposeSlot slot) => switch (slot) {
+  PurposeSlot.machining => Icons.precision_manufacturing_outlined,
+  PurposeSlot.heatFurnace => Icons.local_fire_department_outlined,
+  PurposeSlot.airConditioning => Icons.ac_unit_rounded,
+  PurposeSlot.compressedAir => Icons.propane_tank_outlined,
+  PurposeSlot.lighting => Icons.lightbulb_outline_rounded,
+  PurposeSlot.other => Icons.more_horiz_rounded,
+};
+
+/// Icon hạng mục trong ô vuông bo góc nhuộm màu hạng mục.
+class PurposeIcon extends StatelessWidget {
+  final PurposeSlot slot;
+  final double size;
+
+  const PurposeIcon({super.key, required this.slot, this.size = 24});
+
+  @override
+  Widget build(BuildContext context) {
+    final color = purposeColor(slot);
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: .14),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: color.withValues(alpha: .35)),
+      ),
+      child: Icon(purposeIcon(slot), size: size * .62, color: color),
+    );
+  }
+}
+
 Color purposeColor(PurposeSlot slot) => switch (slot) {
   PurposeSlot.machining => Ucs.chartFacA,
   PurposeSlot.heatFurnace => Ucs.chartFacC,
@@ -875,7 +936,7 @@ class _PurposeDetail extends StatelessWidget {
         previous: pf.prevKwh,
         changePct: pf.changePct,
         maxVolume: _detailMax,
-        barColor: facColor,
+        barColor: _barColor,
         bold: true,
       ),
       for (final meter in pf.meters)
@@ -888,7 +949,7 @@ class _PurposeDetail extends StatelessWidget {
           previous: meter.prevKwh,
           changePct: meter.changePct,
           maxVolume: _detailMax,
-          barColor: meterColor,
+          barColor: _barColor.withValues(alpha: .55),
           onTap: onOpenMeter == null
               ? null
               : () => onOpenMeter!(facId, meter.boxDeviceId),
@@ -1008,23 +1069,21 @@ class _DetailRow extends StatelessWidget {
             ),
           ),
           Expanded(
-            flex: _flexBars,
-            child: Padding(
-              padding: const EdgeInsets.only(right: 20),
-              child: _VolumeBar(
-                current: current,
-                previous: previous,
-                max: maxVolume,
-                color: barColor,
-                compact: true,
-              ),
-            ),
-          ),
-          Expanded(
             flex: _flexChange,
             child: Align(
               alignment: Alignment.centerRight,
               child: ChangeBadge(changePct: changePct, fontSize: 11),
+            ),
+          ),
+          const SizedBox(width: 20),
+          Expanded(
+            flex: _flexBars,
+            child: _VolumeBar(
+              current: current,
+              previous: previous,
+              max: maxVolume,
+              color: barColor,
+              compact: true,
             ),
           ),
         ],

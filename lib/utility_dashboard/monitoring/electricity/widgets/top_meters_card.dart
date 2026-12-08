@@ -395,7 +395,10 @@ class _MeterRowState extends State<_MeterRow> {
                       width: 62,
                       child: Align(
                         alignment: Alignment.centerRight,
-                        child: ChangeBadge(changePct: m.changePct, fontSize: 11),
+                        child: ChangeBadge(
+                          changePct: m.changePct,
+                          fontSize: 11,
+                        ),
                       ),
                     ),
                   ],
@@ -472,9 +475,7 @@ class _MeterRowState extends State<_MeterRow> {
                 height: 5,
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(3),
-                  gradient: LinearGradient(
-                    colors: [color.withValues(alpha: .55), color],
-                  ),
+                  color: color,
                 ),
               ),
             ),
