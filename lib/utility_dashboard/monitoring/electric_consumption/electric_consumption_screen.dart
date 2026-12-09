@@ -6,6 +6,7 @@ import '../../shared/widgets/period_basis_note.dart';
 import '../../utility_dashboard_overview/main_layout/ucs_tokens.dart';
 import '../../utility_dashboard_overview/main_layout/ucs_widgets.dart';
 import '../electricity/widgets/electricity_style.dart';
+import '../electric_report/electric_report_screen.dart';
 import '../electricity/widgets/power_usage_header.dart' show SegmentToggle;
 import 'controller/electric_consumption_controller.dart';
 import 'model/electric_consumption.dart';
@@ -72,6 +73,12 @@ class ElectricConsumptionScreen extends StatelessWidget {
   }
 
   Widget _body(ElectricConsumptionResponse? data) {
+    // Report: tu tai so lieu cua ky dang chon (dung chung nut ‹ thang ›).
+    if (controller.view == ConsumptionView.report) {
+      return ElectricReportScreen(
+        month: controller.isViewingCurrent ? null : controller.month,
+      );
+    }
     if (data == null) {
       if (controller.error != null && !controller.loading) {
         return _ErrorView(
@@ -222,7 +229,12 @@ class _Header extends StatelessWidget {
           children: [
             // Tieu de bao cao: cung co / dam voi tieu de man Overview. Khong
             // icon dien (tab Electricity ben tren da co).
-            Text('Electric consumption · Daily monitoring', style: Ucs.t24()),
+            Text(
+              controller.view == ConsumptionView.report
+                  ? 'Electric consumption · Report'
+                  : 'Electric consumption · Daily monitoring',
+              style: Ucs.t24(),
+            ),
             const SizedBox(height: 4),
             // Subtitle giu nguyen + icon ⓘ: ky hoa don khac thang duong lich
             // cua SUMMARY / Solar.
@@ -252,18 +264,21 @@ class _Header extends StatelessWidget {
               const SizedBox(width: 12),
             ] else
               const SizedBox(width: 4),
-            const Text(
-              'History',
-              style: TextStyle(color: ConsumptionColors.subtle, fontSize: 13),
-            ),
-            const SizedBox(width: 6),
-            SegmentToggle<int>(
-              values: ElectricConsumptionController.historyOptions,
-              selected: controller.months,
-              labelOf: (m) => '${m}M',
-              onChanged: controller.setMonths,
-            ),
-            const SizedBox(width: 12),
+            // Report luon lay 24 ky cho chart Monthly -> an History.
+            if (controller.view != ConsumptionView.report) ...[
+              const Text(
+                'History',
+                style: TextStyle(color: ConsumptionColors.subtle, fontSize: 13),
+              ),
+              const SizedBox(width: 6),
+              SegmentToggle<int>(
+                values: ElectricConsumptionController.historyOptions,
+                selected: controller.months,
+                labelOf: (m) => '${m}M',
+                onChanged: controller.setMonths,
+              ),
+              const SizedBox(width: 12),
+            ],
             _MonthNavigator(
               text: monthText,
               onPrev: () => controller.shiftMonth(-1),

@@ -11,7 +11,10 @@ import '../model/fy_monthly.dart';
 /// Che do xem man Bill period.
 enum ConsumptionView {
   overview('Overview'),
-  charts('Charts');
+  charts('Charts'),
+
+  /// Trang bao cao (khung gio EVN + hang muc) cua cung ky dang chon.
+  report('Report');
 
   const ConsumptionView(this.label);
 
@@ -74,7 +77,7 @@ class ElectricConsumptionController extends ChangeNotifier
     safeNotify();
   }
 
-  /// Overview (KPI + chart + bang) hoac Charts (chi luoi chart).
+  /// Overview (KPI + chart + bang), Charts (chi luoi chart) hoac Report.
   ConsumptionView _view = ConsumptionView.overview;
   ConsumptionView get view => _view;
 

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:syncfusion_flutter_charts/charts.dart';
 
@@ -7,21 +9,27 @@ import '../electric_consumption/api/electric_consumption_api.dart';
 import '../electric_consumption/model/electric_consumption.dart';
 import '../electricity/model/purpose_catalog.dart';
 import '../electricity/widgets/electricity_style.dart';
-import '../electricity/widgets/purpose_table_card.dart' show purposeColor;
+import '../electricity/widgets/power_kpi_strip.dart';
+import '../electricity/widgets/power_usage_header.dart' show SegmentToggle;
+import '../electricity/widgets/purpose_table_card.dart'
+    show PurposeIcon, purposeColor;
 import 'api/category_report_api.dart';
 
-/// MONITORING › Electricity › Report: trang báo cáo kiểu slide
-/// "Electric consumption visualized – SPC all":
+/// MONITORING › Bill period › Report: trang báo cáo tháng, cùng style Live.
 ///
-/// 1. Theo EVN / khung giờ: bảng Normal / High-peak / Low-peak (MWh, K$),
-///    chart theo ngày của kỳ và theo tháng.
-/// 2. Theo công tơ / hạng mục: bảng share %, trung bình / ngày (kWh, K$)
-///    và biểu đồ tròn.
+/// ```
+/// [ Energy ] [ Cost (mix khung giờ) ] [ Avg / day ] [ Solar ]
+/// [ By time band ] [ Daily  MWh|K$ ] [ Monthly  MWh|K$ ]
+/// [ By category (icon, kWh, K$)     |  donut Energy|Cost ]
+/// ```
 ///
 /// Số liệu khung giờ = API Bill period (scope KVH, official); hạng mục =
-/// `/power-usage/category-report` trong cùng kỳ hoá đơn.
+/// `/power-usage/category-report` trong cùng kỳ hoá đơn. Kỳ do màn Bill
+/// period chọn ([month], null = kỳ hiện tại).
 class ElectricReportScreen extends StatefulWidget {
-  const ElectricReportScreen({super.key});
+  final DateTime? month;
+
+  const ElectricReportScreen({super.key, this.month});
 
   @override
   State<ElectricReportScreen> createState() => _ElectricReportScreenState();
@@ -30,11 +38,12 @@ class ElectricReportScreen extends StatefulWidget {
 class _ElectricReportScreenState extends State<ElectricReportScreen> {
   static const int _historyMonths = 24;
 
+  /// Dưới chiều cao này: cuộn, mỗi phần giữ chiều cao tối thiểu.
+  static const double _minFitHeight = 760;
+  static const double _gap = Ucs.gap;
+
   final _consumptionApi = ElectricConsumptionApi(dio: DioClient.dio);
   final _categoryApi = CategoryReportApi(dio: DioClient.dio);
-
-  /// null = kỳ hiện tại.
-  DateTime? _month;
 
   ElectricConsumptionResponse? _consumption;
   CategoryReport? _category;
@@ -43,25 +52,25 @@ class _ElectricReportScreenState extends State<ElectricReportScreen> {
   bool _loading = false;
   int _seq = 0;
 
+  /// Chart Daily / Monthly: MWh hoặc K$ (chung một nút).
+  ConsumptionUnit _unit = ConsumptionUnit.mwh;
+
+  /// Donut hạng mục: theo điện hay theo tiền.
+  bool _pieByCost = false;
+
+  DateTime? get _month => widget.month;
+
   @override
   void initState() {
     super.initState();
     _load();
   }
 
-  DateTime get _currentBillMonth => billMonthOf(DateTime.now());
-
-  DateTime get _shownMonth => _month ?? _currentBillMonth;
-
-  bool get _isCurrent =>
-      formatBillMonth(_shownMonth) == formatBillMonth(_currentBillMonth);
-
-  void _shiftMonth(int delta) {
-    final m = _shownMonth;
-    final next = DateTime(m.year, m.month + delta);
-    if (next.isAfter(_currentBillMonth)) return;
-    setState(() => _month = next);
-    _load();
+  @override
+  void didUpdateWidget(ElectricReportScreen old) {
+    super.didUpdateWidget(old);
+    String key(DateTime? m) => m == null ? '' : formatBillMonth(m);
+    if (key(old.month) != key(widget.month)) _load();
   }
 
   Future<void> _load() async {
@@ -132,168 +141,90 @@ class _ElectricReportScreenState extends State<ElectricReportScreen> {
   Widget build(BuildContext context) {
     final consumption = _consumption;
     final scope = _scope;
+    if (consumption == null || scope == null) {
+      return _Placeholder(error: _consumptionError, onRetry: _load);
+    }
 
-    return Column(
+    final unitToggle = SegmentToggle<ConsumptionUnit>(
+      values: const [ConsumptionUnit.mwh, ConsumptionUnit.kusd],
+      selected: _unit,
+      labelOf: (u) => u == ConsumptionUnit.mwh ? 'MWh' : 'K\$',
+      onChanged: (u) => setState(() => _unit = u),
+    );
+    final unitText = _unit == ConsumptionUnit.mwh ? 'MWh' : 'K\$';
+
+    final kpis = _ReportKpis(response: consumption, scope: scope);
+    final bandCard = ElectricityCard(
+      title: 'By time band',
+      subtitle: 'EVN · ${consumption.billPeriod.label}',
+      expand: true,
+      child: _TimeBandTable(scope: scope),
+    );
+    final dailyCard = ElectricityCard(
+      title: 'Daily',
+      subtitle: unitText,
+      trailing: unitToggle,
+      expand: true,
+      child: _DailyChart(
+        scope: scope,
+        unit: _unit,
+        partialDate: consumption.partialDate,
+      ),
+    );
+    final monthlyCard = ElectricityCard(
+      title: 'Monthly',
+      subtitle: '$unitText / bill period',
+      trailing: unitToggle,
+      expand: true,
+      child: _MonthlyChart(response: consumption, scope: scope, unit: _unit),
+    );
+    final categoryCard = _CategorySection(
+      report: _category,
+      error: _categoryError,
+      loading: _loading && _category == null,
+      byCost: _pieByCost,
+      onByCost: (v) => setState(() => _pieByCost = v),
+    );
+
+    Widget topRow() => Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _Header(
-          period: consumption?.billPeriod,
-          loading: _loading,
-          canNext: !_isCurrent,
-          onPrev: () => _shiftMonth(-1),
-          onNext: () => _shiftMonth(1),
-          onRefresh: _load,
-        ),
-        const SizedBox(height: 10),
-        Expanded(
-          child: consumption == null || scope == null
-              ? _Placeholder(error: _consumptionError, onRetry: _load)
-              : AnimatedOpacity(
-                  duration: const Duration(milliseconds: 160),
-                  opacity: _loading ? .6 : 1,
-                  child: LayoutBuilder(
-                    builder: (context, c) {
-                      final section1 = _TimeBandSection(
-                        response: consumption,
-                        scope: scope,
-                      );
-                      final section2 = _CategorySection(
-                        report: _category,
-                        error: _categoryError,
-                        loading: _loading && _category == null,
-                      );
-                      // Màn đủ cao: 2 phần chia đôi, không cuộn.
-                      if (c.maxHeight >= 720) {
-                        return Column(
-                          children: [
-                            Expanded(flex: 11, child: section1),
-                            const SizedBox(height: 10),
-                            Expanded(flex: 9, child: section2),
-                          ],
-                        );
-                      }
-                      return ListView(
-                        children: [
-                          SizedBox(height: 420, child: section1),
-                          const SizedBox(height: 10),
-                          SizedBox(height: 360, child: section2),
-                        ],
-                      );
-                    },
-                  ),
-                ),
-        ),
+        Expanded(flex: 10, child: bandCard),
+        const SizedBox(width: _gap),
+        Expanded(flex: 10, child: dailyCard),
+        const SizedBox(width: _gap),
+        Expanded(flex: 11, child: monthlyCard),
       ],
     );
-  }
-}
 
-// ============================================================
-// HEADER
-// ============================================================
-
-class _Header extends StatelessWidget {
-  final BillPeriod? period;
-  final bool loading;
-  final bool canNext;
-  final VoidCallback onPrev;
-  final VoidCallback onNext;
-  final VoidCallback onRefresh;
-
-  const _Header({
-    required this.period,
-    required this.loading,
-    required this.canNext,
-    required this.onPrev,
-    required this.onNext,
-    required this.onRefresh,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final label = period?.label ?? '…';
-    return Row(
-      children: [
-        Text(
-          'Electric consumption report',
-          style: Ucs.t18().copyWith(fontSize: 20),
-        ),
-        const SizedBox(width: 10),
-        Text('SPC all · bill period', style: Ucs.t13(color: Ucs.muted)),
-        const Spacer(),
-        if (loading)
-          const Padding(
-            padding: EdgeInsets.only(right: 12),
-            child: SizedBox.square(
-              dimension: 14,
-              child: CircularProgressIndicator(strokeWidth: 2, color: Ucs.elec),
-            ),
-          ),
-        Container(
-          height: 34,
-          decoration: BoxDecoration(
-            color: ElectricityColors.track,
-            borderRadius: BorderRadius.circular(Ucs.radiusControl),
-            border: Border.all(color: Ucs.border),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
+    return AnimatedOpacity(
+      duration: const Duration(milliseconds: 160),
+      opacity: _loading ? .6 : 1,
+      child: LayoutBuilder(
+        builder: (context, c) {
+          // Màn đủ cao: vừa 1 trang, không cuộn.
+          if (c.maxHeight >= _minFitHeight) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                kpis,
+                const SizedBox(height: _gap),
+                Expanded(flex: 11, child: topRow()),
+                const SizedBox(height: _gap),
+                Expanded(flex: 9, child: categoryCard),
+              ],
+            );
+          }
+          return ListView(
             children: [
-              _IconBtn(
-                icon: Icons.chevron_left_rounded,
-                tooltip: 'Previous bill period',
-                onTap: loading ? null : onPrev,
-              ),
-              ConstrainedBox(
-                constraints: const BoxConstraints(minWidth: 170),
-                child: Text(
-                  label,
-                  textAlign: TextAlign.center,
-                  style: Ucs.t13(w: FontWeight.w700),
-                ),
-              ),
-              _IconBtn(
-                icon: Icons.chevron_right_rounded,
-                tooltip: 'Next bill period',
-                onTap: loading || !canNext ? null : onNext,
-              ),
+              kpis,
+              const SizedBox(height: _gap),
+              SizedBox(height: 400, child: topRow()),
+              const SizedBox(height: _gap),
+              SizedBox(height: 380, child: categoryCard),
             ],
-          ),
-        ),
-        const SizedBox(width: 8),
-        _IconBtn(
-          icon: Icons.refresh_rounded,
-          tooltip: 'Reload',
-          onTap: loading ? null : onRefresh,
-        ),
-      ],
-    );
-  }
-}
-
-class _IconBtn extends StatelessWidget {
-  final IconData icon;
-  final String tooltip;
-  final VoidCallback? onTap;
-
-  const _IconBtn({required this.icon, required this.tooltip, this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return Tooltip(
-      message: tooltip,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(6),
-        child: SizedBox(
-          width: 32,
-          height: 32,
-          child: Icon(
-            icon,
-            size: 20,
-            color: onTap == null ? Ucs.chartRef : Ucs.text,
-          ),
-        ),
+          );
+        },
       ),
     );
   }
@@ -327,19 +258,32 @@ class _Placeholder extends StatelessWidget {
 }
 
 // ============================================================
-// 1. TIME BAND (EVN)
+// BANDS
 // ============================================================
 
+/// Khung giờ: màu chung Live (ElectricityColors) + icon.
 enum _Band {
-  normal('Normal time', ElectricityColors.normal),
-  highPeak('High-peak time', ElectricityColors.highPeak),
-  lowPeak('Low-peak time', ElectricityColors.lowPeak),
-  solar('Solar', ElectricityColors.solar);
+  highPeak(
+    'High-peak',
+    'High',
+    ElectricityColors.highPeak,
+    Icons.trending_up_rounded,
+  ),
+  normal('Normal', 'Normal', ElectricityColors.normal, Icons.wb_sunny_outlined),
+  lowPeak(
+    'Low-peak',
+    'Low',
+    ElectricityColors.lowPeak,
+    Icons.nightlight_outlined,
+  ),
+  solar('Solar', 'Solar', ElectricityColors.solar, Icons.solar_power_outlined);
 
-  const _Band(this.label, this.color);
+  const _Band(this.label, this.short, this.color, this.icon);
 
   final String label;
+  final String short;
   final Color color;
+  final IconData icon;
 
   double? of(EnergyValues? v) => switch (this) {
     normal => v?.normal,
@@ -348,47 +292,339 @@ enum _Band {
     solar => v?.solar,
   };
 
-  static const grid = [normal, highPeak, lowPeak];
+  /// Thứ tự báo cáo: khung đắt nhất trước.
+  static const grid = [highPeak, normal, lowPeak];
+
+  /// Thứ tự trên chart chồng: Normal ở đáy (lớn nhất).
+  static const stack = [normal, highPeak, lowPeak];
 }
 
-class _TimeBandSection extends StatelessWidget {
+/// Ô icon vuông nhỏ, cùng kiểu [PurposeIcon].
+class _BandIcon extends StatelessWidget {
+  final _Band band;
+
+  const _BandIcon({required this.band});
+
+  static const double size = 22;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = band.color;
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: .14),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: color.withValues(alpha: .35)),
+      ),
+      child: Icon(band.icon, size: size * .62, color: color),
+    );
+  }
+}
+
+// ============================================================
+// KPI
+// ============================================================
+
+class _ReportKpis extends StatelessWidget {
   final ElectricConsumptionResponse response;
   final ConsumptionScope scope;
 
-  const _TimeBandSection({required this.response, required this.scope});
+  const _ReportKpis({required this.response, required this.scope});
+
+  /// Kỳ trước gần nhất có dữ liệu (monthly = trung bình / ngày).
+  ConsumptionPoint? get _previous {
+    for (final p in scope.monthly.reversed) {
+      if (p.hasData) return p;
+    }
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final mwh = scope.dailyTotalMwh;
+    final kusd = scope.dailyTotalKusd;
+    final totalMwh = scope.headlineOf(mwh);
+    final totalKusd = scope.headlineOf(kusd);
+    final days = response.billPeriod.days;
+    final elapsed = scope.elapsedDays.clamp(0, days > 0 ? days : 0);
+    final solar = scope.includesSolar ? mwh?.solar : null;
+
+    // ---- Energy
+    final energy = KpiTile(
+      label: 'Energy · period to date',
+      tooltip: scope.includesSolar
+          ? 'Grid + solar, ${response.billPeriod.label}'
+          : 'Grid energy, ${response.billPeriod.label}',
+      value: _num(totalMwh, 1),
+      unit: 'MWh',
+      footnote: scope.includesSolar
+          ? 'Day $elapsed of $days  ·  grid ${_num(mwh?.totalElectricity, 1)}'
+                ' + solar ${_num(solar, 1)}'
+          : 'Day $elapsed of $days',
+      bar: KpiBulletBar(segments: [(days > 0 ? elapsed / days : 0, Ucs.elec)]),
+    );
+
+    // ---- Cost + cơ cấu khung giờ (giống ô Energy cost của Live)
+    final bands = [..._Band.grid, if ((solar ?? 0) > 0) _Band.solar];
+    final bandMwhSum = bands.fold(0.0, (a, b) => a + (b.of(mwh) ?? 0));
+    final rate = _rate(totalKusd, totalMwh);
+    final cost = KpiTile(
+      label: 'Energy cost',
+      tooltip:
+          'Cost by time-of-use band.\n'
+          'Bar = share of MWh per band; hover a band for MWh, K\$ and rate.',
+      value: _num(totalKusd, 1),
+      valueColor: Ucs.elec,
+      unit: 'K\$  ·  ${fmtRate(rate)} / kWh',
+      footnote: bandMwhSum <= 0 ? 'Blended ${fmtRate(rate)} / kWh' : null,
+      detail: bandMwhSum <= 0
+          ? null
+          : MixDetail(
+              parts: [
+                for (final b in bands)
+                  MixPart(
+                    short: b.short,
+                    color: b.color,
+                    pct: (b.of(mwh) ?? 0) / bandMwhSum * 100,
+                    amount: '\$${_num(b.of(kusd), 1)}k',
+                    tooltip:
+                        '${b.label}  '
+                        '${fmtPct((b.of(mwh) ?? 0) / bandMwhSum * 100)}\n'
+                        '${_num(b.of(mwh), 1)} MWh · ${_num(b.of(kusd), 1)} K\$'
+                        '  @ ${fmtRate(_rate(b.of(kusd), b.of(mwh)))} / kWh',
+                  ),
+              ],
+            ),
+    );
+
+    // ---- Avg / day so với kỳ trước
+    final partial = response.partialDate;
+    final avg = scope.fullDayAverage(ConsumptionUnit.mwh, partial);
+    final avgK = scope.fullDayAverage(ConsumptionUnit.kusd, partial);
+    final prev = _previous;
+    final prevAvg = scope.headlineOf(prev?.valuesOf(ConsumptionUnit.mwh));
+    final change = avg == null || prevAvg == null || prevAvg == 0
+        ? null
+        : (avg - prevAvg) / prevAvg * 100;
+    final prevName = _monthShort(prev?.key, 'prev');
+    final scale = math.max(avg ?? 0, prevAvg ?? 0);
+    final average = KpiTile(
+      label: 'Average / day',
+      tooltip: 'Complete days only.\nTick = $prevName average per day',
+      trailing: change == null
+          ? null
+          : ChangeBadge(
+              changePct: change,
+              suffix: 'vs $prevName',
+              fontSize: 13,
+            ),
+      value: _num(avg, 1),
+      unit: 'MWh',
+      footnote:
+          '${_num(avgK, 2)} K\$ / day  ·  $prevName ${_num(prevAvg, 1)} MWh',
+      bar: KpiBulletBar(
+        segments: [(scale > 0 ? (avg ?? 0) / scale : 0, Ucs.chartFacA)],
+        marker: scale > 0 && prevAvg != null ? prevAvg / scale : null,
+      ),
+    );
+
+    // ---- Solar
+    final solarShare = (solar ?? 0) > 0 && (totalMwh ?? 0) > 0
+        ? solar! / totalMwh! * 100
+        : null;
+    final solarTile = solarShare == null
+        ? null
+        : KpiTile(
+            label: 'Solar coverage',
+            tooltip: 'Share of total energy supplied by solar',
+            value: _num(solarShare, 1),
+            valueColor: Ucs.solar,
+            unit: '%',
+            footnote:
+                '${_num(solar, 1)} of ${_num(totalMwh, 1)} MWh  ·  '
+                '≈ ${_num(kusd?.solar, 1)} K\$',
+            bar: KpiBulletBar(
+              segments: [((solarShare / 100).clamp(0.0, 1.0), Ucs.solar)],
+            ),
+          );
+
+    return KpiTileRow(tiles: [energy, cost, average, ?solarTile]);
+  }
+}
+
+// ============================================================
+// TABLE FRAME (cùng kiểu bảng By purpose của Live)
+// ============================================================
+
+TextStyle _headStyle({Color color = Ucs.text}) => Ucs.t11(
+  color: color,
+  w: FontWeight.w700,
+).copyWith(fontSize: 12, letterSpacing: .8);
+
+TextStyle _cellStyle({bool total = false, Color color = Ucs.text}) => Ucs.t13(
+  color: color,
+  w: total ? FontWeight.w800 : FontWeight.w600,
+).copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
+
+/// Header ô vuông nền vàng nhạt + gạch dưới đậm (giống Live).
+class _Head extends StatelessWidget {
+  final List<String> cells;
+  final List<int> flex;
+
+  const _Head({required this.cells, required this.flex});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 30,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(
+        color: Ucs.elec.withValues(alpha: .10),
+        border: Border(
+          bottom: BorderSide(color: Ucs.elec.withValues(alpha: .55), width: 2),
+        ),
+      ),
+      child: Row(
+        children: [
+          for (var i = 0; i < cells.length; i++)
+            Expanded(
+              flex: flex[i],
+              child: Text(
+                cells[i],
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: i == 0 ? TextAlign.left : TextAlign.right,
+                style: _headStyle(),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Một dòng bảng: [lead] (icon + tên) rồi các ô số / widget canh phải.
+class _Row extends StatelessWidget {
+  final Widget lead;
+  final List<Widget> cells;
+  final List<int> flex;
+  final bool total;
+  final bool highlight;
+  final double height;
+
+  const _Row({
+    required this.lead,
+    required this.cells,
+    required this.flex,
+    this.total = false,
+    this.highlight = false,
+    this.height = 34,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: height,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(
+        color: total
+            ? Ucs.elec.withValues(alpha: .05)
+            : highlight
+            ? Ucs.elec.withValues(alpha: .07)
+            : null,
+        border: Border(
+          left: BorderSide(
+            color: highlight ? Ucs.elec : Colors.transparent,
+            width: 2,
+          ),
+          top: total
+              ? BorderSide(color: Ucs.elec.withValues(alpha: .35))
+              : BorderSide.none,
+          bottom: total
+              ? BorderSide.none
+              : BorderSide(color: Ucs.border.withValues(alpha: .6)),
+        ),
+      ),
+      child: Row(
+        children: [
+          Expanded(flex: flex[0], child: lead),
+          for (var i = 0; i < cells.length; i++)
+            Expanded(
+              flex: flex[i + 1],
+              child: Align(alignment: Alignment.centerRight, child: cells[i]),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+Widget _lead(Widget? icon, String text, {bool total = false}) => Row(
+  children: [
+    if (icon != null) ...[icon, const SizedBox(width: 8)],
+    Flexible(
+      child: Text(
+        text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: _cellStyle(total: total),
+      ),
+    ),
+  ],
+);
+
+Widget _numCell(String text, {bool total = false, Color? color}) => Text(
+  text,
+  maxLines: 1,
+  style: _cellStyle(total: total, color: color ?? Ucs.text),
+);
+
+/// Thanh tỷ trọng ngắn + % bên phải.
+class _ShareCell extends StatelessWidget {
+  final double? pct;
+  final Color color;
+
+  const _ShareCell({required this.pct, required this.color});
 
   @override
   Widget build(BuildContext context) {
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        const SizedBox(width: 8),
         Expanded(
-          flex: 9,
-          child: ElectricityCard(
-            title: 'By time band',
-            subtitle: 'EVN grid · ${response.billPeriod.label}',
-            expand: true,
-            child: _TimeBandTable(scope: scope),
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 140),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(2),
+                child: SizedBox(
+                  height: 8,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      const ColoredBox(color: ElectricityColors.track),
+                      FractionallySizedBox(
+                        alignment: Alignment.centerLeft,
+                        widthFactor: ((pct ?? 0) / 100).clamp(0.0, 1.0),
+                        child: ColoredBox(color: color),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
-        const SizedBox(width: 10),
-        Expanded(
-          flex: 10,
-          child: ElectricityCard(
-            title: 'Daily',
-            subtitle: 'MWh · ${response.billPeriod.label}',
-            expand: true,
-            child: _DailyChart(scope: scope),
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          flex: 12,
-          child: ElectricityCard(
-            title: 'Monthly',
-            subtitle: 'MWh / bill period · latest = to date',
-            expand: true,
-            child: _MonthlyChart(response: response, scope: scope),
+        SizedBox(
+          width: 50,
+          child: Text(
+            fmtPct(pct),
+            textAlign: TextAlign.right,
+            maxLines: 1,
+            style: _cellStyle(),
           ),
         ),
       ],
@@ -396,10 +632,16 @@ class _TimeBandSection extends StatelessWidget {
   }
 }
 
+// ============================================================
+// 1. TIME BAND
+// ============================================================
+
 class _TimeBandTable extends StatelessWidget {
   final ConsumptionScope scope;
 
   const _TimeBandTable({required this.scope});
+
+  static const _flex = [15, 9, 14, 8, 9, 10];
 
   @override
   Widget build(BuildContext context) {
@@ -415,7 +657,7 @@ class _TimeBandTable extends StatelessWidget {
     double? share(double? part, double total) =>
         part == null || total <= 0 ? null : part / total * 100;
 
-    // Insight: khung giờ có tỷ trọng tiền vượt tỷ trọng điện nhiều nhất.
+    // Khung có tỷ trọng tiền vượt tỷ trọng điện nhiều nhất.
     _Band? gapBand;
     var gap = 0.0;
     if (hasCost) {
@@ -430,108 +672,226 @@ class _TimeBandTable extends StatelessWidget {
       }
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _TableHead(
-          cells: const ['Timing', 'Share %', 'MWh', 'Share %', 'K\$'],
-          groups: const [(1, 2, 'BY MWH'), (3, 2, 'BY AMOUNT')],
+    final solar = scope.includesSolar ? mwh?.solar : null;
+    final hasSolar = (solar ?? 0) > 0;
+
+    // What-if cho báo cáo: dời 10% điện high-peak sang low-peak.
+    final rHigh = _rate(kusd?.highPeak, mwh?.highPeak);
+    final rLow = _rate(kusd?.lowPeak, mwh?.lowPeak);
+    final saving = rHigh == null || rLow == null || rHigh <= rLow
+        ? null
+        : .1 * (mwh?.highPeak ?? 0) * (rHigh - rLow);
+
+    final compare = _ShareCompare(
+      rows: [
+        ('MWh', [for (final b in _Band.grid) (b, share(b.of(mwh), totalMwh))]),
+        (
+          'Cost',
+          [for (final b in _Band.grid) (b, share(b.of(kusd), totalKusd))],
         ),
-        for (final b in _Band.grid)
-          _TableRow(
-            color: b.color,
-            highlight: b == gapBand,
-            cells: [
-              b.label,
-              fmtPct(share(b.of(mwh), totalMwh)),
-              _num(b.of(mwh), 1),
-              hasCost ? fmtPct(share(b.of(kusd), totalKusd)) : '–',
-              hasCost ? _num(b.of(kusd), 1) : '–',
-            ],
-          ),
-        _TableRow(
-          total: true,
-          cells: [
-            'Total',
-            '100%',
-            _num(totalMwh, 1),
-            hasCost ? '100%' : '–',
-            hasCost ? _num(totalKusd, 1) : '–',
-          ],
-        ),
-        if (scope.includesSolar && (mwh?.solar ?? 0) > 0) ...[
-          const SizedBox(height: 6),
-          Text.rich(
-            TextSpan(
-              children: emphasizeNumbers(
-                '+ Solar ${_num(mwh?.solar, 1)} MWh'
-                '${hasCost ? ' · ${_num(kusd?.solar, 1)} K\$' : ''}'
-                ' (not in the grid total)',
-                size: 12,
-              ),
-            ),
-          ),
-        ],
-        Expanded(
-          child: hasCost
-              ? _ShareCompare(
-                  rows: [
-                    (
-                      'Consumption',
-                      [
-                        for (final b in _Band.grid)
-                          (b, share(b.of(mwh), totalMwh)),
-                      ],
-                    ),
-                    (
-                      'Amount',
-                      [
-                        for (final b in _Band.grid)
-                          (b, share(b.of(kusd), totalKusd)),
-                      ],
-                    ),
-                  ],
-                  focus: gapBand,
-                )
-              : const SizedBox(),
-        ),
-        if (gapBand != null)
-          _Insight(
+      ],
+      focus: gapBand,
+    );
+
+    final insight = gapBand == null
+        ? null
+        : _Insight(
             color: gapBand.color,
             text:
                 '${gapBand.label}: ${fmtPct(share(gapBand.of(mwh), totalMwh))} '
                 'of MWh but ${fmtPct(share(gapBand.of(kusd), totalKusd))} '
-                'of the bill. Moving load out of this band cuts cost most.',
+                'of the bill.'
+                '${saving == null ? '' : ' Moving 10% of high-peak load to '
+                          'low-peak saves ≈ ${_num(saving, 2)} K\$ this period.'}',
+          );
+
+    // Dòng cao giãn theo chỗ trống (30–44) -> không còn khoảng trống giữa
+    // bảng và ghi chú; thấp quá thì ẩn 2 thanh so sánh.
+    return LayoutBuilder(
+      builder: (context, c) {
+        final rowCount = 4 + (hasSolar ? 1 : 0);
+        const head = 30.0;
+        const compareH = 12.0 + 50;
+        final insightH = insight == null ? 0.0 : 52.0;
+        final showCompare =
+            hasCost &&
+            c.maxHeight >= head + compareH + insightH + rowCount * 30;
+        final free =
+            c.maxHeight - head - insightH - (showCompare ? compareH : 0);
+        final rowH = (free / rowCount).clamp(30.0, 44.0);
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _Head(
+              cells: const ['BAND', 'MWH', 'SHARE', 'K\$', 'COST %', '\$/KWH'],
+              flex: _flex,
+            ),
+            for (final b in _Band.grid)
+              _Row(
+                flex: _flex,
+                height: rowH,
+                highlight: b == gapBand,
+                lead: _lead(_BandIcon(band: b), b.label),
+                cells: [
+                  _numCell(_num(b.of(mwh), 1)),
+                  _ShareCell(pct: share(b.of(mwh), totalMwh), color: b.color),
+                  _numCell(hasCost ? _num(b.of(kusd), 1) : '–'),
+                  _numCell(
+                    hasCost ? fmtPct(share(b.of(kusd), totalKusd)) : '–',
+                    color: b == gapBand ? b.color : null,
+                  ),
+                  _numCell(
+                    fmtRate(_rate(b.of(kusd), b.of(mwh))),
+                    color: Ucs.muted,
+                  ),
+                ],
+              ),
+            _Row(
+              flex: _flex,
+              height: rowH,
+              total: true,
+              lead: _lead(null, 'Grid total', total: true),
+              cells: [
+                _numCell(_num(totalMwh, 1), total: true),
+                _numCell('100%', total: true),
+                _numCell(hasCost ? _num(totalKusd, 1) : '–', total: true),
+                _numCell(hasCost ? '100%' : '–', total: true),
+                _numCell(fmtRate(_rate(totalKusd, totalMwh)), total: true),
+              ],
+            ),
+            if (hasSolar)
+              Tooltip(
+                message: 'Solar is not part of the grid total above',
+                child: _Row(
+                  flex: _flex,
+                  height: rowH,
+                  lead: _lead(const _BandIcon(band: _Band.solar), 'Solar'),
+                  cells: [
+                    _numCell(_num(solar, 1), color: _Band.solar.color),
+                    _numCell('+ extra', color: Ucs.muted),
+                    _numCell(_num(kusd?.solar, 1), color: _Band.solar.color),
+                    const SizedBox(),
+                    _numCell(
+                      fmtRate(_rate(kusd?.solar, solar)),
+                      color: Ucs.muted,
+                    ),
+                  ],
+                ),
+              ),
+            if (showCompare) ...[const SizedBox(height: 12), compare],
+            const Spacer(),
+            ?insight,
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Hai thanh 100% chồng (MWh vs tiền).
+class _ShareCompare extends StatelessWidget {
+  final List<(String, List<(_Band, double?)>)> rows;
+  final _Band? focus;
+
+  const _ShareCompare({required this.rows, this.focus});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (i, (label, parts)) in rows.indexed) ...[
+          if (i > 0) const SizedBox(height: 6),
+          Row(
+            children: [
+              SizedBox(
+                width: 44,
+                child: Text(label.toUpperCase(), style: electricityCaps()),
+              ),
+              Expanded(
+                child: SizedBox(
+                  height: 22,
+                  child: Row(
+                    children: [
+                      for (final (band, pct) in parts)
+                        if ((pct ?? 0) > 0)
+                          Expanded(
+                            flex: ((pct ?? 0) * 10).round().clamp(1, 1000),
+                            child: Container(
+                              margin: const EdgeInsets.only(right: 2),
+                              color: band.color.withValues(
+                                alpha: focus == null || band == focus
+                                    ? .95
+                                    : .55,
+                              ),
+                              alignment: Alignment.center,
+                              child: (pct ?? 0) < 8
+                                  ? null
+                                  : Text(
+                                      fmtPct(pct),
+                                      maxLines: 1,
+                                      style: Ucs.t11(
+                                        color: Ucs.bg,
+                                        w: FontWeight.w800,
+                                      ),
+                                    ),
+                            ),
+                          ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
+        ],
       ],
     );
   }
 }
 
+// ============================================================
+// CHARTS
+// ============================================================
+
 class _DailyChart extends StatelessWidget {
   final ConsumptionScope scope;
+  final ConsumptionUnit unit;
+  final String? partialDate;
 
-  const _DailyChart({required this.scope});
+  const _DailyChart({
+    required this.scope,
+    required this.unit,
+    required this.partialDate,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final points = scope.daily;
-    final solar = scope.includesSolar;
-    final bands = [..._Band.grid, if (solar) _Band.solar];
+    final bands = [..._Band.stack, if (scope.includesSolar) _Band.solar];
 
     String x(ConsumptionPoint p) {
       final d = DateTime.tryParse(p.key);
       return d == null ? p.label : '${d.day}';
     }
 
+    // Chỉ các ngày đã có số (không chừa trống các ngày chưa tới).
+    final days = [
+      for (final p in scope.daily)
+        if (p.hasData) p,
+    ];
+    final decimals = unit == ConsumptionUnit.mwh ? 1 : 2;
+    final avg = scope.fullDayAverage(unit, partialDate);
+
     return _StackedChart<ConsumptionPoint>(
-      data: points,
+      data: days,
       x: x,
       bands: bands,
-      value: (p, b) => p.valuesOf(ConsumptionUnit.mwh) == null
-          ? null
-          : b.of(p.valuesOf(ConsumptionUnit.mwh)),
-      tooltipTitle: (p) => p.key,
+      value: (p, b) => b.of(p.valuesOf(unit)),
+      dimmed: (p) => p.isPartial(partialDate),
+      decimals: decimals,
+      avgLine: avg,
+      avgLabel: 'avg ${_num(avg, decimals)} / day',
     );
   }
 }
@@ -541,16 +901,29 @@ class _MonthlyPoint {
   final EnergyValues? values;
   final bool partial;
 
-  const _MonthlyPoint(this.label, this.values, {this.partial = false});
+  /// Kỳ đang chạy: ước tính cả kỳ = trung bình / ngày × số ngày.
+  final double? projected;
+
+  const _MonthlyPoint(
+    this.label,
+    this.values, {
+    this.partial = false,
+    this.projected,
+  });
 }
 
 class _MonthlyChart extends StatelessWidget {
   final ElectricConsumptionResponse response;
   final ConsumptionScope scope;
+  final ConsumptionUnit unit;
 
-  const _MonthlyChart({required this.response, required this.scope});
+  const _MonthlyChart({
+    required this.response,
+    required this.scope,
+    required this.unit,
+  });
 
-  /// monthly[] = trung bình / ngày -> × số ngày của kỳ = MWh / tháng.
+  /// monthly[] = trung bình / ngày -> × số ngày của kỳ = tổng kỳ.
   static EnergyValues? _times(EnergyValues? v, int days) {
     if (v == null) return null;
     double? m(double? x) => x == null ? null : x * days;
@@ -564,31 +937,27 @@ class _MonthlyChart extends StatelessWidget {
     );
   }
 
-  static String _short(String key, String fallback) {
-    final m = parseBillMonth(key);
-    if (m == null) return fallback;
-    const names = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-    ];
-    return "${names[m.month - 1]}-${(m.year % 100).toString().padLeft(2, '0')}";
-  }
-
   @override
   Widget build(BuildContext context) {
+    final current = unit == ConsumptionUnit.mwh
+        ? scope.dailyTotalMwh
+        : scope.dailyTotalKusd;
+    final days = response.billPeriod.days;
+    final partial = scope.elapsedDays < days;
+    final avg = scope.fullDayAverage(unit, response.partialDate);
+
     final points = <_MonthlyPoint>[
       for (final p in scope.monthly)
         _MonthlyPoint(
-          _short(p.key, p.label),
-          p.hasData
-              ? _times(p.valuesOf(ConsumptionUnit.mwh), p.days ?? 0)
-              : null,
+          _monthShort(p.key, p.label),
+          p.hasData ? _times(p.valuesOf(unit), p.days ?? 0) : null,
         ),
-      // Kỳ đang xem: tổng thực tế tới nay.
+      // Kỳ đang xem: tổng thực tế tới nay (+ ước tính cả kỳ).
       _MonthlyPoint(
-        _short(response.month, response.billPeriod.label),
-        scope.dailyTotalMwh,
-        partial: scope.elapsedDays < response.billPeriod.days,
+        _monthShort(response.month, response.billPeriod.label),
+        current,
+        partial: partial,
+        projected: partial && avg != null ? avg * days : null,
       ),
     ];
 
@@ -598,37 +967,49 @@ class _MonthlyChart extends StatelessWidget {
     );
     final shown = first <= 0 ? points : points.sublist(first);
 
-    final bands = [..._Band.grid, if (scope.includesSolar) _Band.solar];
+    final bands = [..._Band.stack, if (scope.includesSolar) _Band.solar];
     return _StackedChart<_MonthlyPoint>(
       data: shown,
       x: (p) => p.label,
       bands: bands,
       value: (p, b) => b.of(p.values),
-      tooltipTitle: (p) => p.partial ? '${p.label} (to date)' : p.label,
       dimmed: (p) => p.partial,
-      decimals: 0,
+      decimals: unit == ConsumptionUnit.mwh ? 0 : 1,
+      // Ít cột -> ghi tổng trên đầu mỗi cột cho báo cáo.
+      totalLabels: shown.length <= 14,
+      projected: (p) => p.projected,
     );
   }
 }
 
-/// Cột chồng theo khung giờ + đường Total (giống chart Excel của báo cáo).
+/// Cột chồng theo khung giờ + đường Total (+ đường trung bình, mốc dự báo).
 class _StackedChart<T> extends StatelessWidget {
   final List<T> data;
   final String Function(T) x;
   final List<_Band> bands;
   final double? Function(T, _Band) value;
-  final String Function(T) tooltipTitle;
   final bool Function(T)? dimmed;
   final int decimals;
+  final bool totalLabels;
+
+  /// Đường ngang nét đứt (trung bình / ngày).
+  final double? avgLine;
+  final String avgLabel;
+
+  /// Vạch ước tính cả kỳ cho cột đang chạy.
+  final double? Function(T)? projected;
 
   const _StackedChart({
     required this.data,
     required this.x,
     required this.bands,
     required this.value,
-    required this.tooltipTitle,
     this.dimmed,
     this.decimals = 1,
+    this.totalLabels = false,
+    this.avgLine,
+    this.avgLabel = '',
+    this.projected,
   });
 
   double? _total(T p) {
@@ -643,6 +1024,15 @@ class _StackedChart<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final axisText = Ucs.t11(color: Ucs.muted).copyWith(fontSize: 10.5);
+
+    // Trục từ 0, đỉnh chừa chỗ cho nhãn tổng / vạch dự báo (không âm).
+    var top = avgLine ?? 0;
+    for (final p in data) {
+      top = math.max(top, _total(p) ?? 0);
+      top = math.max(top, projected?.call(p) ?? 0);
+    }
+    final hasProjection = data.any((p) => projected?.call(p) != null);
+
     return Column(
       children: [
         Expanded(
@@ -664,6 +1054,23 @@ class _StackedChart<T> extends StatelessWidget {
                 width: 1,
                 color: Ucs.border.withValues(alpha: .6),
               ),
+              minimum: 0,
+              maximum: top > 0 ? top * (totalLabels ? 1.14 : 1.06) : null,
+              plotBands: [
+                if (avgLine case final avg?)
+                  PlotBand(
+                    start: avg,
+                    end: avg,
+                    borderWidth: 1.2,
+                    borderColor: Ucs.text.withValues(alpha: .75),
+                    dashArray: const [5, 4],
+                    text: avgLabel,
+                    textStyle: Ucs.t11(color: Ucs.text, w: FontWeight.w700),
+                    horizontalTextAlignment: TextAnchor.end,
+                    verticalTextAlignment: TextAnchor.end,
+                    shouldRenderAboveSeries: true,
+                  ),
+              ],
             ),
             tooltipBehavior: TooltipBehavior(
               enable: true,
@@ -702,8 +1109,40 @@ class _StackedChart<T> extends StatelessWidget {
                   borderWidth: 0,
                   color: Ucs.text,
                 ),
+                dataLabelMapper: totalLabels
+                    ? (p, _) => _num(_total(p), decimals)
+                    : null,
+                dataLabelSettings: DataLabelSettings(
+                  isVisible: totalLabels,
+                  labelAlignment: ChartDataLabelAlignment.top,
+                  textStyle: Ucs.t11(color: Ucs.text, w: FontWeight.w700),
+                ),
                 animationDuration: 0,
               ),
+              if (hasProjection)
+                ScatterSeries<T, String>(
+                  name: 'Projected',
+                  dataSource: data,
+                  xValueMapper: (p, _) => x(p),
+                  yValueMapper: (p, _) => projected!(p),
+                  color: Ucs.elec,
+                  markerSettings: const MarkerSettings(
+                    isVisible: true,
+                    shape: DataMarkerType.horizontalLine,
+                    width: 34,
+                    height: 2,
+                    borderWidth: 2.5,
+                    borderColor: Ucs.elec,
+                  ),
+                  dataLabelMapper: (p, _) =>
+                      '≈ ${_num(projected!(p), decimals)}',
+                  dataLabelSettings: DataLabelSettings(
+                    isVisible: true,
+                    labelAlignment: ChartDataLabelAlignment.top,
+                    textStyle: Ucs.t11(color: Ucs.elec, w: FontWeight.w700),
+                  ),
+                  animationDuration: 0,
+                ),
             ],
           ),
         ),
@@ -714,6 +1153,18 @@ class _StackedChart<T> extends StatelessWidget {
             for (final b in bands)
               _LegendSwatch(color: b.color, label: b.label),
             const _LegendSwatch(color: Ucs.text, label: 'Total', line: true),
+            if (avgLine != null)
+              const _LegendSwatch(
+                color: Ucs.text,
+                label: 'Average',
+                line: true,
+              ),
+            if (hasProjection)
+              const _LegendSwatch(
+                color: Ucs.elec,
+                label: 'Projected period',
+                line: true,
+              ),
           ],
         ),
       ],
@@ -722,18 +1173,22 @@ class _StackedChart<T> extends StatelessWidget {
 }
 
 // ============================================================
-// 2. BY CATEGORY (electric counter)
+// 2. BY CATEGORY
 // ============================================================
 
 class _CategorySection extends StatelessWidget {
   final CategoryReport? report;
   final String? error;
   final bool loading;
+  final bool byCost;
+  final ValueChanged<bool> onByCost;
 
   const _CategorySection({
     required this.report,
     required this.error,
     required this.loading,
+    required this.byCost,
+    required this.onByCost,
   });
 
   @override
@@ -752,19 +1207,31 @@ class _CategorySection extends StatelessWidget {
       body = Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(flex: 11, child: _CategoryTable(report: r)),
+          Expanded(flex: 13, child: _CategoryTable(report: r)),
           const SizedBox(width: 16),
-          Expanded(flex: 8, child: _CategoryPie(report: r)),
+          Expanded(
+            flex: 7,
+            child: _CategoryPie(report: r, byCost: byCost),
+          ),
         ],
       );
     }
 
+    final hasCost = r?.usd != null;
     return ElectricityCard(
       title: 'By category',
       subtitle: term == null
           ? 'electric counters'
-          : 'electric counters · data term $term'
+          : 'electric counters · $term'
                 '${r!.daysWithData < r.days ? ' · ${r.daysWithData}/${r.days} days with data' : ''}',
+      trailing: hasCost
+          ? SegmentToggle<bool>(
+              values: const [false, true],
+              selected: byCost,
+              labelOf: (v) => v ? 'Cost' : 'Energy',
+              onChanged: onByCost,
+            )
+          : null,
       expand: true,
       child: body,
     );
@@ -773,11 +1240,7 @@ class _CategorySection extends StatelessWidget {
   static String _dm(String ymd) {
     final d = DateTime.tryParse(ymd);
     if (d == null) return ymd;
-    const names = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-    ];
-    return '${names[d.month - 1]} ${d.day}';
+    return '${_monthNames[d.month - 1]} ${d.day}';
   }
 }
 
@@ -798,13 +1261,15 @@ class _CategoryTable extends StatelessWidget {
 
   const _CategoryTable({required this.report});
 
+  static const _flex = [17, 9, 14, 9, 13, 7];
+
   @override
   Widget build(BuildContext context) {
     final rows = [...report.categories]
       ..sort((a, b) => (b.kwh ?? 0).compareTo(a.kwh ?? 0));
     final hasCost = report.usd != null;
 
-    // Insight: hạng mục lớn nhất ngoài máy sản xuất (thường là điều hoà).
+    // Hạng mục lớn nhất ngoài máy sản xuất (thường là điều hoà).
     CategoryUsage? focus;
     for (final c in rows) {
       final slot = _slotOf(c);
@@ -817,50 +1282,90 @@ class _CategoryTable extends StatelessWidget {
 
     String k(double? usd) => usd == null ? '–' : _num(usd / 1000, 2);
 
+    // Dòng cao giãn theo chỗ trống (30–46): không còn khoảng trống giữa
+    // dòng cuối và Total; thấp quá thì danh sách cuộn.
+    return LayoutBuilder(
+      builder: (context, c) {
+        final rowH = ((c.maxHeight - 30 - 6 - 40) / (rows.length + 1)).clamp(
+          30.0,
+          46.0,
+        );
+        return _table(rows, focus, hasCost, k, rowH);
+      },
+    );
+  }
+
+  Widget _table(
+    List<CategoryUsage> rows,
+    CategoryUsage? focus,
+    bool hasCost,
+    String Function(double?) k,
+    double rowH,
+  ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _TableHead(
+        _Head(
           cells: const [
-            'Category',
-            'Share %',
-            'Ave/day kWh',
-            'Ave/day K\$',
-            'Cost %',
+            'CATEGORY',
+            'KWH / DAY',
+            'SHARE',
+            'K\$ / DAY',
+            'COST SHARE',
+            'METERS',
           ],
+          flex: _flex,
         ),
-        for (final c in rows)
-          _TableRow(
-            color: purposeColor(_slotOf(c)),
-            highlight: identical(c, focus),
-            bar: (c.sharePct ?? 0) / 100,
-            cells: [
-              c.name,
-              fmtPct(c.sharePct),
-              fmtKwh(c.avgDayKwh),
-              hasCost ? k(c.avgDayUsd) : '–',
-              hasCost ? fmtPct(c.usdSharePct) : '–',
+        Expanded(
+          child: ListView(
+            padding: EdgeInsets.zero,
+            children: [
+              for (final c in rows)
+                _Row(
+                  flex: _flex,
+                  height: rowH,
+                  highlight: identical(c, focus),
+                  lead: _lead(PurposeIcon(slot: _slotOf(c), size: 22), c.name),
+                  cells: [
+                    _numCell(fmtKwh(c.avgDayKwh)),
+                    _ShareCell(
+                      pct: c.sharePct,
+                      color: purposeColor(_slotOf(c)),
+                    ),
+                    _numCell(hasCost ? k(c.avgDayUsd) : '–'),
+                    hasCost
+                        ? _ShareCell(
+                            pct: c.usdSharePct,
+                            color: Ucs.elec.withValues(alpha: .8),
+                          )
+                        : _numCell('–'),
+                    _numCell(
+                      c.meters > 0 ? '${c.meters}' : '–',
+                      color: Ucs.muted,
+                    ),
+                  ],
+                ),
             ],
           ),
-        _TableRow(
+        ),
+        _Row(
+          flex: _flex,
+          height: rowH,
           total: true,
+          lead: _lead(null, 'Total', total: true),
           cells: [
-            'Total',
-            '100%',
-            fmtKwh(report.avgDayKwh),
-            hasCost ? k(report.avgDayUsd) : '–',
-            hasCost ? '100%' : '–',
+            _numCell(fmtKwh(report.avgDayKwh), total: true),
+            _numCell('100%', total: true),
+            _numCell(hasCost ? k(report.avgDayUsd) : '–', total: true),
+            _numCell(hasCost ? '100%' : '–', total: true),
+            _numCell(
+              '${report.categories.fold(0, (a, c) => a + c.meters)}',
+              total: true,
+              color: Ucs.muted,
+            ),
           ],
         ),
-        const Spacer(),
-        if (report.priceMissing)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: Text(
-              'Some hours have no tariff: K\$ covers the priced hours only.',
-              style: Ucs.t11(color: Ucs.muted),
-            ),
-          ),
+        const SizedBox(height: 6),
         if (!report.configured)
           const _Insight(
             color: Ucs.muted,
@@ -872,9 +1377,11 @@ class _CategoryTable extends StatelessWidget {
           _Insight(
             color: purposeColor(_slotOf(focus)),
             text:
-                '${focus.name} takes ${fmtPct(focus.sharePct)} of grid '
-                'consumption (≈${fmtKwh(focus.avgDayKwh)} kWh/day) – '
-                'the biggest share outside machining.',
+                '${focus.name} takes ${fmtPct(focus.sharePct)} of grid energy '
+                '(≈${fmtKwh(focus.avgDayKwh)} kWh/day'
+                '${hasCost ? ', ${k(focus.avgDayUsd)} K\$/day' : ''}) – '
+                'the biggest share outside machining.'
+                '${report.priceMissing ? ' Some hours have no tariff: K\$ covers priced hours only.' : ''}',
           ),
       ],
     );
@@ -883,21 +1390,23 @@ class _CategoryTable extends StatelessWidget {
 
 class _CategoryPie extends StatelessWidget {
   final CategoryReport report;
+  final bool byCost;
 
-  const _CategoryPie({required this.report});
+  const _CategoryPie({required this.report, required this.byCost});
+
+  double? _value(CategoryUsage c) => byCost ? c.usdSharePct : c.sharePct;
 
   @override
   Widget build(BuildContext context) {
     final data = [
       for (final c in report.categories)
-        if ((c.kwh ?? 0) > 0) c,
+        if ((_value(c) ?? 0) > 0) c,
     ];
     if (data.isEmpty) {
       return Center(
         child: Text('No data', style: Ucs.t13(color: Ucs.muted)),
       );
     }
-    final hasCost = report.avgDayUsd != null;
     return Stack(
       alignment: Alignment.center,
       children: [
@@ -913,18 +1422,17 @@ class _CategoryPie extends StatelessWidget {
             DoughnutSeries<CategoryUsage, String>(
               dataSource: data,
               xValueMapper: (c, _) => c.name,
-              yValueMapper: (c, _) => c.sharePct ?? 0,
+              yValueMapper: (c, _) => _value(c) ?? 0,
               pointColorMapper: (c, _) => purposeColor(_slotOf(c)),
               innerRadius: '64%',
-              radius: '78%',
+              radius: '74%',
               strokeColor: Ucs.surface,
               strokeWidth: 2,
-              cornerStyle: CornerStyle.bothFlat,
               animationDuration: 0,
               // Lát < 2% không ghi nhãn (tránh chồng chữ), xem ở bảng.
-              dataLabelMapper: (c, _) => (c.sharePct ?? 0) < 2
+              dataLabelMapper: (c, _) => (_value(c) ?? 0) < 2
                   ? ''
-                  : '${_shortName(c)}  ${fmtPct(c.sharePct)}',
+                  : '${_shortName(c)}  ${fmtPct(_value(c))}',
               dataLabelSettings: DataLabelSettings(
                 isVisible: true,
                 labelPosition: ChartDataLabelPosition.outside,
@@ -943,20 +1451,18 @@ class _CategoryPie extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text('AVE / DAY', style: electricityCaps()),
+              Text(
+                byCost ? 'COST / DAY' : 'ENERGY / DAY',
+                style: electricityCaps(),
+              ),
               const SizedBox(height: 4),
               Text(
-                fmtKwh(report.avgDayKwh),
-                style: Ucs.t18().copyWith(fontSize: 24),
+                byCost
+                    ? _num((report.avgDayUsd ?? 0) / 1000, 2)
+                    : fmtKwh(report.avgDayKwh),
+                style: Ucs.t24(color: byCost ? Ucs.elec : Ucs.text),
               ),
-              Text('kWh', style: Ucs.t11(color: Ucs.muted)),
-              if (hasCost) ...[
-                const SizedBox(height: 6),
-                Text(
-                  '${_num((report.avgDayUsd ?? 0) / 1000, 2)} K\$',
-                  style: Ucs.t13(color: Ucs.moneyDark, w: FontWeight.w700),
-                ),
-              ],
+              Text(byCost ? 'K\$' : 'kWh', style: Ucs.t11(color: Ucs.muted)),
             ],
           ),
         ),
@@ -978,9 +1484,23 @@ class _CategoryPie extends StatelessWidget {
 // SHARED PIECES
 // ============================================================
 
-String _num(double? v, int decimals) => _formatValueOrDash(v, decimals);
+const List<String> _monthNames = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+];
 
-String _formatValueOrDash(double? v, int decimals) {
+/// `2026-12` -> `Dec-26`.
+String _monthShort(String? key, String fallback) {
+  final m = parseBillMonth(key);
+  if (m == null) return fallback;
+  return "${_monthNames[m.month - 1]}-${(m.year % 100).toString().padLeft(2, '0')}";
+}
+
+/// K$ / MWh = $ / kWh.
+double? _rate(double? kusd, double? mwh) =>
+    kusd == null || mwh == null || mwh <= 0 ? null : kusd / mwh;
+
+String _num(double? v, int decimals) {
   if (v == null || !v.isFinite) return '–';
   final fixed = v.toStringAsFixed(decimals);
   final parts = fixed.split('.');
@@ -989,170 +1509,6 @@ String _formatValueOrDash(double? v, int decimals) {
     (m) => '${m[1]},',
   );
   return parts.length > 1 ? '$intPart.${parts[1]}' : intPart;
-}
-
-const List<int> _flex = [16, 9, 10, 9, 9];
-
-class _TableHead extends StatelessWidget {
-  final List<String> cells;
-
-  /// (cột bắt đầu, số cột, nhãn) cho hàng nhóm phía trên.
-  final List<(int, int, String)> groups;
-
-  const _TableHead({required this.cells, this.groups = const []});
-
-  @override
-  Widget build(BuildContext context) {
-    Widget row(List<Widget> children) => Row(children: children);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (groups.isNotEmpty)
-          row([
-            Expanded(flex: _flex[0], child: const SizedBox()),
-            for (final (start, span, label) in groups)
-              Expanded(
-                flex: [
-                  for (var i = start; i < start + span; i++) _flex[i],
-                ].fold(0, (a, b) => a + b),
-                child: Container(
-                  margin: const EdgeInsets.symmetric(horizontal: 4),
-                  padding: const EdgeInsets.only(bottom: 3),
-                  decoration: const BoxDecoration(
-                    border: Border(bottom: BorderSide(color: Ucs.border)),
-                  ),
-                  child: Text(
-                    label,
-                    textAlign: TextAlign.center,
-                    style: electricityCaps(),
-                  ),
-                ),
-              ),
-          ]),
-        Container(
-          padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
-          decoration: BoxDecoration(
-            color: ElectricityColors.track,
-            borderRadius: BorderRadius.circular(6),
-          ),
-          child: row([
-            for (var i = 0; i < cells.length; i++)
-              Expanded(
-                flex: _flex[i],
-                child: Text(
-                  cells[i].toUpperCase(),
-                  textAlign: i == 0 ? TextAlign.left : TextAlign.right,
-                  style: electricityCaps(),
-                ),
-              ),
-          ]),
-        ),
-      ],
-    );
-  }
-}
-
-class _TableRow extends StatelessWidget {
-  final List<String> cells;
-  final Color? color;
-  final bool highlight;
-  final bool total;
-
-  /// 0..1: thanh tỷ trọng mảnh dưới tên (màu [color]).
-  final double? bar;
-
-  const _TableRow({
-    required this.cells,
-    this.color,
-    this.highlight = false,
-    this.total = false,
-    this.bar,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final style = total
-        ? Ucs.t13(w: FontWeight.w800).copyWith(fontSize: 14)
-        : Ucs.t13(w: FontWeight.w600).copyWith(fontSize: 14);
-
-    return Container(
-      height: bar == null ? 34 : 40,
-      padding: const EdgeInsets.symmetric(horizontal: 10),
-      decoration: BoxDecoration(
-        color: highlight ? Ucs.elec.withValues(alpha: .07) : null,
-        border: Border(
-          left: BorderSide(
-            color: highlight ? Ucs.elec : Colors.transparent,
-            width: 2,
-          ),
-          top: total ? const BorderSide(color: Ucs.border) : BorderSide.none,
-          bottom: total
-              ? BorderSide.none
-              : BorderSide(color: Ucs.border.withValues(alpha: .5)),
-        ),
-      ),
-      child: Row(
-        children: [
-          for (var i = 0; i < cells.length; i++)
-            Expanded(
-              flex: _flex[i],
-              child: i == 0
-                  ? Row(
-                      children: [
-                        if (color != null) ...[
-                          Container(
-                            width: 8,
-                            height: 8,
-                            decoration: BoxDecoration(
-                              color: color,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                        ],
-                        Expanded(
-                          child: bar == null
-                              ? Text(
-                                  cells[i],
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: style,
-                                )
-                              : Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      cells[i],
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: style,
-                                    ),
-                                    const SizedBox(height: 4),
-                                    _ThinBar(
-                                      fraction: bar!,
-                                      color: color ?? Ucs.muted,
-                                    ),
-                                  ],
-                                ),
-                        ),
-                        const SizedBox(width: 12),
-                      ],
-                    )
-                  : Text(
-                      cells[i],
-                      textAlign: TextAlign.right,
-                      maxLines: 1,
-                      style: style.copyWith(
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-            ),
-        ],
-      ),
-    );
-  }
 }
 
 class _Insight extends StatelessWidget {
@@ -1164,20 +1520,21 @@ class _Insight extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+      padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
       decoration: BoxDecoration(
         color: color.withValues(alpha: .06),
-        borderRadius: BorderRadius.circular(6),
         border: Border(left: BorderSide(color: color, width: 3)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.lightbulb_outline_rounded, size: 16, color: color),
+          Icon(Icons.lightbulb_outline_rounded, size: 15, color: color),
           const SizedBox(width: 8),
           Expanded(
             child: Text.rich(
               TextSpan(children: emphasizeNumbers(text, size: 12.5)),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
             ),
           ),
         ],
@@ -1213,112 +1570,6 @@ class _LegendSwatch extends StatelessWidget {
         const SizedBox(width: 5),
         Text(label, style: Ucs.t11(color: Ucs.muted)),
       ],
-    );
-  }
-}
-
-class _ThinBar extends StatelessWidget {
-  final double fraction;
-  final Color color;
-
-  const _ThinBar({required this.fraction, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 3,
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: .06),
-        borderRadius: BorderRadius.circular(2),
-      ),
-      alignment: Alignment.centerLeft,
-      child: FractionallySizedBox(
-        widthFactor: fraction.clamp(0.0, 1.0),
-        child: Container(
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: .85),
-            borderRadius: BorderRadius.circular(2),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Hai thanh 100% chồng (MWh vs tiền) để thấy ngay khung giờ nào
-/// "đắt" hơn tỷ trọng điện của nó.
-class _ShareCompare extends StatelessWidget {
-  final List<(String, List<(_Band, double?)>)> rows;
-  final _Band? focus;
-
-  const _ShareCompare({required this.rows, this.focus});
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text('SHARE · CONSUMPTION VS AMOUNT', style: electricityCaps()),
-          const SizedBox(height: 10),
-          for (final (label, parts) in rows) ...[
-            Row(
-              children: [
-                SizedBox(
-                  width: 92,
-                  child: Text(label, style: Ucs.t13(color: Ucs.muted)),
-                ),
-                Expanded(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(5),
-                    child: SizedBox(
-                      height: 26,
-                      child: Row(
-                        children: [
-                          for (final (band, pct) in parts)
-                            if ((pct ?? 0) > 0)
-                              Expanded(
-                                flex: ((pct ?? 0) * 10).round().clamp(1, 1000),
-                                child: Container(
-                                  margin: const EdgeInsets.only(right: 1),
-                                  color: band.color.withValues(
-                                    alpha: focus == null || band == focus
-                                        ? .9
-                                        : .55,
-                                  ),
-                                  alignment: Alignment.center,
-                                  child: (pct ?? 0) < 8
-                                      ? null
-                                      : Text(
-                                          fmtPct(pct),
-                                          maxLines: 1,
-                                          style: Ucs.t11(
-                                            color: Colors.white,
-                                            w: FontWeight.w700,
-                                          ),
-                                        ),
-                                ),
-                              ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-          ],
-          const SizedBox(height: 2),
-          Wrap(
-            spacing: 14,
-            children: [
-              for (final b in _Band.grid)
-                _LegendSwatch(color: b.color, label: b.label),
-            ],
-          ),
-        ],
-      ),
     );
   }
 }

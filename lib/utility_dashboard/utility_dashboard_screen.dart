@@ -37,7 +37,6 @@ import 'package:provider/provider.dart';
 import '../utility_api/api_config.dart';
 import '../utility_api/dio_client.dart';
 import 'utility_dashboard_fac_details/api/utility_facade_service.dart';
-import 'monitoring/electric_report/electric_report_screen.dart';
 import 'monitoring/electric_consumption/api/electric_consumption_api.dart';
 import 'monitoring/electric_consumption/controller/electric_consumption_controller.dart';
 import 'monitoring/electric_consumption/electric_consumption_screen.dart';
@@ -798,7 +797,6 @@ class _UtilityDashboardScreenState extends State<UtilityDashboardScreen>
           electricConsumption: ElectricConsumptionScreen(
             controller: electricConsumptionController,
           ),
-          electricReport: const ElectricReportScreen(),
           waterCheckBuilder: (subTabs) => WaterCheckScreen(
             controller: waterCheckController,
             onOpenInCharts: _openInCharts,
