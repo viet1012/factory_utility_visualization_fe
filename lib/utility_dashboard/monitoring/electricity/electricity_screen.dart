@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../utility_dashboard_overview/main_layout/ucs_tokens.dart';
@@ -151,12 +153,13 @@ class ElectricityScreen extends StatelessWidget {
                 flex: 70,
                 child: column(
                   _leftMinHeight,
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                  // Bảng purpose cao theo nội dung (mở chi tiết thì tự cuộn
+                  // bên trong), Hourly profile lấp phần còn lại.
+                  CustomMultiChildLayout(
+                    delegate: _PurposeHourlyLayout(),
                     children: [
-                      // Bảng purpose cao theo nội dung (mở chi tiết thì tự
-                      // cuộn bên trong), Hourly profile ngay dưới.
-                      Flexible(
+                      LayoutId(
+                        id: _Slot.purpose,
                         child: PurposeTableCard(
                           data: data,
                           period: controller.period,
@@ -164,8 +167,15 @@ class ElectricityScreen extends StatelessWidget {
                           expand: true,
                         ),
                       ),
-                      const SizedBox(height: _gap),
-                      HourlyUsageCard(data: data, period: controller.period),
+                      LayoutId(
+                        id: _Slot.hourly,
+                        child: HourlyUsageCard(
+                          data: data,
+                          period: controller.period,
+                          onOpenMeter: onOpenMeter,
+                          expand: true,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -209,7 +219,11 @@ class ElectricityScreen extends StatelessWidget {
             onOpenMeter: onOpenMeter,
           ),
           const SizedBox(height: _gap),
-          HourlyUsageCard(data: data, period: controller.period),
+          HourlyUsageCard(
+            data: data,
+            period: controller.period,
+            onOpenMeter: onOpenMeter,
+          ),
           const SizedBox(height: _gap),
           TopMetersCard(data: data, onOpenMeter: onOpenMeter),
           const SizedBox(height: _gap),
@@ -220,13 +234,47 @@ class ElectricityScreen extends StatelessWidget {
 }
 
 // ============================================================
+// LEFT COLUMN LAYOUT
+// ============================================================
+
+enum _Slot { purpose, hourly }
+
+/// Bảng purpose cao theo nội dung (tối đa = phần còn lại sau khi chừa chỗ
+/// tối thiểu cho Hourly profile); Hourly profile lấp hết phần còn lại.
+class _PurposeHourlyLayout extends MultiChildLayoutDelegate {
+  @override
+  void performLayout(Size size) {
+    final w = size.width;
+    final maxPurpose = math.max(
+      0.0,
+      size.height - Ucs.gap - HourlyUsageCard.minHeight,
+    );
+    final purpose = layoutChild(
+      _Slot.purpose,
+      BoxConstraints(minWidth: w, maxWidth: w, maxHeight: maxPurpose),
+    );
+    positionChild(_Slot.purpose, Offset.zero);
+
+    final top = purpose.height + Ucs.gap;
+    layoutChild(
+      _Slot.hourly,
+      BoxConstraints.tight(Size(w, math.max(0.0, size.height - top))),
+    );
+    positionChild(_Slot.hourly, Offset(0, top));
+  }
+
+  @override
+  bool shouldRelayout(_PurposeHourlyLayout oldDelegate) => false;
+}
+
+// ============================================================
 // COLUMN MIN HEIGHTS
 // ============================================================
 
 /// Cột trái: Hourly profile cao cố định, bảng purpose co lại và tự cuộn bên
 /// trong -> màn hình thường vừa 1 trang, không cuộn. Chỉ màn quá thấp mới
 /// cuộn cả cột.
-const double _leftMinHeight = 160 + 300 + Ucs.gap;
+const double _leftMinHeight = 160 + HourlyUsageCard.minHeight + Ucs.gap;
 
 /// Cột phải: đủ chỗ vài dòng Top meters.
 const double _rightMinHeight = 240;

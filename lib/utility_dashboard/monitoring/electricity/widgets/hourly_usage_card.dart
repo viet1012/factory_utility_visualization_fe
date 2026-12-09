@@ -6,7 +6,8 @@ import '../../../utility_dashboard_overview/main_layout/ucs_tokens.dart';
 import '../model/power_usage.dart';
 import '../model/purpose_catalog.dart';
 import 'electricity_style.dart';
-import 'purpose_table_card.dart' show PurposeIcon;
+import 'hour_detail_dialog.dart';
+import 'purpose_table_card.dart' show OpenMeterCallback, PurposeIcon;
 
 /// "Hourly profile": bản đồ nhiệt kWh theo giờ trong ngày (0..23), mỗi dòng
 /// là một hạng mục. Ô càng đậm = giờ đó dùng càng nhiều (so trong chính dòng
@@ -18,23 +19,39 @@ class HourlyUsageCard extends StatelessWidget {
   final PowerUsageResponse data;
   final PowerPeriod period;
 
-  const HourlyUsageCard({super.key, required this.data, required this.period});
+  /// Bấm 1 box trong bảng chi tiết giờ -> mở chart của box.
+  final OpenMeterCallback? onOpenMeter;
+
+  /// true: lấp đầy chiều cao cha (bố cục 1 trang) - ô giãn cao theo chỗ
+  /// trống, tối đa [_maxCellHeight].
+  final bool expand;
+
+  const HourlyUsageCard({
+    super.key,
+    required this.data,
+    required this.period,
+    this.onOpenMeter,
+    this.expand = false,
+  });
+
+  /// Cao tối thiểu khi [expand] (tiêu đề + trục + 8 dòng + chú thích).
+  static const double minHeight = 300;
 
   @override
   Widget build(BuildContext context) {
     final hours = HourContext.of(data, period);
     final rows = _purposeRows(data);
     final total = rows.isEmpty ? null : _totalOf(rows);
-    final flags = [for (final r in rows) _detectUnusual(r.values, hours)];
-    final totalFlags = total == null
-        ? const <_Flag?>[]
+    final checks = [for (final r in rows) _detectUnusual(r.values, hours)];
+    final totalCheck = total == null
+        ? const _RowCheck.none()
         : _detectUnusual(total.values, hours);
 
     // Danh sách bất thường cho dòng tóm tắt (nặng nhất trước).
     final found = <(String, int, _Flag)>[
       for (final (i, r) in rows.indexed)
         for (var h = 0; h < 24; h++)
-          if (flags[i][h] case final f?) (r.label, h, f),
+          if (checks[i].flags[h] case final f?) (r.label, h, f),
     ]..sort((a, b) => b.$3.severity.compareTo(a.$3.severity));
 
     final subtitle = StringBuffer('kWh by hour · ')
@@ -43,11 +60,49 @@ class HourlyUsageCard extends StatelessWidget {
       subtitle.write(' · each cell = sum of ${hours.days} days');
     }
 
+    // Mọi dòng (hạng mục + Total) cùng 1 chiều cao ô.
+    Widget heatRows(double cellHeight) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final (i, r) in rows.indexed)
+          _HeatRow(
+            row: r,
+            hours: hours,
+            check: checks[i],
+            cellHeight: cellHeight,
+            onTap: (h) => _open(context, r, checks[i], hours, h),
+          ),
+        if (total != null)
+          _HeatRow(
+            row: total,
+            hours: hours,
+            total: true,
+            check: totalCheck,
+            cellHeight: cellHeight,
+            onTap: (h) => _open(context, total, totalCheck, hours, h),
+          ),
+      ],
+    );
+
     return ElectricityCard(
       title: 'Hourly profile',
       subtitle: subtitle.toString(),
       accent: _cellColor,
-      trailing: rows.isEmpty ? null : _UnusualBadge(count: found.length),
+      expand: expand && rows.isNotEmpty,
+      trailingMaxWidth: 760,
+      // Bất thường nằm ngay trên dòng tiêu đề (không tốn thêm 1 dòng).
+      trailing: rows.isEmpty
+          ? null
+          : found.isEmpty
+          ? const _UnusualBadge(count: 0)
+          : _UnusualStrip(
+              found: found,
+              onTap: (label, h) {
+                final i = rows.indexWhere((r) => r.label == label);
+                if (i >= 0) _open(context, rows[i], checks[i], hours, h);
+              },
+            ),
       child: rows.isEmpty
           ? Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
@@ -59,20 +114,29 @@ class HourlyUsageCard extends StatelessWidget {
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (found.isNotEmpty) ...[
-                  _UnusualStrip(found: found),
-                  const SizedBox(height: 6),
-                ],
                 _AxisRow(hours: hours),
-                for (final (i, r) in rows.indexed)
-                  _HeatRow(row: r, hours: hours, flags: flags[i]),
-                _HeatRow(
-                  row: total!,
-                  hours: hours,
-                  total: true,
-                  flags: totalFlags,
-                ),
-                const SizedBox(height: 8),
+                if (expand)
+                  Expanded(
+                    child: LayoutBuilder(
+                      builder: (context, c) {
+                        final n = rows.length + 1;
+                        final cell = (c.maxHeight / n - _rowChrome).clamp(
+                          _cellHeight,
+                          _maxCellHeight,
+                        );
+                        return ClipRect(
+                          child: OverflowBox(
+                            alignment: Alignment.topCenter,
+                            maxHeight: double.infinity,
+                            child: heatRows(cell),
+                          ),
+                        );
+                      },
+                    ),
+                  )
+                else
+                  heatRows(_cellHeight),
+                const SizedBox(height: 5),
                 _Legend(
                   hours: hours,
                   kinds: {for (final (_, _, f) in found) f.kind},
@@ -82,16 +146,78 @@ class HourlyUsageCard extends StatelessWidget {
     );
   }
 
+  /// Bấm 1 ô -> bảng "tại sao giờ này cao / thấp, do box nào".
+  void _open(
+    BuildContext context,
+    _RowData row,
+    _RowCheck check,
+    HourContext hours,
+    int h,
+  ) {
+    showHourDetail(
+      context,
+      rowLabel: row.label,
+      lead: row.lead,
+      hour: h,
+      hours: hours,
+      span: formatPlantSpan(data.from, data.to),
+      values: row.values,
+      usual: check.usual,
+      sources: row.sources,
+      sourceKind: row.sourceKind,
+      note: row.note,
+      onOpenMeter: onOpenMeter,
+    );
+  }
+
   static List<_RowData> _purposeRows(PowerUsageResponse data) => [
     for (final r in resolvePurposeRows(data.byPurpose))
       if (r.mapped && r.purpose!.hourOfDay.length == 24)
-        _RowData(
-          label: r.slot.label,
-          lead: PurposeIcon(slot: r.slot, size: 22),
-          color: _cellColor,
-          values: r.purpose!.hourOfDay,
-        ),
+        _purposeRow(r.slot, r.purpose!),
   ];
+
+  /// Nguồn của 1 hạng mục: từng box nếu BE có kWh theo giờ của meter,
+  /// không thì từng fac.
+  static _RowData _purposeRow(PurposeSlot slot, PowerPurposeUsage p) {
+    final meters = <HourSource>[
+      for (final pf in p.byFactory)
+        for (final m in pf.meters)
+          if (m.hourOfDay.length == 24)
+            HourSource(
+              label: m.label.isEmpty ? m.boxDeviceId : m.label,
+              detail: [
+                ElectricityColors.label(pf.facId),
+                ?m.costCenter,
+              ].join(' · '),
+              facId: pf.facId,
+              boxDeviceId: m.boxDeviceId,
+              values: m.hourOfDay,
+            ),
+    ];
+    final byBox = meters.isNotEmpty;
+    return _RowData(
+      label: slot.label,
+      lead: PurposeIcon(slot: slot, size: 22),
+      color: _cellColor,
+      values: p.hourOfDay,
+      sourceKind: byBox ? 'box' : 'factory',
+      note: byBox
+          ? null
+          : 'Per-box hours need the latest backend; showing factories.',
+      sources: byBox
+          ? meters
+          : [
+              for (final pf in p.byFactory)
+                if (pf.hourOfDay.length == 24)
+                  HourSource(
+                    label: ElectricityColors.label(pf.facId),
+                    detail: '${pf.meters.length} box(es)',
+                    facId: pf.facId,
+                    values: pf.hourOfDay,
+                  ),
+            ],
+    );
+  }
 
   static _RowData _totalOf(List<_RowData> rows) {
     final values = List<double>.filled(24, 0);
@@ -105,6 +231,10 @@ class HourlyUsageCard extends StatelessWidget {
       lead: const SizedBox(width: 22),
       color: Ucs.text,
       values: values,
+      sourceKind: 'purpose',
+      sources: [
+        for (final r in rows) HourSource(label: r.label, values: r.values),
+      ],
     );
   }
 }
@@ -120,10 +250,24 @@ const Color _cellColor = Ucs.elec; // màu điện
 
 const double _labelWidth = 190;
 
+/// Cột "USUAL": mức thường của dòng (mốc để so ô bất thường).
+const double _usualWidth = 58;
+
+const String _usualTip =
+    'Usual = the middle value of this row\'s hours so far '
+    '(half the hours are above, half below).\n'
+    '▲ cell is ≥25% above it, ▼ cell is ≥50% below it.';
+
 /// Nền cột giờ đêm (khung thấp điểm).
 final Color _nightTint = _lowMark.withValues(alpha: .08);
 
-const double _cellHeight = 26;
+const double _cellHeight = 21;
+
+/// Ô giãn tối đa khi card lấp đầy chiều cao (tránh ô quá to trên TV).
+const double _maxCellHeight = 34;
+
+/// Phần cao ngoài ô của 1 dòng: đệm trên/dưới (2 + 1) + vạch cao điểm (2 + 2).
+const double _rowChrome = 7;
 
 /// Khung giá từng giờ, giờ hiện tại (ngày đang chạy), số ngày của kỳ.
 class HourContext {
@@ -177,11 +321,19 @@ class _RowData {
   final Color color;
   final List<double?> values;
 
+  /// Nguồn góp vào dòng (box / fac / hạng mục) cho bảng chi tiết giờ.
+  final List<HourSource> sources;
+  final String sourceKind;
+  final String? note;
+
   const _RowData({
     required this.label,
     required this.lead,
     required this.color,
     required this.values,
+    required this.sources,
+    required this.sourceKind,
+    this.note,
   });
 }
 
@@ -203,7 +355,7 @@ class _AxisRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final tick = Ucs.t11(color: Ucs.muted, w: FontWeight.w600);
     return Container(
-      padding: const EdgeInsets.fromLTRB(10, 7, 10, 5),
+      padding: const EdgeInsets.fromLTRB(10, 4, 10, 3),
       decoration: BoxDecoration(
         color: Ucs.bg,
         borderRadius: BorderRadius.circular(Ucs.radiusControl),
@@ -213,6 +365,23 @@ class _AxisRow extends StatelessWidget {
           SizedBox(
             width: _labelWidth,
             child: Text('HOUR', style: electricityCaps()),
+          ),
+          SizedBox(
+            width: _usualWidth,
+            child: Tooltip(
+              message: _usualTip,
+              child: Row(
+                children: [
+                  Text('USUAL', style: electricityCaps()),
+                  const SizedBox(width: 3),
+                  const Icon(
+                    Icons.info_outline_rounded,
+                    size: 11,
+                    color: Ucs.muted,
+                  ),
+                ],
+              ),
+            ),
           ),
           for (var h = 0; h < 24; h++)
             Expanded(
@@ -254,12 +423,16 @@ class _HeatRow extends StatelessWidget {
   final _RowData row;
   final HourContext hours;
   final bool total;
-  final List<_Flag?> flags;
+  final _RowCheck check;
+  final ValueChanged<int> onTap;
+  final double cellHeight;
 
   const _HeatRow({
     required this.row,
     required this.hours,
-    required this.flags,
+    required this.check,
+    required this.onTap,
+    required this.cellHeight,
     this.total = false,
   });
 
@@ -304,11 +477,27 @@ class _HeatRow extends StatelessWidget {
               ],
             ),
           ),
+          SizedBox(
+            width: _usualWidth,
+            child: Tooltip(
+              message: check.usual == null
+                  ? 'Not enough hours yet to know the usual level'
+                  : '${row.label}: usual ${fmtKwh(check.usual!)} kWh per hour'
+                        '\n$_usualTip',
+              child: Text(
+                check.usual == null ? '–' : _compact(check.usual!),
+                style: Ucs.t13(
+                  color: Ucs.muted,
+                  w: total ? FontWeight.w800 : FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
           for (var h = 0; h < 24; h++)
             Expanded(
               child: Container(
                 color: hours.isNight(h) ? _nightTint : null,
-                padding: const EdgeInsets.fromLTRB(0, 3, 2, 3),
+                padding: const EdgeInsets.fromLTRB(0, 2, 2, 1),
                 child: _Cell(
                   value: row.values[h],
                   max: max,
@@ -317,7 +506,9 @@ class _HeatRow extends StatelessWidget {
                   hours: hours,
                   busiest: h == busiest,
                   rowLabel: row.label,
-                  flag: h < flags.length ? flags[h] : null,
+                  flag: h < check.flags.length ? check.flags[h] : null,
+                  onTap: () => onTap(h),
+                  height: cellHeight,
                 ),
               ),
             ),
@@ -336,8 +527,11 @@ class _Cell extends StatelessWidget {
   final bool busiest;
   final String rowLabel;
   final _Flag? flag;
+  final VoidCallback onTap;
+  final double height;
 
   const _Cell({
+    required this.height,
     required this.value,
     required this.max,
     required this.color,
@@ -345,6 +539,7 @@ class _Cell extends StatelessWidget {
     required this.hours,
     required this.busiest,
     required this.rowLabel,
+    required this.onTap,
     this.flag,
   });
 
@@ -367,77 +562,81 @@ class _Cell extends StatelessWidget {
                           '(≈${fmtKwh(v / hours.days)} kWh/day)' : ''}',
             if (flag case final f?) '${f.kind.icon} ${f.reason}',
             if (busiest) 'Busiest hour of this row',
+            'Click to see why (which box)',
           ].join('\n');
+
+    final cell = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          height: height,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            // Bất thường: màu đặc của loại; còn lại: nhiệt nhạt (lùi về
+            // sau) để ô bất thường nổi lên ngay.
+            color: empty
+                ? ElectricityColors.track
+                : flag != null
+                ? flag.kind.color
+                : color.withValues(alpha: .06 + .40 * f),
+            borderRadius: BorderRadius.circular(3),
+            border: flag != null
+                ? Border.all(color: Ucs.text, width: 1.5)
+                : null,
+            boxShadow: flag == null
+                ? null
+                : [
+                    BoxShadow(
+                      color: flag.kind.color.withValues(alpha: .55),
+                      blurRadius: 8,
+                    ),
+                  ],
+          ),
+          child: empty
+              ? null
+              : LayoutBuilder(
+                  builder: (context, c) => c.maxWidth < 22
+                      ? const SizedBox.shrink()
+                      : FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 2),
+                            child: Text(
+                              flag == null
+                                  ? _compact(v)
+                                  : '${flag.kind.icon}${_compact(v)}',
+                              style: Ucs.t11(
+                                color: flag != null
+                                    ? Ucs.bg
+                                    : Ucs.text.withValues(alpha: .6 + .35 * f),
+                                w: flag != null
+                                    ? FontWeight.w800
+                                    : FontWeight.w600,
+                              ).copyWith(fontSize: 12),
+                            ),
+                          ),
+                        ),
+                ),
+        ),
+        const SizedBox(height: 2),
+        Container(
+          height: 2,
+          color: hours.isPeak(hour)
+              ? _peakMark.withValues(alpha: future ? .3 : .9)
+              : Colors.transparent,
+        ),
+      ],
+    );
 
     return Tooltip(
       message: tip,
       waitDuration: const Duration(milliseconds: 150),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            height: _cellHeight,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              // Bất thường: màu đặc của loại; còn lại: nhiệt nhạt (lùi về
-              // sau) để ô bất thường nổi lên ngay.
-              color: empty
-                  ? ElectricityColors.track
-                  : flag != null
-                  ? flag.kind.color
-                  : color.withValues(alpha: .06 + .40 * f),
-              borderRadius: BorderRadius.circular(3),
-              border: flag != null
-                  ? Border.all(color: Ucs.text, width: 1.5)
-                  : null,
-              boxShadow: flag == null
-                  ? null
-                  : [
-                      BoxShadow(
-                        color: flag.kind.color.withValues(alpha: .55),
-                        blurRadius: 8,
-                      ),
-                    ],
+      child: future
+          ? cell
+          : MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: GestureDetector(onTap: onTap, child: cell),
             ),
-            child: empty
-                ? null
-                : LayoutBuilder(
-                    builder: (context, c) => c.maxWidth < 22
-                        ? const SizedBox.shrink()
-                        : FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 2,
-                              ),
-                              child: Text(
-                                flag == null
-                                    ? _compact(v)
-                                    : '${flag.kind.icon}${_compact(v)}',
-                                style: Ucs.t11(
-                                  color: flag != null
-                                      ? Ucs.bg
-                                      : Ucs.text.withValues(
-                                          alpha: .6 + .35 * f,
-                                        ),
-                                  w: flag != null
-                                      ? FontWeight.w800
-                                      : FontWeight.w600,
-                                ).copyWith(fontSize: 12),
-                              ),
-                            ),
-                          ),
-                  ),
-          ),
-          const SizedBox(height: 2),
-          Container(
-            height: 2,
-            color: hours.isPeak(hour)
-                ? _peakMark.withValues(alpha: future ? .3 : .9)
-                : Colors.transparent,
-          ),
-        ],
-      ),
     );
   }
 }
@@ -536,13 +735,17 @@ class _Legend extends StatelessWidget {
 
 enum _FlagKind {
   /// Giờ cao điểm dùng nhiều hơn giờ thường -> tốn tiền.
-  peak('⚡', 'high-peak above normal hours', ElectricityColors.highPeak),
+  peak(
+    '⚡',
+    'high-peak hour ≥10% above normal hours (costs more)',
+    ElectricityColors.highPeak,
+  ),
 
-  /// Cao vọt so với giờ điển hình của chính dòng đó.
-  spike('▲', 'spike vs typical hour', Ucs.warn),
+  /// Cao vọt so với mức thường của chính dòng đó.
+  spike('▲', '≥25% above usual', Ucs.warn),
 
-  /// Tụt mạnh: máy dừng / thiếu dữ liệu?
-  drop('▼', 'drop vs typical hour', Ucs.water);
+  /// Tụt sâu: máy dừng / thiếu dữ liệu?
+  drop('▼', '≥50% below usual (stopped?)', Ucs.water);
 
   const _FlagKind(this.icon, this.legend, this.color);
 
@@ -554,18 +757,50 @@ enum _FlagKind {
 class _Flag {
   final _FlagKind kind;
 
-  /// % lệch so với mốc (dùng sắp xếp và hiển thị).
-  final double pct;
-  final String reason;
+  /// kWh của giờ đó và mốc đem so (usual, hoặc TB giờ thường với ⚡).
+  final double value;
+  final double base;
 
-  const _Flag(this.kind, this.pct, this.reason);
+  const _Flag(this.kind, this.value, this.base);
+
+  /// % lệch so với mốc.
+  double get pct => (value - base) / base * 100;
+
+  /// Tên mốc so sánh.
+  String get baseLabel => kind == _FlagKind.peak ? 'normal-hour avg' : 'usual';
+
+  String get reason => switch (kind) {
+    _FlagKind.peak =>
+      'High-peak hour: ${fmtKwh(value)} kWh vs normal-hour avg '
+          '${fmtKwh(base)} kWh (${fmtSignedPct(pct)}) – costs more',
+    _FlagKind.spike =>
+      '${fmtKwh(value)} kWh vs usual ${fmtKwh(base)} kWh '
+          '(${fmtSignedPct(pct)})',
+    _FlagKind.drop =>
+      '${fmtKwh(value)} kWh vs usual ${fmtKwh(base)} kWh '
+          '(${fmtSignedPct(pct)}) – stopped or missing data?',
+  };
 
   /// Cao điểm & tăng vọt xếp trước tụt.
   double get severity => pct.abs() + (kind == _FlagKind.drop ? 0 : 100);
 }
 
-/// Lệch tối thiểu so với giờ điển hình (median của dòng).
+/// Kết quả kiểm tra một dòng: mức thường + cờ từng giờ.
+class _RowCheck {
+  /// Mức thường (trung vị các giờ đã có số); null = chưa đủ giờ.
+  final double? usual;
+  final List<_Flag?> flags;
+
+  const _RowCheck(this.usual, this.flags);
+
+  const _RowCheck.none() : usual = null, flags = const [];
+}
+
+/// Cao hơn mức thường bao nhiêu % thì báo ▲.
 const double _spikePct = 25;
+
+/// Thấp hơn mức thường bao nhiêu % thì báo ▼ (chỉ báo tụt sâu).
+const double _dropPct = 50;
 
 /// Giờ cao điểm vượt trung bình giờ thường bao nhiêu % thì báo.
 const double _peakPct = 10;
@@ -574,7 +809,7 @@ const double _peakPct = 10;
 const double _minKwhPerDay = 15;
 
 /// Đánh dấu giờ bất thường của một dòng (chỉ giờ đã có số).
-List<_Flag?> _detectUnusual(List<double?> values, HourContext hours) {
+_RowCheck _detectUnusual(List<double?> values, HourContext hours) {
   final out = List<_Flag?>.filled(24, null);
   final seen = <double>[];
   final normal = <double>[];
@@ -584,7 +819,7 @@ List<_Flag?> _detectUnusual(List<double?> values, HourContext hours) {
     seen.add(v);
     if (hours.bandOf(h) == 'NORMAL') normal.add(v);
   }
-  if (seen.length < 6) return out;
+  if (seen.length < 6) return _RowCheck(null, out);
 
   final sorted = [...seen]..sort();
   final mid = sorted.length ~/ 2;
@@ -603,33 +838,18 @@ List<_Flag?> _detectUnusual(List<double?> values, HourContext hours) {
     final abs = (v - median).abs();
 
     if (dev >= _spikePct && abs >= minAbs) {
-      out[h] = _Flag(
-        _FlagKind.spike,
-        dev,
-        '${fmtSignedPct(dev)} vs typical hour (${fmtKwh(median)} kWh)',
-      );
+      out[h] = _Flag(_FlagKind.spike, v, median);
     } else if (hours.isPeak(h) &&
         normalAvg != null &&
         normalAvg > 0 &&
         (v - normalAvg) / normalAvg * 100 >= _peakPct &&
         (v - normalAvg) >= minAbs) {
-      final d = (v - normalAvg) / normalAvg * 100;
-      out[h] = _Flag(
-        _FlagKind.peak,
-        d,
-        'High-peak hour ${fmtSignedPct(d)} vs normal-hour average '
-        '(${fmtKwh(normalAvg)} kWh) – costs more',
-      );
-    } else if (dev <= -_spikePct && abs >= minAbs) {
-      out[h] = _Flag(
-        _FlagKind.drop,
-        dev,
-        '${fmtSignedPct(dev)} vs typical hour (${fmtKwh(median)} kWh) – '
-        'stopped or missing data?',
-      );
+      out[h] = _Flag(_FlagKind.peak, v, normalAvg);
+    } else if (dev <= -_dropPct && abs >= minAbs) {
+      out[h] = _Flag(_FlagKind.drop, v, median);
     }
   }
-  return out;
+  return _RowCheck(median, out);
 }
 
 /// Badge tiêu đề: `⚠ 3 unusual hours` / `✓ No unusual hours`.
@@ -673,10 +893,12 @@ class _UnusualBadge extends StatelessWidget {
 /// Dòng tóm tắt: mỗi bất thường một chip `▲ Heat furnace 16:00 +45%`.
 class _UnusualStrip extends StatelessWidget {
   final List<(String, int, _Flag)> found;
+  final void Function(String label, int hour) onTap;
 
-  const _UnusualStrip({required this.found});
+  const _UnusualStrip({required this.found, required this.onTap});
 
-  static const int _max = 5;
+  /// Nằm trên dòng tiêu đề -> tối đa 2 chip, còn lại `+N more`.
+  static const int _max = 2;
 
   @override
   Widget build(BuildContext context) {
@@ -685,16 +907,20 @@ class _UnusualStrip extends StatelessWidget {
     return SizedBox(
       height: 24,
       child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Expanded(
-            child: ClipRect(
-              child: Wrap(
-                spacing: 6,
-                clipBehavior: Clip.hardEdge,
-                children: [
-                  for (final (label, h, f) in shown)
-                    Tooltip(
-                      message: '$label · ${_hh(h)}\n${f.reason}',
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final (i, (label, h, f)) in shown.indexed)
+                Padding(
+                  padding: EdgeInsets.only(left: i == 0 ? 0 : 6),
+                  child: Tooltip(
+                    message:
+                        '$label · ${_hh(h)}\n${f.reason}\n'
+                        'Click to see which box',
+                    child: InkWell(
+                      onTap: () => onTap(label, h),
                       child: Container(
                         height: 24,
                         padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -724,21 +950,43 @@ class _UnusualStrip extends StatelessWidget {
                             ),
                             const SizedBox(width: 6),
                             Text(
+                              _compact(f.value),
+                              style: Ucs.t11(
+                                color: Ucs.text,
+                                w: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              'vs ${f.baseLabel} ${_compact(f.base)}',
+                              style: Ucs.t11(color: Ucs.muted),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
                               fmtSignedPct(f.pct),
                               style: Ucs.t11(
                                 color: f.kind.color,
                                 w: FontWeight.w800,
                               ),
                             ),
+                            const SizedBox(width: 6),
+                            Icon(
+                              Icons.chevron_right_rounded,
+                              size: 14,
+                              color: f.kind.color,
+                            ),
                           ],
                         ),
                       ),
                     ),
-                ],
-              ),
-            ),
+                  ),
+                ),
+            ],
           ),
-          if (more > 0) Text('+$more more', style: Ucs.t11(color: Ucs.muted)),
+          if (more > 0) ...[
+            const SizedBox(width: 8),
+            Text('+$more more', style: Ucs.t11(color: Ucs.muted)),
+          ],
         ],
       ),
     );

@@ -134,6 +134,9 @@ class PowerPurposeMeter {
   final double? prevKwh;
   final double? changePct;
 
+  /// kWh kỳ này theo giờ trong ngày 0..23 của meter này (BE mới; rỗng nếu BE cũ).
+  final List<double?> hourOfDay;
+
   const PowerPurposeMeter({
     required this.boxDeviceId,
     required this.label,
@@ -141,6 +144,7 @@ class PowerPurposeMeter {
     this.kwh,
     this.prevKwh,
     this.changePct,
+    this.hourOfDay = const [],
   });
 
   factory PowerPurposeMeter.fromJson(Map<String, dynamic> json) {
@@ -152,6 +156,7 @@ class PowerPurposeMeter {
       kwh: jsonDouble(json['kwh']),
       prevKwh: jsonDouble(json['prevKwh']),
       changePct: jsonDouble(json['changePct']),
+      hourOfDay: _doubles(json['hourOfDay']),
     );
   }
 }
