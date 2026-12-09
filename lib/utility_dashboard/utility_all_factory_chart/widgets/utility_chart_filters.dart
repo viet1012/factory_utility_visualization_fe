@@ -12,6 +12,12 @@ class UtilityChartFilters extends StatelessWidget {
   final List<String> boxIdTabs;
   final List<String> boxDeviceTabs;
 
+  /// Nhom signal canh hang DEVICE: (nhan ngan, ten day du, so chart).
+  final List<SignalSegment> signalTabs;
+  final int selectedSignalIndex;
+  final ValueChanged<int> onSignalChanged;
+  final VoidCallback onAllSignalsSelected;
+
   final bool loadingScadas;
   final bool loadingBoxes;
 
@@ -44,6 +50,10 @@ class UtilityChartFilters extends StatelessWidget {
     required this.scadaTabs,
     required this.boxIdTabs,
     required this.boxDeviceTabs,
+    this.signalTabs = const [],
+    this.selectedSignalIndex = -1,
+    required this.onSignalChanged,
+    required this.onAllSignalsSelected,
     required this.loadingScadas,
     required this.loadingBoxes,
     required this.selectedCateIndex,
@@ -136,17 +146,42 @@ class UtilityChartFilters extends StatelessWidget {
                       empty: boxDeviceTabs.isEmpty,
                       emptyText: 'No device available',
                       theme: theme,
-                      child: UtilityGlassTabRow(
-                        labels: boxDeviceTabs,
-                        selectedIndex: selectedAllDevices
-                            ? -1
-                            : selectedBoxDeviceIndex,
-                        onSelect: onBoxDeviceChanged,
-                        theme: theme,
-                        showAllChip: true,
-                        allChipSelected: selectedAllDevices,
-                        onAllTap: onAllDevicesSelected,
-                        noteOf: boxNoteOf,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Flexible(
+                            child: UtilityGlassTabRow(
+                              labels: boxDeviceTabs,
+                              selectedIndex: selectedAllDevices
+                                  ? -1
+                                  : selectedBoxDeviceIndex,
+                              onSelect: onBoxDeviceChanged,
+                              theme: theme,
+                              showAllChip: true,
+                              allChipSelected: selectedAllDevices,
+                              onAllTap: onAllDevicesSelected,
+                              noteOf: boxNoteOf,
+                            ),
+                          ),
+                          // Cung hang DEVICE: chon nhom signal -> chi hien
+                          // chart cua nhom do.
+                          if (signalTabs.length > 1) ...[
+                            const SizedBox(width: 16),
+                            // Hep: cuon ngang, khong xuong dong.
+                            Flexible(
+                              child: SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
+                                child: _SignalSegments(
+                                  segments: signalTabs,
+                                  selectedIndex: selectedSignalIndex,
+                                  onSelect: onSignalChanged,
+                                  onAll: onAllSignalsSelected,
+                                  color: theme.line,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
                   ),
@@ -219,12 +254,14 @@ class UtilityFilterSection extends StatelessWidget {
   final String title;
   final IconData icon;
   final Widget child;
+  final double titleWidth;
 
   const UtilityFilterSection({
     super.key,
     required this.title,
     required this.icon,
     required this.child,
+    this.titleWidth = 112,
   });
 
   @override
@@ -233,7 +270,7 @@ class UtilityFilterSection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SizedBox(
-          width: 112,
+          width: titleWidth,
           height: 38,
           child: Row(
             children: [
@@ -406,6 +443,165 @@ class _FilterEmptyHint extends StatelessWidget {
               ),
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Mot muc tren thanh SIGNAL.
+@immutable
+class SignalSegment {
+  final String short;
+  final String label;
+  final int count;
+
+  const SignalSegment({
+    required this.short,
+    required this.label,
+    required this.count,
+  });
+
+  @override
+  bool operator ==(Object other) =>
+      other is SignalSegment &&
+      other.short == short &&
+      other.label == label &&
+      other.count == count;
+
+  @override
+  int get hashCode => Object.hash(short, label, count);
+}
+
+/// Thanh chon nhom signal gon 1 dong, cao bang chip DEVICE:
+/// `SIGNAL | All · Voltage 3 · Current 3 · Power 6 · PF 1 · THD 6 · Env 2`.
+class _SignalSegments extends StatelessWidget {
+  final List<SignalSegment> segments;
+  final int selectedIndex;
+  final ValueChanged<int> onSelect;
+  final VoidCallback onAll;
+  final Color color;
+
+  const _SignalSegments({
+    required this.segments,
+    required this.selectedIndex,
+    required this.onSelect,
+    required this.onAll,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final total = segments.fold(0, (a, s) => a + s.count);
+
+    Widget item({
+      required String text,
+      required int count,
+      required String tooltip,
+      required bool selected,
+      required VoidCallback onTap,
+    }) {
+      return Tooltip(
+        message: tooltip,
+        waitDuration: const Duration(milliseconds: 300),
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            onTap: selected ? null : onTap,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 140),
+              height: 28,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: selected ? color.withValues(alpha: .22) : null,
+                borderRadius: BorderRadius.circular(7),
+                border: Border.all(
+                  color: selected
+                      ? color.withValues(alpha: .85)
+                      : Colors.transparent,
+                ),
+              ),
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: text,
+                      style: TextStyle(
+                        color: selected
+                            ? Colors.white
+                            : Colors.white.withValues(alpha: .72),
+                        fontSize: 12,
+                        fontWeight: selected
+                            ? FontWeight.w800
+                            : FontWeight.w600,
+                      ),
+                    ),
+                    TextSpan(
+                      text: ' $count',
+                      style: TextStyle(
+                        color: selected
+                            ? color
+                            : Colors.white.withValues(alpha: .38),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+                maxLines: 1,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      height: 38,
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: .22),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: color.withValues(alpha: .22)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(left: 8, right: 6),
+            child: Text(
+              'SIGNAL',
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: .52),
+                fontSize: 10.5,
+                fontWeight: FontWeight.w900,
+                letterSpacing: .7,
+              ),
+            ),
+          ),
+          Container(
+            width: 1,
+            height: 18,
+            margin: const EdgeInsets.only(right: 4),
+            color: Colors.white.withValues(alpha: .12),
+          ),
+          item(
+            text: 'All',
+            count: total,
+            tooltip: 'All signals',
+            selected: selectedIndex < 0,
+            onTap: onAll,
+          ),
+          for (final (i, s) in segments.indexed)
+            item(
+              text: s.short,
+              count: s.count,
+              tooltip:
+                  '${s.label} · ${s.count} chart${s.count == 1 ? '' : 's'}',
+              selected: i == selectedIndex,
+              onTap: () => onSelect(i),
+            ),
         ],
       ),
     );

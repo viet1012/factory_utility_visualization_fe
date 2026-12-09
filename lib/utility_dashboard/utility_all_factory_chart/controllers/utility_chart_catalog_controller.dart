@@ -6,6 +6,7 @@ import '../../shared/charts/signal_chart_spec.dart';
 import '../../shared/charts/signal_chart_spec_registry.dart';
 import '../api/utility_chart_api.dart';
 import '../models/chart_catalog_item.dart';
+import '../models/signal_group.dart';
 
 class SignalChartConfig {
   final String boxDeviceId;
@@ -53,6 +54,12 @@ class UtilityChartCatalogController extends ChangeNotifier {
   List<String> _boxDeviceIds = const [];
   List<SignalChartConfig> _charts = const [];
 
+  /// Nhom signal co trong scada / box / device dang chon (theo thu tu enum)
+  /// va so chart moi nhom; [_selectedGroup] null = tat ca.
+  List<SignalGroup> _groups = const [];
+  Map<SignalGroup, int> _groupCounts = const {};
+  SignalGroup? _selectedGroup;
+
   String? _selectedScadaId;
   String? _selectedBoxId;
   String? _selectedBoxDeviceId;
@@ -71,6 +78,24 @@ class UtilityChartCatalogController extends ChangeNotifier {
   List<String> get boxDeviceIds => _boxDeviceIds;
 
   List<SignalChartConfig> get charts => _charts;
+
+  List<SignalGroup> get signalGroups => _groups;
+
+  Map<SignalGroup, int> get signalGroupCounts => _groupCounts;
+
+  SignalGroup? get selectedSignalGroup => _selectedGroup;
+
+  /// Chon nhom signal (null = tat ca); giu khi doi device / box neu nhom van
+  /// con.
+  void selectSignalGroup(SignalGroup? group) {
+    if (group != null && !_groups.contains(group)) return;
+    if (group == _selectedGroup) return;
+
+    _selectedGroup = group;
+    _rebuildCharts();
+
+    _safeNotifyListeners();
+  }
 
   String? get selectedScadaId => _selectedScadaId;
 
@@ -500,6 +525,7 @@ class UtilityChartCatalogController extends ChangeNotifier {
 
     final seen = <String>{};
     final result = <SignalChartConfig>[];
+    final counts = <SignalGroup, int>{};
 
     for (final item in _allItems) {
       if (item.scadaId != selectedScada) continue;
@@ -508,6 +534,8 @@ class UtilityChartCatalogController extends ChangeNotifier {
       if (selectedDevice != null && item.boxDeviceId != selectedDevice) {
         continue;
       }
+
+      final group = SignalGroup.of(item);
 
       final nameEn = item.nameEn?.trim();
 
@@ -522,6 +550,11 @@ class UtilityChartCatalogController extends ChangeNotifier {
       final uniqueKey = '${item.boxDeviceId}|${item.plcAddress}';
 
       if (!seen.add(uniqueKey)) {
+        continue;
+      }
+
+      counts[group] = (counts[group] ?? 0) + 1;
+      if (_selectedGroup != null && group != _selectedGroup) {
         continue;
       }
 
@@ -546,6 +579,29 @@ class UtilityChartCatalogController extends ChangeNotifier {
     });
 
     _charts = List<SignalChartConfig>.unmodifiable(result);
+
+    final groups = [
+      for (final g in SignalGroup.values)
+        if (counts.containsKey(g)) g,
+    ];
+    if (!_sameGroups(groups, _groups)) {
+      _groups = List<SignalGroup>.unmodifiable(groups);
+    }
+    _groupCounts = Map<SignalGroup, int>.unmodifiable(counts);
+
+    // Nhom dang chon khong con o device / box moi -> ve tat ca.
+    if (_selectedGroup != null && !counts.containsKey(_selectedGroup)) {
+      _selectedGroup = null;
+      _rebuildCharts();
+    }
+  }
+
+  static bool _sameGroups(List<SignalGroup> a, List<SignalGroup> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
   }
 
   // ============================================================

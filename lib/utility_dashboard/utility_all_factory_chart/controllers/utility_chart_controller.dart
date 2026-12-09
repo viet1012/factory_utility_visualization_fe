@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../models/signal_group.dart';
 import 'utility_chart_catalog_controller.dart';
 import '../tabs/utility_chart_view.dart';
 
@@ -147,6 +148,8 @@ class UtilityChartController extends ChangeNotifier {
     );
     if (item == null) return;
 
+    // Khong de bo loc nhom an mat signal can mo.
+    catalog.selectSignalGroup(null);
     catalog.selectScadaId(item.scadaId);
     catalog.selectBoxId(item.boxId);
     catalog.selectBoxDeviceId(item.boxDeviceId);
@@ -218,6 +221,22 @@ class UtilityChartController extends ChangeNotifier {
     selectedBoxDeviceIndex = -1;
     notifyListeners();
   }
+
+  /// Chip nhom signal: index theo [UtilityChartCatalogController.signalGroups].
+  void changeSignalGroup(int index) {
+    final groups = catalog.signalGroups;
+    if (index < 0 || index >= groups.length) return;
+
+    catalog.selectSignalGroup(groups[index]);
+    notifyListeners();
+  }
+
+  void selectAllSignalGroups() {
+    catalog.selectSignalGroup(null);
+    notifyListeners();
+  }
+
+  SignalGroup? get selectedSignalGroup => catalog.selectedSignalGroup;
 
   void toggleFilters() {
     filtersExpanded = !filtersExpanded;

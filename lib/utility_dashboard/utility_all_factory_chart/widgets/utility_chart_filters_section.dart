@@ -4,6 +4,7 @@ import '../../utility_dashboard_common/chart_theme.dart';
 import '../controllers/box_profile_store.dart';
 import '../controllers/utility_chart_catalog_controller.dart';
 import '../controllers/utility_chart_controller.dart';
+import '../models/signal_group.dart';
 import 'utility_chart_filters.dart';
 import 'utility_glass_tab_row.dart';
 
@@ -18,6 +19,10 @@ class _FiltersVm {
   final List<String> scadaTabs;
   final List<String> boxIdTabs;
   final List<String> boxDeviceTabs;
+
+  final List<SignalGroup> signalGroups;
+  final Map<SignalGroup, int> signalCounts;
+  final int selectedSignalIndex;
 
   final bool initialLoading;
 
@@ -38,6 +43,9 @@ class _FiltersVm {
     required this.scadaTabs,
     required this.boxIdTabs,
     required this.boxDeviceTabs,
+    required this.signalGroups,
+    required this.signalCounts,
+    required this.selectedSignalIndex,
     required this.initialLoading,
     required this.catalogMatches,
     required this.selectedCateIndex,
@@ -60,6 +68,9 @@ class _FiltersVm {
         identical(other.scadaTabs, scadaTabs) &&
         identical(other.boxIdTabs, boxIdTabs) &&
         identical(other.boxDeviceTabs, boxDeviceTabs) &&
+        identical(other.signalGroups, signalGroups) &&
+        identical(other.signalCounts, signalCounts) &&
+        other.selectedSignalIndex == selectedSignalIndex &&
         other.initialLoading == initialLoading &&
         other.catalogMatches == catalogMatches &&
         other.selectedCateIndex == selectedCateIndex &&
@@ -76,6 +87,9 @@ class _FiltersVm {
     identityHashCode(scadaTabs),
     identityHashCode(boxIdTabs),
     identityHashCode(boxDeviceTabs),
+    identityHashCode(signalGroups),
+    identityHashCode(signalCounts),
+    selectedSignalIndex,
     initialLoading,
     catalogMatches,
     selectedCateIndex,
@@ -191,7 +205,19 @@ class _UtilityChartFiltersSectionState
         boxIdTabs.isNotEmpty ||
         boxDeviceTabs.isNotEmpty;
 
+    final signalGroups = catalogMatches
+        ? catalog.signalGroups
+        : const <SignalGroup>[];
+    final selectedGroup = catalog.selectedSignalGroup;
+
     return _FiltersVm(
+      signalGroups: signalGroups,
+      signalCounts: catalogMatches
+          ? catalog.signalGroupCounts
+          : const <SignalGroup, int>{},
+      selectedSignalIndex: selectedGroup == null
+          ? -1
+          : signalGroups.indexOf(selectedGroup),
       expanded: controller.filtersExpanded,
       scadaTabs: scadaTabs,
       boxIdTabs: boxIdTabs,
@@ -250,6 +276,18 @@ class _UtilityChartFiltersSectionState
       scadaTabs: _vm.scadaTabs,
       boxIdTabs: _vm.boxIdTabs,
       boxDeviceTabs: _vm.boxDeviceTabs,
+
+      signalTabs: [
+        for (final g in _vm.signalGroups)
+          SignalSegment(
+            short: g.short,
+            label: g.label,
+            count: _vm.signalCounts[g] ?? 0,
+          ),
+      ],
+      selectedSignalIndex: _vm.selectedSignalIndex,
+      onSignalChanged: controller.changeSignalGroup,
+      onAllSignalsSelected: controller.selectAllSignalGroups,
 
       loadingScadas: _vm.initialLoading,
       loadingBoxes: _vm.initialLoading,
