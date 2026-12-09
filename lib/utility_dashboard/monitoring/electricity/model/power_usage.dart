@@ -164,12 +164,20 @@ class PowerPurposeFactory {
   final double? changePct;
   final List<PowerPurposeMeter> meters;
 
+  /// kWh kỳ này theo giờ trong ngày 0..23 (BE mới; rỗng nếu BE cũ).
+  final List<double?> hourOfDay;
+
+  /// kWh kỳ này theo khung giá của fac này; null nếu BE cũ.
+  final PowerBandKwh? bands;
+
   const PowerPurposeFactory({
     required this.facId,
     this.kwh,
     this.prevKwh,
     this.changePct,
     this.meters = const [],
+    this.hourOfDay = const [],
+    this.bands,
   });
 
   factory PowerPurposeFactory.fromJson(Map<String, dynamic> json) {
@@ -179,6 +187,8 @@ class PowerPurposeFactory {
       prevKwh: jsonDouble(json['prevKwh']),
       changePct: jsonDouble(json['changePct']),
       meters: _toList(json['meters'], PowerPurposeMeter.fromJson),
+      hourOfDay: _doubles(json['hourOfDay']),
+      bands: _bands(json['bands']),
     );
   }
 }
@@ -198,6 +208,12 @@ class PowerPurposeUsage {
   /// Cay fac -> meter cua nhom (BE phan loai theo sheet ElectricBoxUse).
   final List<PowerPurposeFactory> byFactory;
 
+  /// kWh kỳ này theo giờ trong ngày 0..23 (cộng mọi ngày của kỳ).
+  final List<double?> hourOfDay;
+
+  /// kWh kỳ này theo khung giá (giờ đã có bảng giá); null nếu BE cũ.
+  final PowerBandKwh? bands;
+
   const PowerPurposeUsage({
     required this.code,
     required this.name,
@@ -208,6 +224,8 @@ class PowerPurposeUsage {
     this.sharePct,
     this.last7 = const [],
     this.byFactory = const [],
+    this.hourOfDay = const [],
+    this.bands,
   });
 
   factory PowerPurposeUsage.fromJson(Map<String, dynamic> json) {
@@ -224,9 +242,65 @@ class PowerPurposeUsage {
           ? last7.map(jsonDouble).toList(growable: false)
           : const [],
       byFactory: _toList(json['byFactory'], PowerPurposeFactory.fromJson),
+      hourOfDay: _doubles(json['hourOfDay']),
+      bands: _bands(json['bands']),
     );
   }
 }
+
+/// 1 khung giờ giá: band NORMAL / HIGH_PEAK / LOW_PEAK, from / to "HH:mm"
+/// (to < from = qua nửa đêm).
+class PowerTouWindow {
+  final String band;
+  final String from;
+  final String to;
+
+  const PowerTouWindow({
+    required this.band,
+    required this.from,
+    required this.to,
+  });
+
+  factory PowerTouWindow.fromJson(Map<String, dynamic> json) => PowerTouWindow(
+    band: jsonText(json['band']).toUpperCase(),
+    from: jsonText(json['from']),
+    to: jsonText(json['to']),
+  );
+
+  String get text => '$from–$to';
+}
+
+class PowerBandKwh {
+  final double? normal;
+  final double? highPeak;
+  final double? lowPeak;
+
+  /// Phần solar của tải (BE trừ solar của fac theo từng giờ trước khi chia
+  /// khung -> normal/high/low = điện lưới, cùng cách Bill period).
+  final double? solar;
+
+  const PowerBandKwh({this.normal, this.highPeak, this.lowPeak, this.solar});
+
+  /// Điện lưới (3 khung giá).
+  double get grid => (normal ?? 0) + (highPeak ?? 0) + (lowPeak ?? 0);
+
+  /// Tổng tải = lưới + solar.
+  double get total => grid + (solar ?? 0);
+
+  factory PowerBandKwh.fromJson(Map<String, dynamic> json) => PowerBandKwh(
+    normal: jsonDouble(json['normal']),
+    highPeak: jsonDouble(json['highPeak']),
+    lowPeak: jsonDouble(json['lowPeak']),
+    solar: jsonDouble(json['solar']),
+  );
+}
+
+PowerBandKwh? _bands(Object? value) => value is Map
+    ? PowerBandKwh.fromJson(Map<String, dynamic>.from(value))
+    : null;
+
+List<double?> _doubles(Object? value) =>
+    value is List ? value.map(jsonDouble).toList(growable: false) : const [];
 
 /// unpriced = grid kWh cua gio khong co version gia (backend band 'UNPRICED',
 /// rate / usd null); unknown = band khac chua biet (khong crash, hien ten goc).
@@ -307,6 +381,15 @@ class PowerUsageResponse {
   final List<PowerSupplyBand> supplyMix;
   final List<PowerDayTotal> last7Total;
 
+  /// Khung giá của từng giờ 0..23 (NORMAL / HIGH_PEAK / LOW_PEAK); rỗng
+  /// khi chưa có bảng giá.
+  final List<String> hourBands;
+
+  /// Khung giờ chính xác (đến phút) của Thứ 2–7 / Chủ nhật; rỗng khi
+  /// chưa có bảng giá hoặc BE cũ.
+  final List<PowerTouWindow> touWindows;
+  final List<PowerTouWindow> touWindowsSunday;
+
   const PowerUsageResponse({
     required this.period,
     required this.from,
@@ -320,6 +403,9 @@ class PowerUsageResponse {
     this.purposeConfigured = false,
     this.supplyMix = const [],
     this.last7Total = const [],
+    this.hourBands = const [],
+    this.touWindows = const [],
+    this.touWindowsSunday = const [],
   });
 
   factory PowerUsageResponse.fromJson(Map<String, dynamic> json) {
@@ -346,6 +432,15 @@ class PowerUsageResponse {
       purposeConfigured: json['purposeConfigured'] == true,
       supplyMix: _toList(json['supplyMix'], PowerSupplyBand.fromJson),
       last7Total: _toList(json['last7Total'], PowerDayTotal.fromJson),
+      hourBands: [
+        if (json['hourBands'] case final List list)
+          for (final b in list) jsonText(b).toUpperCase(),
+      ],
+      touWindows: _toList(json['touWindows'], PowerTouWindow.fromJson),
+      touWindowsSunday: _toList(
+        json['touWindowsSunday'],
+        PowerTouWindow.fromJson,
+      ),
     );
   }
 

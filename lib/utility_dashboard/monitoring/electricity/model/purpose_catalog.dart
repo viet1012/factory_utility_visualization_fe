@@ -170,8 +170,11 @@ PowerPurposeUsage? _compressedAirRow(
       kwh: aggregate.kwh,
       prevKwh: aggregate.prevKwh,
       changePct: aggregate.changePct,
+      sharePct: aggregate.sharePct,
       last7: aggregate.last7,
       byFactory: aggregate.byFactory.isNotEmpty ? aggregate.byFactory : grouped,
+      hourOfDay: aggregate.hourOfDay,
+      bands: aggregate.bands,
     );
   }
 

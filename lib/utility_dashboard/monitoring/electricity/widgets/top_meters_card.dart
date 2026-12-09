@@ -291,7 +291,6 @@ class _MeterRowState extends State<_MeterRow> {
     final color = purposeColor(item.slot);
     final max = widget.max;
     final frac = max <= 0 ? 0.0 : ((m.kwh ?? 0) / max).clamp(0.0, 1.0);
-    final prevFrac = max <= 0 ? 0.0 : ((m.prevKwh ?? 0) / max).clamp(0.0, 1.0);
     final top3 = widget.rank <= 3;
 
     final context2 = [
@@ -314,7 +313,7 @@ class _MeterRowState extends State<_MeterRow> {
 
     final content = AnimatedContainer(
       duration: const Duration(milliseconds: 140),
-      padding: const EdgeInsets.fromLTRB(4, 7, 6, 8),
+      padding: const EdgeInsets.fromLTRB(2, 6, 4, 7),
       decoration: BoxDecoration(
         color: _hover ? Ucs.text.withValues(alpha: .04) : Colors.transparent,
         border: const Border(
@@ -324,10 +323,10 @@ class _MeterRowState extends State<_MeterRow> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Huy hieu hang: top 3 to mau nhom.
+          // Hang: top 3 to mau nhom.
           Container(
-            width: 22,
-            height: 22,
+            width: 20,
+            height: 20,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
@@ -341,10 +340,10 @@ class _MeterRowState extends State<_MeterRow> {
               style: Ucs.t11(
                 color: top3 ? Ucs.text : Ucs.muted,
                 w: FontWeight.w700,
-              ),
+              ).copyWith(fontSize: 10.5),
             ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 8),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -377,10 +376,10 @@ class _MeterRowState extends State<_MeterRow> {
                         children: [
                           TextSpan(
                             text: mainValue,
-                            style: Ucs.t15(
+                            style: Ucs.t13(
                               color: mainColor,
                               w: FontWeight.w700,
-                            ).copyWith(fontFeatures: _tabular),
+                            ).copyWith(fontSize: 14, fontFeatures: _tabular),
                           ),
                           TextSpan(
                             text: ' kWh',
@@ -390,20 +389,9 @@ class _MeterRowState extends State<_MeterRow> {
                       ),
                       maxLines: 1,
                     ),
-                    const SizedBox(width: 8),
-                    SizedBox(
-                      width: 62,
-                      child: Align(
-                        alignment: Alignment.centerRight,
-                        child: ChangeBadge(
-                          changePct: m.changePct,
-                          fontSize: 11,
-                        ),
-                      ),
-                    ),
                   ],
                 ),
-                const SizedBox(height: 2),
+                const SizedBox(height: 1),
                 Row(
                   children: [
                     Expanded(
@@ -414,18 +402,20 @@ class _MeterRowState extends State<_MeterRow> {
                         style: Ucs.t11(color: Ucs.muted),
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 6),
                     Text(
                       subValue,
                       maxLines: 1,
                       style: Ucs.t11(
-                        color: Ucs.muted,
+                        color: Ucs.chartRef,
                       ).copyWith(fontFeatures: _tabular),
                     ),
+                    const SizedBox(width: 6),
+                    ChangeBadge(changePct: m.changePct, fontSize: 10.5),
                   ],
                 ),
-                const SizedBox(height: 6),
-                _bar(color, frac, prevFrac),
+                const SizedBox(height: 5),
+                _bar(color, frac),
               ],
             ),
           ),
@@ -453,43 +443,26 @@ class _MeterRowState extends State<_MeterRow> {
     );
   }
 
-  /// Thanh ky nay + vach ky truoc (cung kieu bang purpose).
-  Widget _bar(Color color, double frac, double prevFrac) {
-    return SizedBox(
-      height: 10,
-      child: Stack(
-        alignment: Alignment.centerLeft,
-        children: [
-          Container(
-            width: double.infinity,
-            height: 5,
-            decoration: BoxDecoration(
-              color: ElectricityColors.track,
-              borderRadius: BorderRadius.circular(3),
-            ),
-          ),
-          if (frac > 0)
-            FractionallySizedBox(
+  /// Thanh ky nay (mau hang muc); ky truoc ghi bang so ben tren.
+  Widget _bar(Color color, double frac) {
+    return Container(
+      height: 4,
+      decoration: BoxDecoration(
+        color: ElectricityColors.track,
+        borderRadius: BorderRadius.circular(2),
+      ),
+      alignment: Alignment.centerLeft,
+      child: frac > 0
+          ? FractionallySizedBox(
               widthFactor: math.max(frac, .01),
               child: Container(
-                height: 5,
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(3),
                   color: color,
+                  borderRadius: BorderRadius.circular(2),
                 ),
               ),
-            ),
-          if (prevFrac > 0)
-            Align(
-              alignment: Alignment(prevFrac * 2 - 1, 0),
-              child: Container(
-                width: 2,
-                height: 10,
-                color: Ucs.text.withValues(alpha: .8),
-              ),
-            ),
-        ],
-      ),
+            )
+          : null,
     );
   }
 }
@@ -525,27 +498,11 @@ class _Legend extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 6),
-            Text(curLabel, style: Ucs.t11()),
+            Text('$curLabel kWh · color = purpose', style: Ucs.t11()),
           ],
         ),
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 2,
-              height: 10,
-              color: Ucs.text.withValues(alpha: .8),
-            ),
-            const SizedBox(width: 6),
-            Text(prevLabel, style: Ucs.t11()),
-          ],
-        ),
-        Text('Color = purpose', style: Ucs.t11()),
         if (clickable)
-          Text(
-            'Click a meter for its hourly chart',
-            style: Ucs.t11(color: Ucs.chartRef),
-          ),
+          Text('Click for hourly chart', style: Ucs.t11(color: Ucs.chartRef)),
       ],
     );
   }

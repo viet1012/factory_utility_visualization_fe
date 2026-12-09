@@ -6,6 +6,7 @@ import '../../../utility_dashboard_overview/main_layout/ucs_tokens.dart';
 import '../../../utility_dashboard_overview/main_layout/ucs_widgets.dart';
 import '../model/power_usage.dart';
 import 'electricity_style.dart';
+import 'supply_mix_card.dart' show supplyColor;
 
 /// Hang KPI dau trang (giong hang KPI Overview): Energy | Cost | Month
 /// forecast | Solar coverage. O nao khong co du lieu thi an, cac o con lai
@@ -18,9 +19,6 @@ class PowerKpiStrip extends StatelessWidget {
   /// Chieu cao co dinh moi o: so hero tu thu nho neu khong du cho.
   static const double tileHeight = 116;
 
-  static const double _gap = Ucs.gap;
-  static const double _minTileWidth = 200;
-
   @override
   Widget build(BuildContext context) {
     final total = data.total;
@@ -29,11 +27,28 @@ class PowerKpiStrip extends StatelessWidget {
 
     final tiles = <Widget>[
       _EnergyTile(data: data),
-      if (total.usd != null) _CostTile(total: total),
+      if (total.usd != null) _CostTile(data: data),
       if (forecast != null) _ForecastTile(forecast: forecast),
       if (solar != null) _SolarTile(band: solar, totalKwh: total.kwh),
     ];
 
+    return KpiTileRow(tiles: tiles);
+  }
+}
+
+/// Hang o KPI cao [PowerKpiStrip.tileHeight]: du rong thi 1 hang dan deu,
+/// hep thi 2 / 1 cot. Dung chung Live va Report.
+class KpiTileRow extends StatelessWidget {
+  final List<Widget> tiles;
+
+  const KpiTileRow({super.key, required this.tiles});
+
+  static const double _gap = Ucs.gap;
+  static const double _minTileWidth = 200;
+  static const double tileHeight = PowerKpiStrip.tileHeight;
+
+  @override
+  Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, box) {
         if (box.maxWidth >= tiles.length * _minTileWidth) {
@@ -86,7 +101,7 @@ class _EnergyTile extends StatelessWidget {
     final delta = (kwh != null && prev != null) ? kwh - prev : null;
     final prevRange = formatPlantRange(data.prevFrom, data.prevTo);
 
-    return _KpiTile(
+    return KpiTile(
       label: 'Energy used',
       tooltip: 'Compared with $prevRange over the same hours',
       trailing: total.changePct == null
@@ -237,20 +252,160 @@ class _CompareRows extends StatelessWidget {
   }
 }
 
+/// Tiền điện + cơ cấu theo khung giá (gộp Energy supply mix): thanh %
+/// từng khung (kWh) và USD từng khung ngay dưới -> cộng lại = số tiền lớn.
 class _CostTile extends StatelessWidget {
-  final PowerUsageTotal total;
+  final PowerUsageResponse data;
 
-  const _CostTile({required this.total});
+  const _CostTile({required this.data});
+
+  static String _shortOf(PowerSupplyBand b) => switch (b.type) {
+    PowerSupplyBandType.highPeak => 'High',
+    PowerSupplyBandType.normal => 'Normal',
+    PowerSupplyBandType.lowPeak => 'Low',
+    PowerSupplyBandType.solar => 'Solar',
+    _ => b.label,
+  };
 
   @override
   Widget build(BuildContext context) {
-    return _KpiTile(
+    final total = data.total;
+    final bands = data.supplyMix
+        .where((b) => (b.sharePct ?? 0) > 0)
+        .toList(growable: false);
+
+    return KpiTile(
       label: 'Energy cost',
+      tooltip:
+          'Cost by time-of-use band (solar at 83% of tariff).\n'
+          'Bar = share of kWh per band; hover a band for MWh and rate.',
       trailing: PriceMissingIcon(visible: total.priceMissing, size: 15),
       value: formatValue(total.usd, decimals: 0),
       valueColor: Ucs.elec,
-      unit: 'USD',
-      footnote: 'Blended ${fmtRate(total.blendedRate)} / kWh',
+      unit: 'USD  ·  ${fmtRate(total.blendedRate)} / kWh',
+      footnote: bands.isEmpty
+          ? 'Blended ${fmtRate(total.blendedRate)} / kWh'
+          : null,
+      detail: bands.isEmpty
+          ? null
+          : MixDetail(
+              parts: [
+                for (final b in bands)
+                  MixPart(
+                    short: _shortOf(b),
+                    color: supplyColor(b.type),
+                    pct: b.sharePct,
+                    amount: fmtUsd(b.usd),
+                    tooltip:
+                        '${b.label}  ${fmtPct(b.sharePct)}\n'
+                        '${fmtMwh(b.kwh)} MWh  @ ${fmtRate(b.rate)}  '
+                        '= ${fmtUsd(b.usd)}',
+                  ),
+              ],
+            ),
+    );
+  }
+}
+
+/// Một đoạn của [MixDetail]: nhãn ngắn, màu, % trên thanh, số tiền.
+class MixPart {
+  final String short;
+  final Color color;
+  final double? pct;
+  final String amount;
+  final String tooltip;
+
+  const MixPart({
+    required this.short,
+    required this.color,
+    required this.pct,
+    required this.amount,
+    required this.tooltip,
+  });
+}
+
+/// Thanh tỷ trọng theo khung (% trong đoạn) + dòng tiền từng khung.
+class MixDetail extends StatelessWidget {
+  final List<MixPart> parts;
+
+  const MixDetail({super.key, required this.parts});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(3),
+          child: SizedBox(
+            height: 16,
+            child: Row(
+              children: [
+                for (final (i, b) in parts.indexed)
+                  Expanded(
+                    flex: (((b.pct ?? 0) * 10).round()).clamp(5, 1000),
+                    child: Tooltip(
+                      message: b.tooltip,
+                      waitDuration: const Duration(milliseconds: 200),
+                      child: Container(
+                        margin: EdgeInsets.only(
+                          right: i == parts.length - 1 ? 0 : 2,
+                        ),
+                        color: b.color,
+                        alignment: Alignment.center,
+                        child: LayoutBuilder(
+                          builder: (context, c) => c.maxWidth < 28
+                              ? const SizedBox.shrink()
+                              : FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    fmtPct(b.pct),
+                                    style: Ucs.t11(
+                                      color: Ucs.bg,
+                                      w: FontWeight.w800,
+                                    ).copyWith(height: 1),
+                                  ),
+                                ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 5),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text.rich(
+            TextSpan(
+              children: [
+                for (final (i, b) in parts.indexed) ...[
+                  if (i > 0)
+                    TextSpan(
+                      text: '  ·  ',
+                      style: Ucs.t11(color: Ucs.chartRef),
+                    ),
+                  TextSpan(
+                    text: '${b.short} ',
+                    style: Ucs.t11(color: b.color, w: FontWeight.w700),
+                  ),
+                  TextSpan(
+                    text: b.amount,
+                    style: Ucs.t11(color: Ucs.text, w: FontWeight.w600)
+                        .copyWith(
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                  ),
+                ],
+              ],
+            ),
+            maxLines: 1,
+          ),
+        ),
+      ],
     );
   }
 }
@@ -274,7 +429,7 @@ class _ForecastTile extends StatelessWidget {
     final scale = _maxOf([projected, prevMonth, mtd]);
     final mtdFrac = _frac(mtd, scale);
 
-    return _KpiTile(
+    return KpiTile(
       label: 'Month forecast',
       tooltip:
           'Projected month total at the current pace.\n'
@@ -283,7 +438,7 @@ class _ForecastTile extends StatelessWidget {
       value: fmtKwh(projected),
       unit: 'kWh',
       footnote: 'Day $day of $days  ·  ${fmtKwh(mtd)} kWh so far',
-      bar: _BulletBar(
+      bar: KpiBulletBar(
         segments: [
           (mtdFrac, Ucs.chartFacA),
           (
@@ -307,14 +462,14 @@ class _SolarTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final share = band.sharePct;
 
-    return _KpiTile(
+    return KpiTile(
       label: 'Solar coverage',
       tooltip: 'Share of total energy supplied by solar',
       value: formatValue(share, decimals: 1),
       valueColor: Ucs.solar,
       unit: '%',
       footnote: '${fmtMwh(band.kwh)} of ${fmtMwh(totalKwh)} MWh from solar',
-      bar: _BulletBar(
+      bar: KpiBulletBar(
         segments: [(((share ?? 0) / 100).clamp(0.0, 1.0), Ucs.solar)],
       ),
     );
@@ -334,7 +489,7 @@ double _frac(double? v, double scale) =>
 /// O KPI: nhan chu hoa nho (khong icon - icon dien da co o tab + tieu de),
 /// so hero t36, dong ghi chu va mot bullet bar mong o day.
 /// O khong co thanh van giu cho trong de cac o cung hang thang nhau.
-class _KpiTile extends StatelessWidget {
+class KpiTile extends StatelessWidget {
   final String label;
   final Widget? trailing;
   final String value;
@@ -347,7 +502,8 @@ class _KpiTile extends StatelessWidget {
   final Widget? detail;
   final String? tooltip;
 
-  const _KpiTile({
+  const KpiTile({
+    super.key,
     required this.label,
     required this.value,
     required this.unit,
@@ -446,11 +602,11 @@ class _KpiTile extends StatelessWidget {
 /// Bullet bar kieu bao cao: track mong 4 px, cac doan [segments] noi tiep
 /// tu trai (fraction 0..1 cua thang do), [marker] = vach dung moc so sanh
 /// (ky truoc / thang truoc). Khong gradient, khong soc - doc nhanh tren TV.
-class _BulletBar extends StatelessWidget {
+class KpiBulletBar extends StatelessWidget {
   final List<(double, Color)> segments;
   final double? marker;
 
-  const _BulletBar({required this.segments, this.marker});
+  const KpiBulletBar({super.key, required this.segments, this.marker});
 
   @override
   Widget build(BuildContext context) {
