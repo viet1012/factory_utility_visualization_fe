@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../shared/holiday/vn_holiday.dart';
@@ -30,7 +31,18 @@ class MapMascot extends StatefulWidget {
     required this.onTap,
     required this.tooltip,
     this.holiday,
+    this.hidden,
+    this.greeting,
   });
+
+  /// true: mascot dang cuoi thu cuoi ngay le (xem `HolidayRideLayer`) -> an.
+  /// Listenable (khong phai bool) de chi mascot rebuild, khong rebuild ca
+  /// ban do dung luc dang chay hoat hinh.
+  final ValueListenable<bool>? hidden;
+
+  /// Loi chao tam thoi (vd. vua giao qua xong); chi hien khi [mood] binh
+  /// thuong, null = dung [message].
+  final ValueListenable<String?>? greeting;
 
   /// Ngay le dang dien ra: mac trang phuc + bong thoai mau le (khi binh thuong).
   final VnHoliday? holiday;
@@ -89,11 +101,21 @@ class _MapMascotState extends State<MapMascot> {
   void initState() {
     super.initState();
     _timer = Timer(_firstShowDelay, _showBubble);
+    widget.hidden?.addListener(_onHidden);
+    widget.greeting?.addListener(_onGreeting);
   }
 
   @override
   void didUpdateWidget(covariant MapMascot oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.hidden != widget.hidden) {
+      oldWidget.hidden?.removeListener(_onHidden);
+      widget.hidden?.addListener(_onHidden);
+    }
+    if (oldWidget.greeting != widget.greeting) {
+      oldWidget.greeting?.removeListener(_onGreeting);
+      widget.greeting?.addListener(_onGreeting);
+    }
     if (oldWidget.message != widget.message ||
         oldWidget.pinMessage != widget.pinMessage) {
       _showBubble();
@@ -103,8 +125,25 @@ class _MapMascotState extends State<MapMascot> {
   @override
   void dispose() {
     _timer?.cancel();
+    widget.hidden?.removeListener(_onHidden);
+    widget.greeting?.removeListener(_onGreeting);
     super.dispose();
   }
+
+  void _onHidden() {
+    if (mounted) setState(() {});
+  }
+
+  void _onGreeting() {
+    if (!mounted) return;
+    setState(() {});
+    if (_greetingText != null) _showBubble();
+  }
+
+  String? get _greetingText =>
+      widget.mood == MascotMood.normal ? widget.greeting?.value : null;
+
+  bool get _isHidden => widget.hidden?.value ?? false;
 
   void _showBubble() {
     _timer?.cancel();
@@ -146,9 +185,19 @@ class _MapMascotState extends State<MapMascot> {
 
   @override
   Widget build(BuildContext context) {
+    // An / hien TUC THI: dung khung hinh mascot "nhay" tren lop tuan loc
+    // bat dau / ket thuc, khong bi 2 mascot chong nhau.
+    final hidden = _isHidden;
+    return Opacity(
+      opacity: hidden ? 0 : 1,
+      child: IgnorePointer(ignoring: hidden, child: _robot(hidden)),
+    );
+  }
+
+  Widget _robot(bool hidden) {
     return TickerMode(
-      // Tab MAIN an: dung vong hoat hinh 40s cua mascot.
-      enabled: widget.isActive,
+      // Tab MAIN an / dang cuoi tuan loc: dung vong hoat hinh 40s.
+      enabled: widget.isActive && !hidden,
       child: LayoutBuilder(
         builder: (context, c) => MovingMascot(
           size: widget.size,
@@ -165,7 +214,7 @@ class _MapMascotState extends State<MapMascot> {
           wrapRobot: (robot) => ThemeFilterExempt(child: robot),
           bubbleBuilder: (context, anchorRight) => _SpeechBubble(
             visible: _bubbleVisible,
-            text: widget.message,
+            text: _greetingText ?? widget.message,
             color: _moodColor,
             anchorRight: anchorRight,
             // mui ten chi vao dau robot (giua chieu rong robot)

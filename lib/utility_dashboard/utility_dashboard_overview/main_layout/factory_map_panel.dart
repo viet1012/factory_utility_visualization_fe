@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -17,6 +20,7 @@ import '../providers/monthly_summary_store.dart';
 import '../utility_dashboard_overview_widgets/factory_map_with_rain.dart';
 import 'factory_zones.dart';
 import 'holiday_decor.dart';
+import 'holiday_ride.dart';
 import 'holiday_props.dart';
 import 'map_mascot.dart';
 import 'overview_metrics.dart';
@@ -125,6 +129,119 @@ class _FactoryMapPanelState extends State<FactoryMapPanel> {
 
   FactoryId? _hovered;
 
+  /// Mascot dang cuoi tuan loc giao qua (Noel) -> an mascot duoi dat.
+  /// ValueNotifier (khong setState): chi mascot rebuild, KHONG rebuild ca
+  /// ban do dung khoanh khac dang chay hoat hinh nhay len / xuong.
+  final ValueNotifier<bool> _mascotRiding = ValueNotifier(false);
+
+  /// Vua giao qua xong: mascot chuc mung vai giay.
+  final ValueNotifier<String?> _rideGreeting = ValueNotifier(null);
+  Timer? _rideGreetingTimer;
+
+  void _onRidingChanged(bool riding) {
+    if (!mounted || riding == _mascotRiding.value) return;
+    _rideGreetingTimer?.cancel();
+    _mascotRiding.value = riding;
+    if (riding) {
+      _rideGreeting.value = null;
+    } else {
+      final holiday = widget.holiday;
+      _rideGreeting.value = holiday == null
+          ? null
+          : holidayRideGreeting(holiday);
+      _rideGreetingTimer = Timer(const Duration(seconds: 12), () {
+        _rideGreeting.value = null;
+      });
+    }
+  }
+
+  /// Diem dung cua tuan loc tai xuong [f]: qua roi vao chu cai A/B/C tren
+  /// mai; the dung NGOAI mai (khong che so tren mai): B, C phia tren mai,
+  /// A phia duoi (tren mai A la xuong B).
+  RideStop _rideStop(
+    FactoryId f, {
+    required Rect imageRect,
+    required Size labelBox,
+    required Size box,
+    required double groundBottom,
+    required double heading,
+    required OverviewSeriesStore series,
+    required String month,
+    required double? mtdKwh,
+    required double? mtdUsd,
+  }) {
+    const tagHalfW = 120.0, tagH = 100.0, gap = 8.0;
+    final roof = zonePath(f, imageRect).getBounds();
+    final label = roofLabelCenter(f, imageRect);
+    final below = f == FactoryId.a;
+    final anchor = Offset(
+      label.dx.clamp(
+        tagHalfW + gap,
+        math.max(tagHalfW + gap, box.width - tagHalfW - gap),
+      ),
+      below
+          ? math.min(roof.bottom + gap, box.height - groundBottom - tagH - gap)
+          : math.max(tagH + gap, roof.top - gap),
+    );
+    final (caption, kwh, usd) = _rideValues(f, series, month, mtdKwh, mtdUsd);
+    return RideStop(
+      label: f.label,
+      // tam chu cai (32% trai cua khung nhan)
+      target: Offset(label.dx - labelBox.width * .34, label.dy),
+      heading: heading,
+      tagAnchor: anchor,
+      tagBelow: below,
+      caption: caption,
+      kwh: kwh,
+      usd: usd,
+    );
+  }
+
+  /// So "qua": hom nay (hourly tung fac neu da tai; khong thi daily ngay
+  /// moi nhat, tien = kWh × don gia TB thang), cuoi cung la MTD.
+  (String, double?, double?) _rideValues(
+    FactoryId f,
+    OverviewSeriesStore series,
+    String month,
+    double? mtdKwh,
+    double? mtdUsd,
+  ) {
+    final hourly = series.hourly(f.facId)?.electricity ?? const [];
+    final hKwh = [for (final r in hourly) r.today].whereType<double>();
+    if (hKwh.isNotEmpty) {
+      final hUsd = [for (final r in hourly) r.todayUsd].whereType<double>();
+      return (
+        'Today',
+        hKwh.fold<double>(0, (s, v) => s + v),
+        hUsd.isEmpty ? null : hUsd.fold<double>(0, (s, v) => s + v),
+      );
+    }
+
+    final daily = [
+      for (final r
+          in series.daily(f.facId, month)?.electricity ??
+              const <UtilityDailyElectricityPoint>[])
+        if (r.displayGridKwh > 0) r,
+    ]..sort((a, b) => a.date.compareTo(b.date));
+    if (daily.isNotEmpty) {
+      final last = daily.last;
+      final now = DateTime.now();
+      final d = DateTime(last.date.year, last.date.month, last.date.day);
+      final today = DateTime(now.year, now.month, now.day);
+      final caption = switch (today.difference(d).inDays) {
+        0 => 'Today',
+        1 => 'Yesterday',
+        _ => DateFormat('d MMM').format(d),
+      };
+      final kwh = last.displayGridKwh;
+      final price = mtdKwh != null && mtdKwh > 0 && mtdUsd != null
+          ? mtdUsd / mtdKwh
+          : null;
+      return (caption, kwh, price == null ? null : kwh * price);
+    }
+    return ('Month to date', mtdKwh, mtdUsd);
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -150,6 +267,9 @@ class _FactoryMapPanelState extends State<FactoryMapPanel> {
   @override
   void dispose() {
     _imageStream?.removeListener(_imageListener);
+    _rideGreetingTimer?.cancel();
+    _mascotRiding.dispose();
+    _rideGreeting.dispose();
     super.dispose();
   }
 
@@ -321,6 +441,16 @@ class _FactoryMapPanelState extends State<FactoryMapPanel> {
             final imageRect = coverRect(box, _imageSize);
             final labelBox = _commonLabelBox(imageRect);
             final mascotSize = (box.height * .24).clamp(96.0, 150.0);
+            final groundBottom = selected != null
+                ? _kDockHeight
+                : _kFooterHeight;
+            final mascotTargetX = selected == null
+                ? null
+                : _mascotStandX(
+                    zonePath(selected, imageRect).getBounds(),
+                    box.width,
+                    mascotSize * .7,
+                  );
 
             return Stack(
               fit: StackFit.expand,
@@ -539,25 +669,61 @@ class _FactoryMapPanelState extends State<FactoryMapPanel> {
 
                 // Mascot dung tren mep footer / dock, di toi canh toa dang chon.
                 MapMascot.positioned(
-                  groundBottom: selected != null
-                      ? _kDockHeight
-                      : _kFooterHeight,
+                  groundBottom: groundBottom,
                   mascot: MapMascot(
                     isActive: widget.isActive,
                     size: mascotSize,
-                    targetX: selected == null
-                        ? null
-                        : _mascotStandX(
-                            zonePath(selected, imageRect).getBounds(),
-                            box.width,
-                            mascotSize * .7,
-                          ),
+                    targetX: mascotTargetX,
                     mood: mascotStatus.mood,
                     message: mascotStatus.message,
                     pinMessage: mascotStatus.mood != MascotMood.normal,
                     tooltip: mascotStatus.tapHint,
                     onTap: mascotStatus.onTap,
                     holiday: widget.holiday,
+                    hidden: _mascotRiding,
+                    greeting: _rideGreeting,
+                  ),
+                ),
+
+                // Ngay le: dau moi gio mascot cuoi thu cuoi theo le (tuan
+                // loc, ca chep, den ong sao, may bay, bong bay, ten lua)
+                // bay qua tung xuong, tha qua -> the kWh + USD
+                // (xem holiday_ride.dart).
+                Positioned.fill(
+                  child: HolidayRideLayer(
+                    holiday: widget.holiday,
+                    enabled: widget.isActive,
+                    home: Offset(
+                      _mascotCenterX(box.width, mascotSize, mascotTargetX),
+                      box.height - groundBottom - mascotSize * .23,
+                    ),
+                    riderSize: mascotSize * .7,
+                    groundSize: mascotSize,
+                    outfit: mascotOutfitFor(widget.holiday),
+                    onRidingChanged: _onRidingChanged,
+                    // C (phai) -> A (trai duoi) bay sang trai, vong chu U
+                    // -> B (trai tren) bay sang phai, roi ve nha.
+                    stops: [
+                      for (final (f, heading) in const [
+                        (FactoryId.c, -1.0),
+                        (FactoryId.a, -1.0),
+                        (FactoryId.b, 1.0),
+                      ])
+                        _rideStop(
+                          f,
+                          imageRect: imageRect,
+                          labelBox: labelBox,
+                          box: box,
+                          groundBottom: groundBottom,
+                          heading: heading,
+                          series: series,
+                          month: month,
+                          // so tren mai = MTD cua fac (summary, hoac tong
+                          // daily khi chua co summary)
+                          mtdKwh: readings[f]?.value,
+                          mtdUsd: readings[f]?.cost,
+                        ),
+                    ],
                   ),
                 ),
               ],
@@ -566,6 +732,17 @@ class _FactoryMapPanelState extends State<FactoryMapPanel> {
         ),
       ),
     );
+  }
+
+  /// Tam x (px) cua mascot dang dung: cung phep tinh voi
+  /// `MapMascot._alignmentFor` (vi tri nha = Alignment.x 0.97).
+  static double _mascotCenterX(double width, double size, double? targetX) {
+    final robotW = size * .7;
+    final free = width - robotW;
+    if (free <= 0) return width / 2;
+    final lo = robotW / 2 + free * .015;
+    final hi = robotW / 2 + free * .985;
+    return targetX == null ? hi : targetX.clamp(lo, hi);
   }
 
   /// Tam x de mascot dung CANH toa nha (khong che nhan so tren mai): ben

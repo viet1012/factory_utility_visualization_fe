@@ -44,13 +44,32 @@ class MonitoringMascot extends StatefulWidget {
     this.alertColor = const Color(0xFFF08A3C),
     this.offlineColor = const Color(0xFF8B949E),
     this.outfit = MascotOutfit.none,
+    this.seated = false,
+    this.hanging = false,
+    this.cheer = 0,
   });
+
+  /// Ngoi (vd. cuoi tuan loc): khong bong, khong nhay; 2 chan buong thong
+  /// truoc than ngoi, dung dua. Than duoi robot (y = 67% chieu cao) = mat ghe.
+  final bool seated;
+
+  /// Treo lo lung (vd. bam chum bong bay): khong bong dat, khong nhay; 2 chan
+  /// buong thong dap nhe lech nhip.
+  final bool hanging;
+
+  /// 0..1 tu ben ngoai: gio ca 2 tay (tung qua / reo ho).
+  final double cheer;
 
   @override
   State<MonitoringMascot> createState() => _MonitoringMascotState();
 }
 
-typedef _MascotFrame = ({_MascotPose pose, double bob, double eyeX, double eyeY});
+typedef _MascotFrame = ({
+  _MascotPose pose,
+  double bob,
+  double eyeX,
+  double eyeY,
+});
 
 class _MonitoringMascotState extends State<MonitoringMascot>
     with TickerProviderStateMixin, AmbientMotion {
@@ -201,6 +220,8 @@ class _MonitoringMascotState extends State<MonitoringMascot>
     final alert = Curves.easeInOut.transform(_alertCtrl.value);
     final offline = Curves.easeInOut.transform(_offlineCtrl.value);
     final lively = (1 - alert) * (1 - offline);
+    // ngoi: khong nhay mua / bat nhay (chan khong cham dat)
+    final standing = widget.seated || widget.hanging ? 0.0 : 1.0;
 
     // ── idle: breathing ──
     final breath = math.sin(2 * math.pi * t / (_loopSeconds / 12));
@@ -208,7 +229,10 @@ class _MonitoringMascotState extends State<MonitoringMascot>
     var bob = (0.5 + 0.5 * breath) * 1.0 * u;
     var hair = breath * 1.2 * u;
     var antenna = math.sin(2 * math.pi * t / (_loopSeconds / 10)) * 1.4 * u;
-    var eyeX = 2.4 * u * (_window(t, _glanceRight, 0.25) - _window(t, _glanceLeft, 0.25));
+    var eyeX =
+        2.4 *
+        u *
+        (_window(t, _glanceRight, 0.25) - _window(t, _glanceLeft, 0.25));
     var eyeY = 0.0;
 
     var armL = armIdle, armR = -armIdle, fore = armIdle * 0.4;
@@ -241,7 +265,7 @@ class _MonitoringMascotState extends State<MonitoringMascot>
     antenna += 3.0 * u * curious;
 
     // ── dance: step in place, sway, swing arms ──
-    final dance = _window(t, _dance, 0.4) * lively;
+    final dance = _window(t, _dance, 0.4) * lively * standing;
     if (dance > 0) {
       final p = (t - _dance.$1) * 2 * math.pi * 1.25;
       final s = math.sin(p);
@@ -261,11 +285,13 @@ class _MonitoringMascotState extends State<MonitoringMascot>
     var hopLift = 0.0, crouch = 0.0;
     for (final t0 in _hops) {
       final (l, c) = _hopAt(t, t0);
-      hopLift += l * lively;
-      crouch = math.max(crouch, c * lively);
+      hopLift += l * lively * standing;
+      crouch = math.max(crouch, c * lively * standing);
     }
-    final cheer =
-        _window(t, (_hops.first + 0.15, _hops.last + 0.95), 0.15) * 0.9 * lively;
+    final cheer = math.max(
+      _window(t, (_hops.first + 0.15, _hops.last + 0.95), 0.15) * 0.9 * lively,
+      widget.cheer.clamp(0.0, 1.0),
+    );
     bob += crouch * 5.0 * u;
     hair += (crouch * 1.5 - hopLift * 2.5) * u;
 
@@ -299,6 +325,21 @@ class _MonitoringMascotState extends State<MonitoringMascot>
       antennaWalk = (-2.2 + math.sin(phase * 2 - 0.9) * 1.2) * u * ws;
       // dip when both feet touch the ground
       bobWalk = math.cos(phase).abs() * 3.0 * u * ws;
+    }
+
+    // ngoi: 2 chan buong thong, da qua lai lech nhip (1 Hz -> vong 40 s
+    // van khep kin).
+    if (widget.seated) {
+      final k = t * 2 * math.pi;
+      legSwingL = math.sin(k) * 0.5;
+      legSwingR = math.sin(k + 2.2) * 0.5;
+    } else if (widget.hanging) {
+      // treo: chan buong, dap nhe lech nhip nhu dang bay
+      final k = t * 2 * math.pi * 1.5;
+      legSwingL = math.sin(k) * 0.4;
+      legSwingR = math.sin(k + 2.4) * 0.4;
+      footLiftL = (0.5 + 0.5 * math.sin(k)) * 6.0 * u;
+      footLiftR = (0.5 + 0.5 * math.sin(k + 2.4)) * 6.0 * u;
     }
 
     final blink = _blinkAmount(t);
@@ -380,6 +421,8 @@ class _MonitoringMascotState extends State<MonitoringMascot>
                           antennaScale: 1,
                           bodyBob: frame.bob,
                           outfit: widget.outfit,
+                          seated: widget.seated,
+                          airborne: widget.hanging,
                         ),
                         willChange: true,
                       ),

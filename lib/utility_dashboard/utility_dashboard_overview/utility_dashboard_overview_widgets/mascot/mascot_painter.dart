@@ -58,7 +58,15 @@ class _RobotPainter extends CustomPainter {
     required this.antennaScale,
     this.bodyBob = 0,
     this.outfit = MascotOutfit.none,
+    this.seated = false,
+    this.airborne = false,
   });
+
+  /// Ngoi: bo bong dat, chan buong thong (xem [_drawRidingLeg]).
+  final bool seated;
+
+  /// Treo lo lung (bong bay...): bo bong dat, chan dung binh thuong.
+  final bool airborne;
 
   /// Vertical bob applied to the upper body only; feet stay planted.
   final double bodyBob;
@@ -131,6 +139,17 @@ class _RobotPainter extends CustomPainter {
     if (!rightOverHead) rightArm();
     canvas.restore();
 
+    if (seated) {
+      // cuoi nhin ngang: chi thay chan phia nguoi xem vat xuong hong thu
+      // cuoi; chan kia khuat sau than thu.
+      _drawRidingLeg(
+        canvas: canvas,
+        hip: Offset(cx + bodyW * 0.06, bodyY + bodyH - 5 + bodyBob),
+        h: h,
+        kick: legSwingL,
+      );
+    }
+
     // ===== SHADOW =====
     final shadowPhase = math.cos(walkPhase).abs();
 
@@ -147,17 +166,19 @@ class _RobotPainter extends CustomPainter {
     // shadow stays on the ground and shrinks while airborne
     final air = (1 - hop / 40).clamp(0.5, 1.0);
 
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: shadowCenter,
-        width: shadowWidth * air,
-        height: 10 * air,
-      ),
-      Paint()
-        ..color = Colors.black.withValues(
-          alpha: shadowOpacity.clamp(0.08, 0.22) * air,
+    if (!seated && !airborne) {
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: shadowCenter,
+          width: shadowWidth * air,
+          height: 10 * air,
         ),
-    );
+        Paint()
+          ..color = Colors.black.withValues(
+            alpha: shadowOpacity.clamp(0.08, 0.22) * air,
+          ),
+      );
+    }
 
     // everything below leaves the ground during a hop
     canvas.save();
@@ -165,24 +186,26 @@ class _RobotPainter extends CustomPainter {
 
     // ===== LEGS =====
 
-    _drawLeg(
-      canvas: canvas,
-      hip: Offset(bodyX + bodyW * 0.29, bodyY + bodyH - 1 + bodyBob),
-      ankleGroundY: ankleGroundY,
-      legSpan: legSpan,
-      swing: legSwingL,
-      footLift: footLiftL,
-      isLeft: true,
-    );
-    _drawLeg(
-      canvas: canvas,
-      hip: Offset(bodyX + bodyW * 0.71, bodyY + bodyH - 1 + bodyBob),
-      ankleGroundY: ankleGroundY,
-      legSpan: legSpan,
-      swing: legSwingR,
-      footLift: footLiftR,
-      isLeft: false,
-    );
+    if (!seated) {
+      _drawLeg(
+        canvas: canvas,
+        hip: Offset(bodyX + bodyW * 0.29, bodyY + bodyH - 1 + bodyBob),
+        ankleGroundY: ankleGroundY,
+        legSpan: legSpan,
+        swing: legSwingL,
+        footLift: footLiftL,
+        isLeft: true,
+      );
+      _drawLeg(
+        canvas: canvas,
+        hip: Offset(bodyX + bodyW * 0.71, bodyY + bodyH - 1 + bodyBob),
+        ankleGroundY: ankleGroundY,
+        legSpan: legSpan,
+        swing: legSwingR,
+        footLift: footLiftR,
+        isLeft: false,
+      );
+    }
 
     // ===== UPPER BODY (bobs + sways) =====
     canvas.save();
@@ -410,7 +433,10 @@ class _RobotPainter extends CustomPainter {
     for (int i = 0; i < nBack; i++) {
       final t = i / (nBack - 1);
       final a = math.pi * (arcStart + arcSpan * t);
-      final p = Offset(c.dx + math.cos(a) * rx * 0.92, c.dy + math.sin(a) * ry * 0.92);
+      final p = Offset(
+        c.dx + math.cos(a) * rx * 0.92,
+        c.dy + math.sin(a) * ry * 0.92,
+      );
       canvas.drawCircle(
         p,
         headH * (0.14 + 0.04 * math.sin(t * math.pi)),
@@ -425,7 +451,9 @@ class _RobotPainter extends CustomPainter {
       final a = math.pi * (arcStart + arcSpan * t);
       final p = Offset(c.dx + math.cos(a) * rx, c.dy + math.sin(a) * ry);
       final r =
-          headH * (0.115 + 0.045 * math.sin(t * math.pi)) * (i.isEven ? 1.08 : 0.92);
+          headH *
+          (0.115 + 0.045 * math.sin(t * math.pi)) *
+          (i.isEven ? 1.08 : 0.92);
       _drawCurl(canvas, p, r, clockwise: i.isEven, spin: i * 1.3);
     }
   }
@@ -446,7 +474,9 @@ class _RobotPainter extends CustomPainter {
     for (int k = 0; k <= 28; k++) {
       final th = turns * k / 28;
       final rad = r * (0.12 + 0.62 * th / turns);
-      final p = c + Offset(math.cos(spin + dir * th), math.sin(spin + dir * th)) * rad;
+      final p =
+          c +
+          Offset(math.cos(spin + dir * th), math.sin(spin + dir * th)) * rad;
       if (k == 0) {
         spiral.moveTo(p.dx, p.dy);
       } else {
@@ -538,13 +568,19 @@ class _RobotPainter extends CustomPainter {
       ..strokeWidth = 3.0 * s
       ..strokeCap = StrokeCap.round;
     final frame = Paint()
-      ..shader = const LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [Colors.white, frameColor, _hairDark],
-      ).createShader(
-        Rect.fromLTRB(left.dx - lensW, left.dy - lensH / 2, right.dx + lensW, left.dy + lensH / 2),
-      )
+      ..shader =
+          const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Colors.white, frameColor, _hairDark],
+          ).createShader(
+            Rect.fromLTRB(
+              left.dx - lensW,
+              left.dy - lensH / 2,
+              right.dx + lensW,
+              left.dy + lensH / 2,
+            ),
+          )
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.7 * s
       ..strokeCap = StrokeCap.round;
@@ -762,7 +798,10 @@ class _RobotPainter extends CustomPainter {
     final r = headRRect.outerRect;
     final pulse = _pulse;
     for (final left in [true, false]) {
-      final c = Offset(left ? r.left + 0.5 : r.right - 0.5, r.top + r.height * 0.58);
+      final c = Offset(
+        left ? r.left + 0.5 : r.right - 0.5,
+        r.top + r.height * 0.58,
+      );
       final ear = RRect.fromRectAndRadius(
         Rect.fromCenter(center: c, width: 10, height: 22),
         const Radius.circular(5),
@@ -911,7 +950,11 @@ class _RobotPainter extends CustomPainter {
         ..strokeWidth = 0.9,
     );
     canvas.drawOval(
-      Rect.fromCenter(center: c + const Offset(-2, -3.5), width: 9, height: 3.5),
+      Rect.fromCenter(
+        center: c + const Offset(-2, -3.5),
+        width: 9,
+        height: 3.5,
+      ),
       Paint()..color = Colors.white.withValues(alpha: 0.30),
     );
   }
@@ -1116,10 +1159,7 @@ class _RobotPainter extends CustomPainter {
     final reach = thighLen + shinLen;
 
     // front-view march: feet stay under the hips, lift straight up
-    var target = Offset(
-      hip.dx - math.sin(swing) * 4,
-      ankleGroundY - footLift,
-    );
+    var target = Offset(hip.dx - math.sin(swing) * 4, ankleGroundY - footLift);
 
     // front view: a lifted leg is foreshortened (knee comes toward the
     // viewer), so keep the knee between hip and foot with only a tiny
@@ -1142,6 +1182,85 @@ class _RobotPainter extends CustomPainter {
     _drawCuff(canvas, knee, ankle, 11.5);
 
     _drawBoot(canvas, ankle + Offset(isLeft ? -1.5 : 1.5, 1.5), footLift);
+  }
+
+  /// Chan khi cuoi (nhin ngang, +x = phia truoc): dui chia ve truoc - xuong
+  /// om vai thu cuoi, ong chan buong doc hong, ung mui chia ve truoc; dung
+  /// dua nhe theo [kick].
+  void _drawRidingLeg({
+    required Canvas canvas,
+    required Offset hip,
+    required double h,
+    required double kick,
+  }) {
+    final wk = (h / 210).clamp(0.7, 1.0);
+    final thigh = h * 0.16;
+    final shin = h * 0.17;
+    final a1 = 1.12 + kick * 0.06; // rad tu phuong thang dung, + = ve truoc
+    final knee = hip + Offset(math.sin(a1) * thigh, math.cos(a1) * thigh);
+    final a2 = -0.18 + kick * 0.22;
+    final ankle = knee + Offset(math.sin(a2) * shin, math.cos(a2) * shin);
+
+    _drawTube(canvas, hip, knee, 14 * wk, _limbUp);
+    _drawTube(canvas, knee, ankle, 12 * wk, _limbMid);
+    _drawCuff(canvas, knee, ankle, 12 * wk);
+    _drawJoint(canvas, knee, 6.2 * wk);
+    _drawSideBoot(canvas, ankle, wk);
+  }
+
+  /// Ung nhin ngang: got sau co chan, mui tron chia ve truoc (+x).
+  void _drawSideBoot(Canvas canvas, Offset ankle, double wk) {
+    final rect = Rect.fromLTRB(
+      ankle.dx - 7 * wk,
+      ankle.dy - 4 * wk,
+      ankle.dx + 14 * wk,
+      ankle.dy + 8 * wk,
+    );
+    final upper = RRect.fromRectAndCorners(
+      rect,
+      topLeft: Radius.circular(5 * wk),
+      topRight: Radius.circular(9 * wk),
+      bottomLeft: Radius.circular(3 * wk),
+      bottomRight: Radius.circular(5 * wk),
+    );
+    canvas.drawRRect(
+      upper,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [_bodyTop, _bodyBg, _bodyBottom],
+        ).createShader(rect),
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTRB(
+          rect.left,
+          rect.bottom - 3 * wk,
+          rect.right + .5,
+          rect.bottom,
+        ),
+        Radius.circular(2 * wk),
+      ),
+      Paint()..color = const Color(0xFF161B22),
+    );
+    canvas.drawLine(
+      Offset(rect.left + 2 * wk, rect.bottom - 3.2 * wk),
+      Offset(rect.right - 3 * wk, rect.bottom - 3.2 * wk),
+      Paint()
+        ..color = accentColor.withValues(alpha: 0.7)
+        ..strokeWidth = 1.0
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.drawOval(
+      Rect.fromLTWH(
+        rect.left + rect.width * .45,
+        rect.top + 1.5 * wk,
+        rect.width * .4,
+        3 * wk,
+      ),
+      Paint()..color = Colors.white.withValues(alpha: 0.28),
+    );
   }
 
   /// Front-facing rounded boot: blue dome upper + dark sole.
@@ -1426,7 +1545,11 @@ class _RobotPainter extends CustomPainter {
           ..color = accentColor.withValues(alpha: a * 0.30)
           ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
       );
-      canvas.drawCircle(c, ledR, Paint()..color = accentColor.withValues(alpha: a));
+      canvas.drawCircle(
+        c,
+        ledR,
+        Paint()..color = accentColor.withValues(alpha: a),
+      );
     }
   }
 
@@ -1439,7 +1562,9 @@ class _RobotPainter extends CustomPainter {
         old.eyeTrackY != eyeTrackY ||
         old.antennaScale != antennaScale ||
         old.bodyBob != bodyBob ||
-        old.outfit != outfit;
+        old.outfit != outfit ||
+        old.seated != seated ||
+        old.airborne != airborne;
   }
 }
 
