@@ -1,14 +1,14 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:syncfusion_flutter_charts/charts.dart';
 
 import '../../../shared/charts/value_format.dart';
 import '../../../utility_dashboard_overview/main_layout/ucs_tokens.dart';
 import '../model/power_usage.dart';
 import '../model/purpose_catalog.dart';
 import 'electricity_style.dart';
-import 'power_usage_header.dart' show SegmentToggle;
+import 'fac_findings.dart';
+import 'hourly_usage_card.dart' show HourContext;
 import 'purpose_table_card.dart'
     show OpenMeterCallback, PurposeIcon, purposeColor;
 import 'tou_bar.dart';
@@ -19,6 +19,7 @@ Future<void> showFactoryAnalysis(
   required PowerUsageResponse data,
   required String facId,
   required (String, String) labels,
+  PowerPeriod period = PowerPeriod.day,
   OpenMeterCallback? onOpenMeter,
 }) {
   return showDialog<void>(
@@ -28,6 +29,7 @@ Future<void> showFactoryAnalysis(
       data: data,
       facId: normalizeFacId(facId),
       labels: labels,
+      period: period,
       onOpenMeter: onOpenMeter,
     ),
   );
@@ -59,12 +61,14 @@ class _FactoryAnalysisDialog extends StatelessWidget {
   final PowerUsageResponse data;
   final String facId;
   final (String, String) labels;
+  final PowerPeriod period;
   final OpenMeterCallback? onOpenMeter;
 
   const _FactoryAnalysisDialog({
     required this.data,
     required this.facId,
     required this.labels,
+    required this.period,
     this.onOpenMeter,
   });
 
@@ -114,163 +118,172 @@ class _FactoryAnalysisDialog extends StatelessWidget {
             ? facTotal!.kwh! / allFacs * 100
             : null);
 
-    // Hạng mục tăng nhiều nhất (kWh tuyệt đối) -> 1 dòng nhận xét.
-    _Slice? biggestRise;
-    for (final s in slices) {
-      final d = s.kwh - (s.pf.prevKwh ?? s.kwh);
-      final best = biggestRise == null
-          ? 0.0
-          : biggestRise.kwh - (biggestRise.pf.prevKwh ?? biggestRise.kwh);
-      if (d > best) biggestRise = s;
-    }
-
     final size = MediaQuery.sizeOf(context);
-    return Dialog(
-      backgroundColor: Ucs.surface,
-      insetPadding: const EdgeInsets.all(12),
-      shape: const RoundedRectangleBorder(),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: math.min(1280, size.width - 24),
-          maxHeight: size.height - 24,
+
+    // 1 trang, không cuộn:
+    // [ KPIs                                                   ]
+    // [ Purpose breakdown (bảng)         ] [ What stands out   ]
+    // [ kWh by hour      ] [ Top meters  ] [ (chart + changes) ]
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _TitleBar(
+          title: '$facLabel analysis',
+          subtitle:
+              '${formatPlantSpan(data.from, data.to)}  vs  '
+              '${formatPlantSpan(data.prevFrom, data.prevTo)}',
         ),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _TitleBar(
-                title: '$facLabel analysis',
-                subtitle:
-                    '${formatPlantSpan(data.from, data.to)}  vs  '
-                    '${formatPlantSpan(data.prevFrom, data.prevTo)}',
+        const SizedBox(height: 6),
+        _KpiRow(
+          items: [
+            _Kpi(
+              'ENERGY USED',
+              fmtKwh(now),
+              'kWh',
+              badge: change,
+              accent: true,
+            ),
+            _Kpi(labels.$2.toUpperCase(), fmtKwh(prev), 'kWh'),
+            if (hasBands)
+              _Kpi(
+                'HIGH PEAK  ${fmtPct(highPeakPct(facBands))}',
+                fmtKwh(facBands.highPeak),
+                'kWh',
+                color: ElectricityColors.highPeak,
+              )
+            else
+              _Kpi(
+                'DIFFERENCE',
+                '${now - prev >= 0 ? '+' : '−'}${fmtKwh((now - prev).abs())}',
+                'kWh',
               ),
-              const SizedBox(height: 8),
-              _KpiRow(
-                items: [
-                  _Kpi(
-                    'ENERGY USED',
-                    fmtKwh(now),
-                    'kWh',
-                    badge: change,
-                    accent: true,
-                  ),
-                  _Kpi(labels.$2.toUpperCase(), fmtKwh(prev), 'kWh'),
-                  if (hasBands)
-                    _Kpi(
-                      'HIGH PEAK  ${fmtPct(highPeakPct(facBands))}',
-                      fmtKwh(facBands.highPeak),
-                      'kWh',
-                      color: ElectricityColors.highPeak,
-                    )
-                  else
-                    _Kpi(
-                      'DIFFERENCE',
-                      '${now - prev >= 0 ? '+' : '−'}${fmtKwh((now - prev).abs())}',
-                      'kWh',
-                    ),
-                  _Kpi('SHARE OF ALL FACTORIES', fmtPct(facShare), ''),
-                  _Kpi('METERS', '${meters.length}', ''),
-                ],
-              ),
-              if (biggestRise != null) ...[
-                const SizedBox(height: 10),
-                _Insight(
-                  text:
-                      '${biggestRise.slot.label} rose the most: '
-                      '+${fmtKwh(biggestRise.kwh - (biggestRise.pf.prevKwh ?? 0))} kWh '
-                      '(${fmtPct(biggestRise.pf.changePct)}) vs ${labels.$2}.',
-                ),
-              ],
-              const SizedBox(height: 10),
-              if (slices.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 40),
-                  child: Center(
-                    child: Text(
-                      'No purpose data for $facLabel',
-                      style: Ucs.t13(color: Ucs.muted),
-                    ),
+            _Kpi('SHARE OF ALL FACTORIES', fmtPct(facShare), ''),
+            _Kpi('METERS', '${meters.length}', ''),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Expanded(
+          child: slices.isEmpty
+              ? Center(
+                  child: Text(
+                    'No purpose data for $facLabel',
+                    style: Ucs.t13(color: Ucs.muted),
                   ),
                 )
-              else
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              : Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    SizedBox(
-                      width: 290,
-                      child: _DonutSection(
-                        slices: slices,
-                        total: now,
-                        bands: hasBands ? facBands : null,
+                    Expanded(
+                      flex: 58,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _Section(
+                            title: 'Purpose breakdown · time of use',
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                TouWindowsNote(data: data),
+                                const SizedBox(height: 8),
+                                _PurposeTable(
+                                  slices: slices,
+                                  total: now,
+                                  labels: labels,
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Expanded(
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Expanded(
+                                  flex: 55,
+                                  child: _Section(
+                                    title: 'kWh by hour · ${labels.$1}',
+                                    expand: true,
+                                    child: hasHours
+                                        ? _HourBars(hours: hours)
+                                        : Center(
+                                            child: Text(
+                                              'No hourly data',
+                                              style: Ucs.t13(color: Ucs.muted),
+                                            ),
+                                          ),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  flex: 45,
+                                  child: _Section(
+                                    title: 'Top meters',
+                                    expand: true,
+                                    child: SingleChildScrollView(
+                                      child: _TopMeters(
+                                        meters: meters.take(6).toList(),
+                                        onOpen: onOpenMeter == null
+                                            ? null
+                                            : (id) {
+                                                Navigator.of(context).pop();
+                                                onOpenMeter!(facId, id);
+                                              },
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
+                      flex: 42,
                       child: _Section(
-                        title: 'Purpose breakdown · time of use',
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            TouWindowsNote(data: data),
-                            const SizedBox(height: 10),
-                            _PurposeTable(
-                              slices: slices,
-                              total: now,
-                              labels: labels,
-                            ),
-                          ],
+                        title: 'What stands out',
+                        expand: true,
+                        child: SingleChildScrollView(
+                          child: FacFindingsPanel(
+                            slices: [for (final s in slices) (s.slot, s.pf)],
+                            hours: HourContext.of(data, period),
+                            prevLabel: labels.$2,
+                            vertical: true,
+                          ),
                         ),
                       ),
                     ),
                   ],
                 ),
-              const SizedBox(height: 10),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    flex: 55,
-                    child: _Section(
-                      title: 'kWh by hour · ${labels.$1}',
-                      child: hasHours
-                          ? _HourBars(hours: hours)
-                          : SizedBox(
-                              height: 140,
-                              child: Center(
-                                child: Text(
-                                  'No hourly data',
-                                  style: Ucs.t13(color: Ucs.muted),
-                                ),
-                              ),
-                            ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    flex: 45,
-                    child: _Section(
-                      title: 'Top meters',
-                      child: _TopMeters(
-                        meters: meters.take(6).toList(),
-                        onOpen: onOpenMeter == null
-                            ? null
-                            : (id) {
-                                Navigator.of(context).pop();
-                                onOpenMeter!(facId, id);
-                              },
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
+        ),
+      ],
+    );
+
+    return Dialog(
+      backgroundColor: Ucs.surface,
+      insetPadding: const EdgeInsets.all(12),
+      shape: const RoundedRectangleBorder(),
+      child: SizedBox(
+        width: math.min(1560, size.width - 24),
+        height: size.height - 24,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
+          child: LayoutBuilder(
+            builder: (context, c) {
+              // Màn quá thấp: giữ chiều cao tối thiểu và cuộn.
+              if (c.maxHeight >= _minHeight) return content;
+              return SingleChildScrollView(
+                child: SizedBox(height: _minHeight, child: content),
+              );
+            },
           ),
         ),
       ),
     );
   }
+
+  static const double _minHeight = 760;
 }
 
 class _TitleBar extends StatelessWidget {
@@ -391,40 +404,27 @@ class _KpiRow extends StatelessWidget {
   }
 }
 
-class _Insight extends StatelessWidget {
-  final String text;
-
-  const _Insight({required this.text});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: ElectricityColors.up.withValues(alpha: .08),
-        border: const Border(
-          left: BorderSide(color: ElectricityColors.up, width: 3),
-        ),
-      ),
-      child: Text(text, style: Ucs.t13()),
-    );
-  }
-}
-
 class _Section extends StatelessWidget {
   final String title;
   final Widget child;
-  final Widget? trailing;
 
-  const _Section({required this.title, required this.child, this.trailing});
+  /// true: lấp đầy chiều cao cha, [child] nằm trong Expanded.
+  final bool expand;
+
+  const _Section({
+    required this.title,
+    required this.child,
+    this.expand = false,
+  });
 
   @override
   Widget build(BuildContext context) {
+    final body = Padding(padding: const EdgeInsets.all(8), child: child);
     return Container(
       color: Ucs.bg.withValues(alpha: .5),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
         children: [
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -439,164 +439,12 @@ class _Section extends StatelessWidget {
                     ).copyWith(fontSize: 12, letterSpacing: .8),
                   ),
                 ),
-                ?trailing,
               ],
             ),
           ),
-          Padding(padding: const EdgeInsets.all(8), child: child),
+          if (expand) Expanded(child: body) else body,
         ],
       ),
-    );
-  }
-}
-
-enum _DonutMode { purpose, tou }
-
-/// Biểu đồ tròn: theo hạng mục hoặc theo khung giờ (cao / bình thường / thấp).
-class _DonutSection extends StatefulWidget {
-  final List<_Slice> slices;
-  final double total;
-  final PowerBandKwh? bands;
-
-  const _DonutSection({
-    required this.slices,
-    required this.total,
-    required this.bands,
-  });
-
-  @override
-  State<_DonutSection> createState() => _DonutSectionState();
-}
-
-class _DonutSectionState extends State<_DonutSection> {
-  _DonutMode _mode = _DonutMode.purpose;
-
-  @override
-  Widget build(BuildContext context) {
-    final bands = widget.bands;
-    final mode = bands == null ? _DonutMode.purpose : _mode;
-    final points = mode == _DonutMode.purpose
-        ? [
-            for (final s in widget.slices)
-              _Point(s.slot.label, purposeColor(s.slot), s.kwh),
-          ]
-        : [
-            for (final t in touParts(bands!))
-              if (t.kwh > 0) _Point(t.label, t.color, t.kwh),
-          ];
-    final total = points.fold<double>(0, (a, p) => a + p.kwh);
-
-    return _Section(
-      title: mode == _DonutMode.purpose ? 'By purpose' : 'By time of use',
-      trailing: bands == null
-          ? null
-          : SegmentToggle<_DonutMode>(
-              values: _DonutMode.values,
-              selected: mode,
-              labelOf: (m) =>
-                  m == _DonutMode.purpose ? 'Purpose' : 'Peak hours',
-              onChanged: (m) => setState(() => _mode = m),
-            ),
-      child: Column(
-        children: [
-          SizedBox(
-            height: 270,
-            child: _Donut(points: points, total: total),
-          ),
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 12,
-            runSpacing: 4,
-            children: [
-              for (final p in points)
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(width: 10, height: 10, color: p.color),
-                    const SizedBox(width: 5),
-                    Text('${p.label} ${fmtKwh(p.kwh)}', style: Ucs.t11()),
-                  ],
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Point {
-  final String label;
-  final Color color;
-  final double kwh;
-
-  const _Point(this.label, this.color, this.kwh);
-}
-
-class _Donut extends StatelessWidget {
-  final List<_Point> points;
-  final double total;
-
-  const _Donut({required this.points, required this.total});
-
-  @override
-  Widget build(BuildContext context) {
-    double pct(_Point p) => total <= 0 ? 0 : p.kwh / total * 100;
-    return Stack(
-      alignment: Alignment.center,
-      children: [
-        SfCircularChart(
-          margin: EdgeInsets.zero,
-          tooltipBehavior: TooltipBehavior(
-            enable: true,
-            color: Ucs.bg,
-            textStyle: Ucs.t11(color: Ucs.text),
-            format: 'point.x: point.y%',
-          ),
-          series: <CircularSeries<_Point, String>>[
-            DoughnutSeries<_Point, String>(
-              dataSource: points,
-              xValueMapper: (p, _) => p.label,
-              yValueMapper: (p, _) => double.parse(pct(p).toStringAsFixed(1)),
-              pointColorMapper: (p, _) => p.color,
-              innerRadius: '62%',
-              radius: '66%',
-              strokeColor: Ucs.surface,
-              strokeWidth: 2,
-              animationDuration: 500,
-              dataLabelMapper: (p, _) => pct(p) < 3 ? '' : fmtPct(pct(p)),
-              dataLabelSettings: DataLabelSettings(
-                isVisible: true,
-                labelPosition: ChartDataLabelPosition.outside,
-                connectorLineSettings: const ConnectorLineSettings(
-                  type: ConnectorType.curve,
-                  length: '10%',
-                  color: Ucs.chartRef,
-                ),
-                textStyle: Ucs.t11(color: Ucs.text, w: FontWeight.w700),
-                labelIntersectAction: LabelIntersectAction.shift,
-              ),
-            ),
-          ],
-        ),
-        IgnorePointer(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('TOTAL', style: electricityCaps()),
-              const SizedBox(height: 2),
-              Text(
-                fmtKwh(total),
-                style: Ucs.t18().copyWith(
-                  fontWeight: FontWeight.w700,
-                  fontFeatures: _tabular,
-                ),
-              ),
-              Text('kWh', style: Ucs.t11(color: Ucs.muted)),
-            ],
-          ),
-        ),
-      ],
     );
   }
 }
@@ -901,8 +749,9 @@ class _HourBars extends StatelessWidget {
   Widget build(BuildContext context) {
     final maxV = hours.fold<double>(0, math.max);
     final peak = hours.indexOf(maxV);
-    return SizedBox(
-      height: 170,
+    // Cao theo ô cha (tối thiểu 90).
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 90),
       child: Column(
         children: [
           Expanded(
