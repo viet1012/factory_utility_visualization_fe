@@ -256,6 +256,7 @@ class _SignalHealthMatrixScreenState extends State<SignalHealthMatrixScreen> {
                   cateOptions: withoutAll(_cateOptions(data)),
                   scadaOptions: withoutAll(_scadaOptions(data)),
                   boxDeviceOptions: withoutAll(_boxDeviceOptions(data)),
+                  devices: data,
                 );
               },
             ),

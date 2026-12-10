@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 
 import '../api/signal_health_history_api.dart';
 import '../models/signal_health_history_models.dart';
+import '../models/signal_health_incident_models.dart';
 
 /// State holder for HISTORY mode.
 ///
@@ -35,8 +36,11 @@ class SignalHealthHistoryController extends ChangeNotifier {
 
   SignalHealthHistoryFilter _filter;
 
-  List<SignalHealthHistoryBucket> _buckets =
+  final List<SignalHealthHistoryBucket> _buckets =
       const <SignalHealthHistoryBucket>[];
+
+  /// Khoang loi theo thanh ghi cua filter dang hien (nguon cua ma tran).
+  List<SignalIncident> _incidents = const <SignalIncident>[];
 
   bool _loading = false;
   bool _refreshing = false;
@@ -72,11 +76,16 @@ class SignalHealthHistoryController extends ChangeNotifier {
 
   List<SignalHealthHistoryBucket> get buckets => _buckets;
 
+  List<SignalIncident> get incidents => _incidents;
+
+  /// Khoang thoi gian cua du lieu dang hien (co the khac [filter] khi dang tai).
+  SignalHealthHistoryFilter? get loadedFilter => _loadedFilter;
+
   bool get loading => _loading;
 
   bool get refreshing => _refreshing;
 
-  bool get hasData => _buckets.isNotEmpty;
+  bool get hasData => _loadedFilter != null;
 
   Object? get error => _error;
 
@@ -257,12 +266,12 @@ class SignalHealthHistoryController extends ChangeNotifier {
 
     try {
       final result = await api
-          .getHourlyHistory(requestedFilter)
+          .getIncidentsRange(requestedFilter)
           .timeout(requestTimeout);
 
       if (!_isValidRequest(requestId)) return;
 
-      _buckets = result;
+      _incidents = result;
       _loadedFilter = requestedFilter;
       _lastLoadedAt = DateTime.now();
       _error = null;
