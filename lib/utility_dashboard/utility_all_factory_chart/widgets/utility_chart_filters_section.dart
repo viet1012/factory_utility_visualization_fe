@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../utility_dashboard_common/chart_theme.dart';
+import '../../utility_dashboard_overview/main_layout/ucs_tokens.dart';
 import '../controllers/box_profile_store.dart';
+import '../controllers/device_freshness_store.dart';
 import '../controllers/utility_chart_catalog_controller.dart';
 import '../controllers/utility_chart_controller.dart';
 import '../models/signal_group.dart';
@@ -128,6 +130,9 @@ class _UtilityChartFiltersSectionState
   // Điện áp tủ (F2_Utility_Box_Master), dùng chung với thẻ chart.
   final _boxes = BoxProfileStore.instance;
 
+  // Lần ghi gần nhất theo tủ / thiết bị -> nhãn NO DATA.
+  final _fresh = DeviceFreshnessStore.instance;
+
   void _onBoxesChanged() {
     if (mounted) setState(() {});
   }
@@ -148,6 +153,40 @@ class _UtilityChartFiltersSectionState
     );
   }
 
+  /// Nhãn trạng thái data của chip; null = data bình thường / chưa biết.
+  UtilityChipNote? _freshNote(String label) {
+    final f = _fresh.lookup(widget.controller.selectedFac, label);
+    if (f == null) return null;
+
+    final now = DateTime.now();
+    final since = _sinceText(f.lastAt, now);
+
+    if (f.total > 1 && f.down > 0 && f.down < f.total) {
+      return UtilityChipNote(
+        text: '${f.down}/${f.total} NO DATA',
+        color: Ucs.warn,
+        tooltip:
+            '${f.down} of ${f.total} devices in $label send no data '
+            '(> ${DeviceFreshness.noDataAfter.inMinutes} min).\n'
+            'Open DEVICE to see which one.',
+      );
+    }
+
+    return switch (DeviceFreshness.stateOf(f.lastAt, now)) {
+      FreshState.noData => UtilityChipNote(
+        text: 'NO DATA',
+        color: Ucs.limit,
+        tooltip: '$label: no data $since.\nCheck the meter / SCADA link.',
+      ),
+      FreshState.late => UtilityChipNote(
+        text: 'LATE ${_ageText(now.difference(f.lastAt!))}',
+        color: Ucs.warn,
+        tooltip: '$label: last data $since.',
+      ),
+      FreshState.ok => null,
+    };
+  }
+
   @override
   void initState() {
     super.initState();
@@ -155,6 +194,8 @@ class _UtilityChartFiltersSectionState
     _vm = _readVm();
     _boxes.ensure(widget.controller.selectedFac);
     _boxes.addListener(_onBoxesChanged);
+    _fresh.addListener(_onBoxesChanged);
+    _fresh.watch(widget.controller.selectedFac);
     widget.controller.addListener(_handleControllerChanged);
   }
 
@@ -254,6 +295,7 @@ class _UtilityChartFiltersSectionState
     if (!mounted) return;
 
     _boxes.ensure(widget.controller.selectedFac);
+    _fresh.watch(widget.controller.selectedFac);
 
     final next = _readVm();
     if (next == _vm) return;
@@ -266,8 +308,9 @@ class _UtilityChartFiltersSectionState
   @override
   Widget build(BuildContext context) {
     final controller = widget.controller;
+    final hasFresh = _fresh.hasFac(controller.selectedFac);
 
-    return UtilityChartFilters(
+    final filters = UtilityChartFilters(
       expanded: _vm.expanded,
 
       cateTabs: UtilityChartController.cateTabs,
@@ -316,6 +359,77 @@ class _UtilityChartFiltersSectionState
               _boxes.hasFac(controller.selectedFac)
           ? _voltNote
           : null,
+      boxAlertOf: hasFresh ? _freshNote : null,
+    );
+
+    final banner = hasFresh ? _banner() : null;
+    if (banner == null) return filters;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [filters, const SizedBox(height: 8), banner],
+    );
+  }
+
+  /// Thông báo ngay trên lưới chart khi tủ / thiết bị đang chọn mất data,
+  /// để người xem hiểu vì sao chart trống (vẫn hiện khi ẩn filter).
+  Widget? _banner() {
+    final vm = _vm;
+    if (!vm.catalogMatches) return null;
+
+    final String? label;
+    if (!vm.selectedAllDevices &&
+        vm.selectedBoxDeviceIndex < vm.boxDeviceTabs.length) {
+      label = vm.boxDeviceTabs[vm.selectedBoxDeviceIndex];
+    } else if (vm.selectedBoxIdIndex < vm.boxIdTabs.length) {
+      label = vm.boxIdTabs[vm.selectedBoxIdIndex];
+    } else {
+      label = null;
+    }
+    if (label == null) return null;
+
+    final f = _fresh.lookup(widget.controller.selectedFac, label);
+    if (f == null || f.down == 0) return null;
+
+    final now = DateTime.now();
+    final all = f.down == f.total;
+    final color = all ? Ucs.limit : Ucs.warn;
+    final text = all
+        ? '$label sends no data ${_sinceText(f.lastAt, now)}. '
+              'Charts stay empty until the meter / SCADA link is back.'
+        : '${f.down} of ${f.total} devices in $label send no data. '
+              'Pick a device to see which one.';
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: .10),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: color.withValues(alpha: .55)),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            all ? Icons.portable_wifi_off_rounded : Icons.warning_amber_rounded,
+            size: 18,
+            color: color,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              text,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: .88),
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -323,7 +437,24 @@ class _UtilityChartFiltersSectionState
   void dispose() {
     widget.controller.removeListener(_handleControllerChanged);
     _boxes.removeListener(_onBoxesChanged);
+    _fresh.removeListener(_onBoxesChanged);
 
     super.dispose();
   }
+}
+
+String _two(int v) => v.toString().padLeft(2, '0');
+
+String _ageText(Duration d) {
+  if (d.inMinutes < 60) return '${d.inMinutes}m';
+  if (d.inHours < 48) return '${d.inHours}h';
+  return '${d.inDays}d';
+}
+
+/// "since 08:12 · 10/12 (3h ago)" / "received yet".
+String _sinceText(DateTime? at, DateTime now) {
+  if (at == null) return 'received yet';
+  final t = at.toLocal();
+  return 'since ${_two(t.hour)}:${_two(t.minute)} · '
+      '${_two(t.day)}/${_two(t.month)} (${_ageText(now.difference(at))} ago)';
 }

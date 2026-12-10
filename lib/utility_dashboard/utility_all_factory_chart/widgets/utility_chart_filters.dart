@@ -42,6 +42,9 @@ class UtilityChartFilters extends StatelessWidget {
   /// Nhãn điện áp cho chip BOX GROUP / DEVICE (chỉ Electricity).
   final UtilityChipNote? Function(String label)? boxNoteOf;
 
+  /// Nhãn mất data cho chip BOX GROUP / DEVICE; null = không báo.
+  final UtilityChipNote? Function(String label)? boxAlertOf;
+
   const UtilityChartFilters({
     super.key,
     required this.expanded,
@@ -70,6 +73,7 @@ class UtilityChartFilters extends StatelessWidget {
     required this.onAllDevicesSelected,
     required this.theme,
     this.boxNoteOf,
+    this.boxAlertOf,
   });
 
   @override
@@ -129,6 +133,7 @@ class UtilityChartFilters extends StatelessWidget {
                         onSelect: onBoxIdChanged,
                         theme: theme,
                         noteOf: boxNoteOf,
+                        alertOf: boxAlertOf,
                       ),
                     ),
                   ),
@@ -161,6 +166,7 @@ class UtilityChartFilters extends StatelessWidget {
                               allChipSelected: selectedAllDevices,
                               onAllTap: onAllDevicesSelected,
                               noteOf: boxNoteOf,
+                              alertOf: boxAlertOf,
                             ),
                           ),
                           // Cung hang DEVICE: chon nhom signal -> chi hien

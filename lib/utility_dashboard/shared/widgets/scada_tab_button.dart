@@ -21,6 +21,10 @@ class ScadaTabButton extends StatelessWidget {
   /// Tooltip khi rê chuột; null = không có.
   final String? tooltip;
 
+  /// Nhãn trạng thái (vd "NO DATA") kèm chấm màu; null = không có.
+  final String? alert;
+  final Color? alertColor;
+
   const ScadaTabButton({
     super.key,
     required this.label,
@@ -32,9 +36,56 @@ class ScadaTabButton extends StatelessWidget {
     this.badge,
     this.badgeColor,
     this.tooltip,
+    this.alert,
+    this.alertColor,
   });
 
+  Widget _alert(String text, Color c) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(4, 1, 5, 1),
+      decoration: BoxDecoration(
+        color: c.withValues(alpha: .18),
+        borderRadius: BorderRadius.circular(3),
+        border: Border.all(color: c.withValues(alpha: .8), width: .8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(color: c, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 4),
+          Text(
+            text,
+            style: TextStyle(
+              color: c,
+              fontSize: 9,
+              fontWeight: FontWeight.w900,
+              letterSpacing: .4,
+              height: 1.1,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _label(bool light) {
+    final a = alert;
+    if (a == null) return _labelBase(light);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(child: _labelBase(light)),
+        const SizedBox(width: 6),
+        _alert(a, alertColor ?? const Color(0xFFF26D6D)),
+      ],
+    );
+  }
+
+  Widget _labelBase(bool light) {
     final text = Text(
       label,
       maxLines: 1,
@@ -108,7 +159,8 @@ class ScadaTabButton extends StatelessWidget {
             child: ConstrainedBox(
               constraints: BoxConstraints(
                 minWidth: minWidth,
-                maxWidth: badge == null ? 140 : 180,
+                maxWidth:
+                    (badge == null ? 140 : 180) + (alert == null ? 0 : 80),
                 minHeight: height,
                 maxHeight: height,
               ),

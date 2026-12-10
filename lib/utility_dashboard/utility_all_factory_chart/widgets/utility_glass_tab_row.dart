@@ -31,6 +31,9 @@ class UtilityGlassTabRow extends StatelessWidget {
   /// Nhãn phụ theo label; null / trả null = chip thường.
   final UtilityChipNote? Function(String label)? noteOf;
 
+  /// Nhãn trạng thái theo label (vd "NO DATA"); null = bình thường.
+  final UtilityChipNote? Function(String label)? alertOf;
+
   const UtilityGlassTabRow({
     super.key,
     required this.labels,
@@ -42,6 +45,7 @@ class UtilityGlassTabRow extends StatelessWidget {
     this.allChipSelected = false,
     this.onAllTap,
     this.noteOf,
+    this.alertOf,
   });
 
   Widget _buildChip({
@@ -49,7 +53,9 @@ class UtilityGlassTabRow extends StatelessWidget {
     required bool selected,
     required VoidCallback onTap,
     UtilityChipNote? note,
+    UtilityChipNote? alert,
   }) {
+    final tips = [?alert?.tooltip, ?note?.tooltip];
     return ScadaTabButton(
       label: label,
       selected: selected,
@@ -58,7 +64,9 @@ class UtilityGlassTabRow extends StatelessWidget {
       minWidth: label.length <= 4 ? 66 : 92,
       badge: note?.text,
       badgeColor: note?.color,
-      tooltip: note?.tooltip,
+      tooltip: tips.isEmpty ? null : tips.join('\n\n'),
+      alert: alert?.text,
+      alertColor: alert?.color,
     );
   }
 
@@ -77,6 +85,7 @@ class UtilityGlassTabRow extends StatelessWidget {
           selected: index == selectedIndex,
           onTap: () => onSelect(index),
           note: noteOf?.call(labels[index]),
+          alert: alertOf?.call(labels[index]),
         ),
     ];
 
