@@ -419,12 +419,15 @@ class _FactoryMapPanelState extends State<FactoryMapPanel> {
     final healthOffline = context.select<SignalHealthMatrixController, bool>(
       (c) => c.error != null,
     );
+    final waterNowByFacId = {
+      for (final f in FactoryId.values) f: lastOf(waterByFac[f]),
+    };
     final mascotStatus = _mascotStatus(
       offline: healthOffline,
       selected: selected,
       ngTotal: ngTotal,
       ngByFac: ngByFac,
-      waterNow: {for (final f in FactoryId.values) f: lastOf(waterByFac[f])},
+      waterNow: waterNowByFacId,
     );
 
     return ClipRRect(
@@ -451,6 +454,24 @@ class _FactoryMapPanelState extends State<FactoryMapPanel> {
                     box.width,
                     mascotSize * .7,
                   );
+            // Co canh bao: mascot gian, chay lan luot toi canh tung xuong
+            // dang loi (chi o KVH; dang xem 1 xuong thi dung canh xuong do).
+            final angry = mascotStatus.mood == MascotMood.alert;
+            final patrol = !angry || selected != null
+                ? const <MascotPatrolStop>[]
+                : [
+                    for (final f in FactoryId.values)
+                      if (_warningOf(f, ngByFac, waterNowByFacId)
+                          case final msg?)
+                        () {
+                          final roof = zonePath(f, imageRect).getBounds();
+                          return MascotPatrolStop(
+                            x: _mascotStandX(roof, box.width, mascotSize * .7),
+                            footY: roof.bottom,
+                            message: msg,
+                          );
+                        }(),
+                  ];
 
             return Stack(
               fit: StackFit.expand,
@@ -682,6 +703,8 @@ class _FactoryMapPanelState extends State<FactoryMapPanel> {
                     holiday: widget.holiday,
                     hidden: _mascotRiding,
                     greeting: _rideGreeting,
+                    angry: angry,
+                    patrol: patrol,
                   ),
                 ),
 
@@ -692,7 +715,8 @@ class _FactoryMapPanelState extends State<FactoryMapPanel> {
                 Positioned.fill(
                   child: HolidayRideLayer(
                     holiday: widget.holiday,
-                    enabled: widget.isActive,
+                    // dang di tuan canh bao: khong cuoi thu (vi tri nha sai)
+                    enabled: widget.isActive && patrol.isEmpty,
                     home: Offset(
                       _mascotCenterX(box.width, mascotSize, mascotTargetX),
                       box.height - groundBottom - mascotSize * .23,
@@ -751,6 +775,29 @@ class _FactoryMapPanelState extends State<FactoryMapPanel> {
     final right = roof.right + robotW * .15;
     if (right + robotW / 2 <= width) return right;
     return roof.left - robotW * .15;
+  }
+
+  /// Loi thoai khi mascot di tuan toi xuong [f]; null = xuong khong co
+  /// canh bao (NG register hoac nuoc lam mat VUOT nguong).
+  static String? _warningOf(
+    FactoryId f,
+    Map<FactoryId, int>? ngByFac,
+    Map<FactoryId, double?> waterNow,
+  ) {
+    final ng = ngByFac?[f] ?? 0;
+    final water = waterNow[f];
+    final limit = UtilityLimits.primary(UtilityKind.water, f.facId);
+    final hot = water != null && limit != null && water >= limit;
+    if (ng <= 0 && !hot) return null;
+
+    return [
+      '${f.label}:',
+      if (ng > 0) '$ng NG register${ng == 1 ? '' : 's'}!',
+      if (hot)
+        'Cooling water ${water.toStringAsFixed(1)} °C, over '
+            '${UtilityLimits.text(limit)} °C!',
+      'Tap me to open Alarms.',
+    ].join(' ');
   }
 
   /// Tam trang + loi thoai cua mascot, uu tien: mat ket noi > NG > nuoc gan

@@ -372,11 +372,28 @@ class _RobotPainter extends CustomPainter {
       headW: headW,
     );
 
+    if (pose.angry > 0) {
+      _drawAngryBrows(
+        canvas,
+        left: Offset(leftEyeX, eyeY),
+        right: Offset(rightEyeX, eyeY),
+        s: headW / 88.2,
+      );
+    }
+
     final mouthCenter = Offset(cx, headY + headH * 0.80);
 
     _drawMouth(canvas: canvas, center: mouthCenter);
     _drawMustache(canvas: canvas, center: mouthCenter);
     _drawScreenGlare(canvas, screenRRect);
+
+    if (pose.angry > 0) {
+      _drawAngerMark(
+        canvas,
+        Offset(headX + headW * 0.86, headY + headH * 0.12),
+        headW / 88.2,
+      );
+    }
 
     if (!outfit.hidesAntenna) {
       _drawAntenna(
@@ -1037,14 +1054,72 @@ class _RobotPainter extends CustomPainter {
     // highlight cÃ¡ÂºÂ±m
   }
 
+  /// Long may chau xuong giua (gian), ve de len gong kinh.
+  void _drawAngryBrows(
+    Canvas canvas, {
+    required Offset left,
+    required Offset right,
+    required double s,
+  }) {
+    final a = pose.angry.clamp(0.0, 1.0);
+    final paint = Paint()
+      ..color = const Color(0xFF0B0F14).withValues(alpha: a)
+      ..strokeWidth = 3.6 * s
+      ..strokeCap = StrokeCap.round;
+    final glow = Paint()
+      ..color = accentColor.withValues(alpha: 0.55 * a)
+      ..strokeWidth = 5.6 * s
+      ..strokeCap = StrokeCap.round
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2);
+
+    // dau trong (gan mui) thap hon dau ngoai
+    final drop = 5.0 * s * a;
+    for (final (c, inner) in [(left, 1.0), (right, -1.0)]) {
+      final outer = c + Offset(-inner * 10 * s, -13 * s);
+      final innerP = c + Offset(inner * 9 * s, -13 * s + drop);
+      canvas.drawLine(outer, innerP, glow);
+      canvas.drawLine(outer, innerP, paint);
+    }
+  }
+
+  /// Dau "noi gian" (4 net cong) tren goc dau.
+  void _drawAngerMark(Canvas canvas, Offset c, double s) {
+    final a = pose.angry.clamp(0.0, 1.0);
+    final r = 6.5 * s * (0.6 + 0.4 * a);
+    final paint = Paint()
+      ..color = const Color(0xFFFF6B4A).withValues(alpha: a)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.4 * s
+      ..strokeCap = StrokeCap.round;
+    for (var i = 0; i < 4; i++) {
+      final ang = math.pi / 4 + i * math.pi / 2;
+      final dir = Offset(math.cos(ang), math.sin(ang));
+      final tip = c + dir * r;
+      final side = Offset(-dir.dy, dir.dx) * r * 0.55;
+      canvas.drawPath(
+        Path()
+          ..moveTo(tip.dx + side.dx, tip.dy + side.dy)
+          ..quadraticBezierTo(
+            c.dx + dir.dx * r * 0.35,
+            c.dy + dir.dy * r * 0.35,
+            tip.dx - side.dx,
+            tip.dy - side.dy,
+          ),
+        paint,
+      );
+    }
+  }
+
   void _drawMouth({required Canvas canvas, required Offset center}) {
+    // gian: khoe mieng tro xuong (cong nguoc)
+    final a = pose.angry.clamp(0.0, 1.0);
     final path = Path();
-    path.moveTo(center.dx - 9, center.dy - 1);
+    path.moveTo(center.dx - 9, center.dy - 1 + 4 * a);
     path.quadraticBezierTo(
       center.dx,
-      center.dy + 5,
+      center.dy + 5 - 11 * a,
       center.dx + 9,
-      center.dy - 1,
+      center.dy - 1 + 4 * a,
     );
     canvas.drawPath(
       path,

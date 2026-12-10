@@ -219,6 +219,9 @@ class ElectricityCard extends StatelessWidget {
   /// [child] nam trong Flexible (loose) de child tu cuon phan du.
   final bool shrinkWrap;
 
+  /// Rộng tối đa của [trailing] (vượt thì tự thu nhỏ).
+  final double trailingMaxWidth;
+
   const ElectricityCard({
     super.key,
     required this.title,
@@ -228,6 +231,7 @@ class ElectricityCard extends StatelessWidget {
     this.trailing,
     this.expand = false,
     this.shrinkWrap = false,
+    this.trailingMaxWidth = 420,
     this.padding = const EdgeInsets.fromLTRB(14, 8, 14, 10),
   });
 
@@ -273,7 +277,7 @@ class ElectricityCard extends StatelessWidget {
                   const SizedBox(width: 10),
                   // Trailing dai (vd tom tat gia) tu thu nho, khong tran.
                   ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 420),
+                    constraints: BoxConstraints(maxWidth: trailingMaxWidth),
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerRight,

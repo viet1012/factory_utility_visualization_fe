@@ -8,6 +8,7 @@ import '../model/power_usage.dart';
 import '../model/purpose_catalog.dart';
 import 'electricity_style.dart';
 import 'factory_analysis_dialog.dart';
+import 'purpose_mind_map.dart';
 import 'tou_bar.dart';
 import 'power_usage_header.dart';
 
@@ -31,7 +32,7 @@ const double _shareWidth = 60;
 const double _facsMinWidth = 860;
 
 const double _headerHeight = 40;
-const double _rowHeight = 54;
+const double _rowHeight = 48;
 const double _totalHeight = 44;
 
 /// Thứ tự cột fac.
@@ -90,6 +91,48 @@ class PurposeTableCard extends StatefulWidget {
     PowerPeriod.week => ('This week', 'Last week'),
     PowerPeriod.month => ('This month', 'Last month'),
   };
+}
+
+/// Nút `Mind map` cạnh bộ chọn chế độ.
+class _MapButton extends StatelessWidget {
+  final VoidCallback onTap;
+
+  const _MapButton({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: 'Whole picture: purpose → factory → box',
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(Ucs.radiusControl),
+        child: Container(
+          height: 30,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(
+            color: Ucs.elec.withValues(alpha: .10),
+            border: Border.all(color: Ucs.elec.withValues(alpha: .5)),
+            borderRadius: BorderRadius.circular(Ucs.radiusControl),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.account_tree_outlined,
+                size: 15,
+                color: Ucs.elec,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                'Mind map',
+                style: Ucs.t11(color: Ucs.elec, w: FontWeight.w700),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// Ô đang mở chi tiết: nhóm + (tuỳ chọn) 1 fac.
@@ -181,15 +224,30 @@ class _PurposeTableCardState extends State<PurposeTableCard> {
               '${formatPlantSpan(data.from, data.to)}  vs  '
               '${formatPlantSpan(data.prevFrom, data.prevTo)}',
           shrinkWrap: widget.expand,
-          trailing: SegmentToggle<_CompareMode>(
-            values: _CompareMode.values,
-            selected: _mode,
-            labelOf: (m) => switch (m) {
-              _CompareMode.volume => 'Volume',
-              _CompareMode.change => 'Change',
-              _CompareMode.tou => 'Peak hours',
-            },
-            onChanged: (m) => setState(() => _mode = m),
+          trailingMaxWidth: 520,
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _MapButton(
+                onTap: () => showPurposeMindMap(
+                  context,
+                  data: data,
+                  labels: labels,
+                  onOpenMeter: widget.onOpenMeter,
+                ),
+              ),
+              const SizedBox(width: 8),
+              SegmentToggle<_CompareMode>(
+                values: _CompareMode.values,
+                selected: _mode,
+                labelOf: (m) => switch (m) {
+                  _CompareMode.volume => 'Volume',
+                  _CompareMode.change => 'Change',
+                  _CompareMode.tou => 'Peak hours',
+                },
+                onChanged: (m) => setState(() => _mode = m),
+              ),
+            ],
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -206,6 +264,7 @@ class _PurposeTableCardState extends State<PurposeTableCard> {
                   data: data,
                   facId: fac,
                   labels: labels,
+                  period: widget.period,
                   onOpenMeter: widget.onOpenMeter,
                 ),
               ),
@@ -736,7 +795,7 @@ class _FacCellState extends State<_FacCell> {
 
     if (!hasData) {
       return Container(
-        margin: const EdgeInsets.fromLTRB(8, 7, 0, 7),
+        margin: const EdgeInsets.fromLTRB(8, 5, 0, 5),
         padding: const EdgeInsets.symmetric(horizontal: 10),
         alignment: Alignment.centerLeft,
         decoration: BoxDecoration(
@@ -749,7 +808,7 @@ class _FacCellState extends State<_FacCell> {
 
     final cell = AnimatedContainer(
       duration: const Duration(milliseconds: 140),
-      margin: const EdgeInsets.fromLTRB(8, 7, 0, 7),
+      margin: const EdgeInsets.fromLTRB(8, 5, 0, 5),
       decoration: BoxDecoration(
         color: Ucs.bg.withValues(alpha: .6),
         borderRadius: BorderRadius.circular(6),

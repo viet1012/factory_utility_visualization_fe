@@ -85,6 +85,9 @@ class UtilityPeriodOverviewPanel extends StatefulWidget {
   final String utilityType;
   final ValueChanged<UtilityPeriodDashboard?>? onDataChanged;
 
+  /// Goi moi lan tai xong (thanh cong hoac loi) - de man cha biet da co ket qua.
+  final VoidCallback? onSettled;
+
   /// Box đang chọn trên map (upper-case) -> tô sáng hàng tương ứng.
   final String? selectedBoxId;
 
@@ -97,6 +100,7 @@ class UtilityPeriodOverviewPanel extends StatefulWidget {
     required this.api,
     required this.utilityType,
     this.onDataChanged,
+    this.onSettled,
     this.selectedBoxId,
     this.onPanelTap,
   });
@@ -197,6 +201,7 @@ class _UtilityPeriodOverviewPanelState
 
       // Day dung dashboard dang hien thi len parent (rank tren ban do).
       widget.onDataChanged?.call(result);
+      widget.onSettled?.call();
     } catch (error, stackTrace) {
       debugPrint('[UTILITY PERIOD] load failed: $error');
       debugPrintStack(stackTrace: stackTrace);
@@ -208,6 +213,7 @@ class _UtilityPeriodOverviewPanelState
         _refreshing = false;
         if (_data == null) _error = error.toString();
       });
+      widget.onSettled?.call();
     }
   }
 

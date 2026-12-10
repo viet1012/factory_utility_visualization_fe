@@ -27,6 +27,7 @@ import '../models/period/utility_period_dashboard.dart';
 import '../period/utility_period_overview_panel.dart';
 import '../widgets/box_current_table.dart';
 import '../widgets/color_picker_dialog.dart';
+import '../widgets/fac_detail_skeleton.dart';
 import '../widgets/hover_box_panel.dart';
 import '../widgets/top_header.dart';
 
@@ -115,6 +116,108 @@ class _FacDetailBodyState extends State<FacDetailBody> {
       _latestProvider.refreshFacility(facId, silent: silent),
       _loadBoxCurrents(facId),
     ]);
+  }
+
+  // ============================================================
+  // LOADING LAN DAU
+  //
+  // Noi dung that van build ngam (de tai data + anh map) nhung an di; phu
+  // skeleton len tren. Du 3 phan (live, current, report) -> fade sang data
+  // that 1 lan, khong con hien tung phan / nhay layout. Toi da 12s.
+  // ============================================================
+
+  int _loadGen = 0;
+  bool _latestSettled = false;
+  bool _currentsSettled = false;
+  bool _periodSettled = false;
+  bool _ready = false;
+  bool _revealScheduled = false;
+  bool _skeletonGone = false;
+  Timer? _readyTimeout;
+
+  void _beginInitialLoad() {
+    _loadGen++;
+    _latestSettled = false;
+    _currentsSettled = false;
+    _periodSettled = false;
+    _ready = false;
+    _revealScheduled = false;
+    _skeletonGone = false;
+
+    final gen = _loadGen;
+    _readyTimeout?.cancel();
+    _readyTimeout = Timer(const Duration(seconds: 12), () => _reveal(gen));
+  }
+
+  Future<void> _settle(Future<void> future, VoidCallback mark, int gen) async {
+    try {
+      await future;
+    } catch (e) {
+      debugPrint('fac detail init: $e');
+    }
+    if (!mounted || gen != _loadGen) return;
+    setState(mark);
+  }
+
+  void _onPeriodSettled() {
+    if (_periodSettled || !mounted) return;
+    setState(() => _periodSettled = true);
+  }
+
+  void _maybeReveal({required bool liveDone}) {
+    if (_ready || _revealScheduled) return;
+    if (!liveDone || !_currentsSettled || !_periodSettled) return;
+
+    _revealScheduled = true;
+    final gen = _loadGen;
+    // cho map / label kip layout xong roi moi hien
+    Future<void>.delayed(const Duration(milliseconds: 250), () => _reveal(gen));
+  }
+
+  void _reveal(int gen) {
+    if (!mounted || gen != _loadGen || _ready) return;
+    _readyTimeout?.cancel();
+    setState(() => _ready = true);
+  }
+
+  Widget _withLoading({required Widget content, required bool liveDone}) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        IgnorePointer(
+          ignoring: !_ready,
+          child: AnimatedSlide(
+            offset: _ready ? Offset.zero : const Offset(0, .006),
+            duration: const Duration(milliseconds: 420),
+            curve: Curves.easeOutCubic,
+            child: AnimatedOpacity(
+              opacity: _ready ? 1 : 0,
+              duration: const Duration(milliseconds: 420),
+              curve: Curves.easeOutCubic,
+              child: content,
+            ),
+          ),
+        ),
+        if (!_skeletonGone)
+          IgnorePointer(
+            ignoring: _ready,
+            child: AnimatedOpacity(
+              opacity: _ready ? 0 : 1,
+              duration: const Duration(milliseconds: 320),
+              curve: Curves.easeOut,
+              onEnd: () {
+                if (_ready && mounted) setState(() => _skeletonGone = true);
+              },
+              child: FacDetailSkeleton(
+                facId: widget.facId,
+                liveDone: liveDone,
+                currentsDone: _currentsSettled,
+                reportDone: _periodSettled,
+              ),
+            ),
+          ),
+      ],
+    );
   }
 
   // ============================================================
@@ -284,6 +387,8 @@ class _FacDetailBodyState extends State<FacDetailBody> {
   void _refreshFacility() {
     final facId = widget.facId;
     _pollingCoordinator.stop(_pollTaskId);
+    _beginInitialLoad();
+    final gen = _loadGen;
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) {
@@ -293,7 +398,14 @@ class _FacDetailBodyState extends State<FacDetailBody> {
       _latestRefreshQueue = _latestRefreshQueue.then((_) async {
         if (!mounted || widget.facId != facId) return;
 
-        await _refreshLatestAndCurrents(facId, silent: false);
+        await Future.wait([
+          _settle(
+            _latestProvider.refreshFacility(facId, silent: false),
+            () => _latestSettled = true,
+            gen,
+          ),
+          _settle(_loadBoxCurrents(facId), () => _currentsSettled = true, gen),
+        ]);
 
         if (!mounted || widget.facId != facId) return;
 
@@ -304,6 +416,7 @@ class _FacDetailBodyState extends State<FacDetailBody> {
 
   @override
   void dispose() {
+    _readyTimeout?.cancel();
     _pollingCoordinator.stop(_pollTaskId);
     _pollingCoordinator.deactivateScope(PollingScope.facilityDetail);
     _pollingCoordinator.unregister(_pollTaskId);
@@ -473,6 +586,9 @@ class _FacDetailBodyState extends State<FacDetailBody> {
 
     final facility = latestProvider.facilityOf(widget.facId);
 
+    final liveDone = facility != null || _latestSettled;
+    _maybeReveal(liveDone: liveDone);
+
     // ==========================================================
     // TREE -> DEVICES
     // ==========================================================
@@ -618,146 +734,151 @@ class _FacDetailBodyState extends State<FacDetailBody> {
         body: SafeArea(
           child: Padding(
             padding: const EdgeInsets.all(Ucs.gap),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final width = constraints.maxWidth;
+            child: _withLoading(
+              liveDone: liveDone,
+              content: LayoutBuilder(
+                builder: (context, constraints) {
+                  final width = constraints.maxWidth;
 
-                // ================================================
-                // PANEL CHI TIẾT (live signal) nằm giữa map và report
-                // khi đang chọn 1 box; map + report chia đôi phần còn lại.
-                // ================================================
+                  // ================================================
+                  // PANEL CHI TIẾT (live signal) nằm giữa map và report
+                  // khi đang chọn 1 box; map + report chia đôi phần còn lại.
+                  // ================================================
 
-                final detailBox = _detailBoxOf(boxesById);
+                  final detailBox = _detailBoxOf(boxesById);
 
-                final detailWidth = detailBox == null
-                    ? 0.0
-                    : (width * .22).clamp(360.0, 440.0);
+                  final detailWidth = detailBox == null
+                      ? 0.0
+                      : (width * .22).clamp(360.0, 440.0);
 
-                final mapWidth =
-                    (width -
-                        Ucs.gap -
-                        (detailBox == null ? 0 : detailWidth + Ucs.gap)) *
-                    .5;
+                  final mapWidth =
+                      (width -
+                          Ucs.gap -
+                          (detailBox == null ? 0 : detailWidth + Ucs.gap)) *
+                      .5;
 
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
 
-                  children: [
-                    // ===========================================
-                    // LEFT
-                    // FACTORY LAYOUT
-                    // ===========================================
-                    SizedBox(
-                      width: mapWidth,
+                    children: [
+                      // ===========================================
+                      // LEFT
+                      // FACTORY LAYOUT
+                      // ===========================================
+                      SizedBox(
+                        width: mapWidth,
 
-                      child: _withCurrentTable(
-                        height: constraints.maxHeight,
-                        boxIds: boxIds,
-                        map: _MapCard(
-                          panelCount: boxIds.length,
-
-                          editMode: editController.editMode,
-
-                          utilityType: _utilityType,
-
-                          child: FacOverlayMap(
-                            facId: widget.facId,
-
-                            boxIds: boxIds,
-
-                            boxesById: boxesById,
-
-                            // ✅ thêm
-                            panelRanks: panelRanks,
-
-                            boxCurrents: _boxCurrents,
-
-                            groupLayout: groupLayout,
-
-                            directions: directions,
-
-                            colors: groupColors,
+                        child: _withCurrentTable(
+                          height: constraints.maxHeight,
+                          boxIds: boxIds,
+                          map: _MapCard(
+                            panelCount: boxIds.length,
 
                             editMode: editController.editMode,
 
-                            editingBoxId: editingBoxId,
+                            utilityType: _utilityType,
 
-                            focusBoxId: _focusBoxId,
+                            child: FacOverlayMap(
+                              facId: widget.facId,
 
-                            focusSerial: _focusSerial,
+                              boxIds: boxIds,
 
-                            onSelectedBoxChanged: _onMapSelectionChanged,
+                              boxesById: boxesById,
 
-                            // Bảng signal hiện ở cột giữa, không đè map.
-                            inlineDetail: false,
+                              // ✅ thêm
+                              panelRanks: panelRanks,
 
-                            onPickEditingBox: (boxId) {
-                              editController.selectDevice(boxId);
-                            },
+                              boxCurrents: _boxCurrents,
 
-                            onUpdateGroupPosition:
-                                ({required boxDeviceId, required position}) {
-                                  final boxId = boxDeviceId.trim();
+                              groupLayout: groupLayout,
 
-                                  final direction =
-                                      directions[boxId] ?? ArrowDirection.right;
+                              directions: directions,
 
-                                  return _savePosition(
-                                    boxId: boxId,
-                                    position: position,
-                                    direction: direction,
-                                  );
-                                },
+                              colors: groupColors,
+
+                              editMode: editController.editMode,
+
+                              editingBoxId: editingBoxId,
+
+                              focusBoxId: _focusBoxId,
+
+                              focusSerial: _focusSerial,
+
+                              onSelectedBoxChanged: _onMapSelectionChanged,
+
+                              // Bảng signal hiện ở cột giữa, không đè map.
+                              inlineDetail: false,
+
+                              onPickEditingBox: (boxId) {
+                                editController.selectDevice(boxId);
+                              },
+
+                              onUpdateGroupPosition:
+                                  ({required boxDeviceId, required position}) {
+                                    final boxId = boxDeviceId.trim();
+
+                                    final direction =
+                                        directions[boxId] ??
+                                        ArrowDirection.right;
+
+                                    return _savePosition(
+                                      boxId: boxId,
+                                      position: position,
+                                      direction: direction,
+                                    );
+                                  },
+                            ),
                           ),
                         ),
                       ),
-                    ),
 
-                    // ===========================================
-                    // MIDDLE: LIVE SIGNALS CỦA BOX ĐANG CHỌN
-                    // ===========================================
-                    if (detailBox != null) ...[
+                      // ===========================================
+                      // MIDDLE: LIVE SIGNALS CỦA BOX ĐANG CHỌN
+                      // ===========================================
+                      if (detailBox != null) ...[
+                        const SizedBox(width: Ucs.gap),
+                        SizedBox(
+                          width: detailWidth,
+                          child: HoverBoxPanel(
+                            docked: true,
+                            boxId: detailBox.boxId,
+                            scadaId: detailBox.scadaText,
+                            rows: detailBox.signals,
+                            category: detailBox.primaryCategory,
+                            onClose: _closeDetail,
+                          ),
+                        ),
+                      ],
+
+                      // ===========================================
+                      // GAP
+                      // ===========================================
                       const SizedBox(width: Ucs.gap),
-                      SizedBox(
-                        width: detailWidth,
-                        child: HoverBoxPanel(
-                          docked: true,
-                          boxId: detailBox.boxId,
-                          scadaId: detailBox.scadaText,
-                          rows: detailBox.signals,
-                          category: detailBox.primaryCategory,
-                          onClose: _closeDetail,
+
+                      // ===========================================
+                      // RIGHT
+                      // UTILITY OVERVIEW
+                      // ===========================================
+                      Expanded(
+                        child: UtilityPeriodOverviewPanel(
+                          facId: widget.facId,
+
+                          utilityType: _utilityType,
+
+                          // Không tạo API mới mỗi build.
+                          api: _periodApi,
+                          onDataChanged: _onPeriodDashboardChanged,
+
+                          selectedBoxId: _selectedPanel,
+
+                          onPanelTap: _focusPanel,
+                          onSettled: _onPeriodSettled,
                         ),
                       ),
                     ],
-
-                    // ===========================================
-                    // GAP
-                    // ===========================================
-                    const SizedBox(width: Ucs.gap),
-
-                    // ===========================================
-                    // RIGHT
-                    // UTILITY OVERVIEW
-                    // ===========================================
-                    Expanded(
-                      child: UtilityPeriodOverviewPanel(
-                        facId: widget.facId,
-
-                        utilityType: _utilityType,
-
-                        // Không tạo API mới mỗi build.
-                        api: _periodApi,
-                        onDataChanged: _onPeriodDashboardChanged,
-
-                        selectedBoxId: _selectedPanel,
-
-                        onPanelTap: _focusPanel,
-                      ),
-                    ),
-                  ],
-                );
-              },
+                  );
+                },
+              ),
             ),
           ),
         ),

@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 
 import '../../../utility_api/dio_client.dart';
 import '../models/signal_health_history_models.dart';
+import '../models/signal_health_incident_models.dart';
 
 /// Read-only client for the hourly Signal Health history endpoint.
 ///
@@ -52,6 +53,105 @@ class SignalHealthHistoryApi {
     );
 
     return _parseBuckets(response.data);
+  }
+
+  static const String _incidentsPath =
+      '/api/utility/signal-health/history/incidents';
+
+  /// Khoảng thời gian lỗi theo box / thanh ghi trong [from, to) (tối đa 7 ngày).
+  Future<List<SignalIncident>> getIncidents({
+    required DateTime from,
+    required DateTime to,
+    String? fac,
+    String? cate,
+    String? scadaId,
+    String? boxDeviceId,
+    String? ruleType,
+  }) async {
+    final query = <String, dynamic>{
+      'from': _toIsoNoZone(from),
+      'to': _toIsoNoZone(to),
+    };
+    for (final (k, v) in [
+      ('fac', fac),
+      ('cate', cate),
+      ('scadaId', scadaId),
+      ('boxDeviceId', boxDeviceId),
+      ('ruleType', ruleType),
+    ]) {
+      final t = v?.trim();
+      if (t != null && t.isNotEmpty && t.toUpperCase() != 'ALL') query[k] = t;
+    }
+
+    final response = await _dio.get<dynamic>(
+      _incidentsPath,
+      queryParameters: query,
+    );
+    final list = _extractList(response.data);
+    if (list == null) {
+      throw const FormatException('Invalid signal health incidents response');
+    }
+    return List<SignalIncident>.unmodifiable([
+      for (final item in list)
+        if (item is Map)
+          ?SignalIncident.tryFromJson(Map<String, dynamic>.from(item)),
+    ]);
+  }
+
+  /// BE gioi han 7 ngay / lan goi: khoang dai hon (30d) duoc chia thanh cac
+  /// doan <= 7 ngay goi song song, roi noi cac khoang loi cat ngang ranh gioi.
+  Future<List<SignalIncident>> getIncidentsRange(
+    SignalHealthHistoryFilter filter,
+  ) async {
+    const maxSpan = Duration(days: 7);
+    final pieces = <(DateTime, DateTime)>[];
+    var start = filter.from;
+    while (start.isBefore(filter.to)) {
+      final end = start.add(maxSpan).isBefore(filter.to)
+          ? start.add(maxSpan)
+          : filter.to;
+      pieces.add((start, end));
+      start = end;
+    }
+
+    final parts = await Future.wait([
+      for (final (from, to) in pieces)
+        getIncidents(
+          from: from,
+          to: to,
+          fac: filter.fac,
+          cate: filter.cate,
+          scadaId: filter.scadaId,
+          boxDeviceId: filter.boxDeviceId,
+        ),
+    ]);
+    if (parts.length == 1) return parts.first;
+
+    // noi khoang cung thanh ghi + cung loai loi, lien nhau qua ranh gioi
+    final byKey = <String, List<SignalIncident>>{};
+    for (final part in parts) {
+      for (final i in part) {
+        (byKey['${i.boxDeviceId}|${i.plcAddress}|${i.ruleType}|'
+                    '${i.description}'] ??=
+                [])
+            .add(i);
+      }
+    }
+    final out = <SignalIncident>[];
+    for (final list in byKey.values) {
+      list.sort((a, b) => a.startAt.compareTo(b.startAt));
+      var cur = list.first;
+      for (final next in list.skip(1)) {
+        if (!next.startAt.isAfter(cur.endAt)) {
+          cur = cur.extendTo(next);
+        } else {
+          out.add(cur.settle(filter.to));
+          cur = next;
+        }
+      }
+      out.add(cur.settle(filter.to));
+    }
+    return List.unmodifiable(out);
   }
 
   /// Accepts either a bare list of buckets or an envelope carrying them under

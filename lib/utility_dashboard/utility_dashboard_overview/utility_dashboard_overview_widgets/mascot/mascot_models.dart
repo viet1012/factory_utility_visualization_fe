@@ -60,6 +60,9 @@ class _MascotPose {
   /// Whole-body lift off the ground in px (jump); shadow stays down.
   final double hop;
 
+  /// 0..1 angry face: frowning brows, downturned mouth, anger mark.
+  final double angry;
+
   const _MascotPose({
     required this.facing,
     required this.lean,
@@ -82,6 +85,7 @@ class _MascotPose {
     this.headTilt = 0,
     this.bodyTilt = 0,
     this.hop = 0,
+    this.angry = 0,
   });
 
   @override
@@ -108,7 +112,8 @@ class _MascotPose {
           waveWiggle == other.waveWiggle &&
           headTilt == other.headTilt &&
           bodyTilt == other.bodyTilt &&
-          hop == other.hop;
+          hop == other.hop &&
+          angry == other.angry;
 
   @override
   int get hashCode => Object.hashAll([
@@ -133,6 +138,7 @@ class _MascotPose {
     headTilt,
     bodyTilt,
     hop,
+    angry,
   ]);
 }
 

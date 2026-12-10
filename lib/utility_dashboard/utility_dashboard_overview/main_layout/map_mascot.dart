@@ -12,6 +12,35 @@ import 'ucs_tokens.dart';
 export '../utility_dashboard_overview_widgets/monitoring_mascot.dart'
     show MascotMood;
 
+/// Mot diem dung khi mascot di tuan cac xuong dang canh bao.
+@immutable
+class MascotPatrolStop {
+  /// Tam x (px) noi robot dung.
+  final double x;
+
+  /// Duong chan (px tinh tu dinh ban do); null = dung tren mep footer.
+  final double? footY;
+
+  /// Loi thoai khi toi diem nay.
+  final String message;
+
+  const MascotPatrolStop({
+    required this.x,
+    required this.footY,
+    required this.message,
+  });
+
+  @override
+  bool operator ==(Object other) =>
+      other is MascotPatrolStop &&
+      other.x == x &&
+      other.footY == footY &&
+      other.message == message;
+
+  @override
+  int get hashCode => Object.hash(x, footY, message);
+}
+
 /// Mascot tren ban do MAIN (nang cap tu mascot nhanh main):
 /// - Dung tren mep footer / dock, di bo toi canh toa nha dang chon.
 /// - Doi tam trang + mau theo trang thai he thong ([mood]).
@@ -33,7 +62,16 @@ class MapMascot extends StatefulWidget {
     this.holiday,
     this.hidden,
     this.greeting,
+    this.angry = false,
+    this.patrol = const [],
   });
+
+  /// Gian du (co canh bao): mat cau, nhay dam chan.
+  final bool angry;
+
+  /// Cac xuong dang canh bao: mascot chay lan luot toi tung xuong, dung
+  /// dam chan [_MapMascotState._stayFor] roi chay tiep. Rong = dung yen.
+  final List<MascotPatrolStop> patrol;
 
   /// true: mascot dang cuoi thu cuoi ngay le (xem `HolidayRideLayer`) -> an.
   /// Listenable (khong phai bool) de chi mascot rebuild, khong rebuild ca
@@ -76,9 +114,11 @@ class MapMascot extends StatefulWidget {
       curve: Curves.easeOutCubic,
       left: 0,
       right: 0,
+      // Phu tu dinh ban do de con chay toi canh cac xuong (di tuan); khi
+      // dung yen thi Alignment.y = 1 -> van dung tren mep footer / dock.
+      top: 0,
       // chan robot o 90% chieu cao -> ha 10% xuong de dung dung tren mep.
       bottom: groundBottom - mascot.size * .10 + 1,
-      height: mascot.size,
       child: mascot,
     );
   }
@@ -94,13 +134,38 @@ class _MapMascotState extends State<MapMascot> {
   /// Vi tri "nha": sat mep phai, tren goc phai footer.
   static const double _homeX = .97;
 
+  /// Thoi gian moi diem dung khi di tuan (gom ca doan chay toi).
+  static const Duration _stayFor = Duration(milliseconds: 4800);
+
   bool _bubbleVisible = false;
   Timer? _timer;
+  Timer? _patrolTimer;
+  int _stop = 0;
+
+  MascotPatrolStop? get _currentStop {
+    final p = widget.patrol;
+    return p.isEmpty ? null : p[_stop % p.length];
+  }
+
+  void _syncPatrol() {
+    if (widget.patrol.length <= 1) {
+      _patrolTimer?.cancel();
+      _patrolTimer = null;
+      _stop = 0;
+      return;
+    }
+    _patrolTimer ??= Timer.periodic(_stayFor, (_) {
+      if (!mounted || !widget.isActive || _isHidden) return;
+      setState(() => _stop = (_stop + 1) % widget.patrol.length);
+      _showBubble();
+    });
+  }
 
   @override
   void initState() {
     super.initState();
     _timer = Timer(_firstShowDelay, _showBubble);
+    _syncPatrol();
     widget.hidden?.addListener(_onHidden);
     widget.greeting?.addListener(_onGreeting);
   }
@@ -116,6 +181,10 @@ class _MapMascotState extends State<MapMascot> {
       oldWidget.greeting?.removeListener(_onGreeting);
       widget.greeting?.addListener(_onGreeting);
     }
+    if (!listEquals(oldWidget.patrol, widget.patrol)) {
+      if (_stop >= widget.patrol.length) _stop = 0;
+      _syncPatrol();
+    }
     if (oldWidget.message != widget.message ||
         oldWidget.pinMessage != widget.pinMessage) {
       _showBubble();
@@ -125,6 +194,7 @@ class _MapMascotState extends State<MapMascot> {
   @override
   void dispose() {
     _timer?.cancel();
+    _patrolTimer?.cancel();
     widget.hidden?.removeListener(_onHidden);
     widget.greeting?.removeListener(_onGreeting);
     super.dispose();
@@ -173,14 +243,24 @@ class _MapMascotState extends State<MapMascot> {
     MascotMood.offline => Ucs.muted,
   };
 
-  /// Doi tam x (px) -> Alignment.x cua robot trong khung rong [width].
-  Alignment _alignmentFor(double width) {
+  /// Doi tam x (px) + duong chan -> Alignment cua robot trong khung
+  /// [width] x [height] (day khung = mep footer / dock).
+  Alignment _alignmentFor(double width, double height) {
     final robotW = widget.size * .7;
     final free = width - robotW;
-    final target = widget.targetX;
+    final stop = _currentStop;
+    final target = stop?.x ?? widget.targetX;
     if (target == null || free <= 0) return const Alignment(_homeX, 1);
     final x = ((target - robotW / 2) / free) * 2 - 1;
-    return Alignment(x.clamp(-_homeX, _homeX), 1);
+
+    var y = 1.0;
+    final foot = stop?.footY;
+    final freeY = height - widget.size;
+    if (foot != null && freeY > 0) {
+      // chan robot o 90% chieu cao widget
+      y = ((foot - widget.size * .90) / freeY * 2 - 1).clamp(-1.0, 1.0);
+    }
+    return Alignment(x.clamp(-_homeX, _homeX), y);
   }
 
   @override
@@ -201,8 +281,9 @@ class _MapMascotState extends State<MapMascot> {
       child: LayoutBuilder(
         builder: (context, c) => MovingMascot(
           size: widget.size,
-          idleAlignment: _alignmentFor(c.maxWidth),
+          idleAlignment: _alignmentFor(c.maxWidth, c.maxHeight),
           mood: widget.mood,
+          angry: widget.angry,
           accentColor: Ucs.good,
           alertColor: Ucs.warn,
           offlineColor: Ucs.muted,
@@ -214,7 +295,7 @@ class _MapMascotState extends State<MapMascot> {
           wrapRobot: (robot) => ThemeFilterExempt(child: robot),
           bubbleBuilder: (context, anchorRight) => _SpeechBubble(
             visible: _bubbleVisible,
-            text: _greetingText ?? widget.message,
+            text: _currentStop?.message ?? _greetingText ?? widget.message,
             color: _moodColor,
             anchorRight: anchorRight,
             // mui ten chi vao dau robot (giua chieu rong robot)

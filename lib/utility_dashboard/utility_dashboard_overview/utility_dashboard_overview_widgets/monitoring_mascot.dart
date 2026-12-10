@@ -40,6 +40,9 @@ class MovingMascot extends StatefulWidget {
   /// Trang phuc ngay le.
   final MascotOutfit outfit;
 
+  /// Gian du: mat cau + nhay dam chan; di chuyen nhanh hon (chay).
+  final bool angry;
+
   const MovingMascot({
     super.key,
     this.size = 180,
@@ -53,6 +56,7 @@ class MovingMascot extends StatefulWidget {
     this.bubbleBuilder,
     this.wrapRobot,
     this.outfit = MascotOutfit.none,
+    this.angry = false,
   });
 
   @override
@@ -182,7 +186,10 @@ class _MovingMascotState extends State<MovingMascot>
 
     final milliseconds = minMs + ((maxMs - minMs) * normalizedDistance).round();
 
-    return Duration(milliseconds: milliseconds);
+    // gian: chay hung huc
+    return Duration(
+      milliseconds: widget.angry ? (milliseconds * .6).round() : milliseconds,
+    );
   }
 
   double _distanceBetween(Alignment from, Alignment to) {
@@ -307,6 +314,7 @@ class _MovingMascotState extends State<MovingMascot>
             alertColor: widget.alertColor,
             offlineColor: widget.offlineColor,
             outfit: widget.outfit,
+            angry: widget.angry,
           );
 
           final wrap = widget.wrapRobot;
