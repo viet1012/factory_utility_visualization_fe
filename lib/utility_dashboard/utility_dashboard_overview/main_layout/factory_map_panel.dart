@@ -685,7 +685,7 @@ class _FactoryMapPanelState extends State<FactoryMapPanel> {
                   ),
                 ),
 
-                // Ngay le: dau moi gio mascot cuoi thu cuoi theo le (tuan
+                // Ngay le: moi 30 phut mascot cuoi thu cuoi theo le (tuan
                 // loc, ca chep, den ong sao, may bay, bong bay, ten lua)
                 // bay qua tung xuong, tha qua -> the kWh + USD
                 // (xem holiday_ride.dart).

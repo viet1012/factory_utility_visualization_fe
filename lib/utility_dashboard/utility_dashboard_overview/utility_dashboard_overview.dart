@@ -47,14 +47,19 @@ class UtilityDashboardOverview extends StatefulWidget {
 
 class _UtilityDashboardOverviewState extends State<UtilityDashboardOverview>
     with SingleTickerProviderStateMixin {
-  /// TV treo tuong: tu chuyen Electricity -> Water -> Air.
-  static const Duration _rotateEvery = Duration(seconds: 20);
+  /// TV treo tuong: tu chuyen Electricity -> Water -> Air. Dien la trong tam
+  /// nen dung lau hon nuoc / khi nen.
+  static const Duration _rotateElec = Duration(minutes: 1);
+  static const Duration _rotateOther = Duration(seconds: 20);
+
+  static Duration _rotateFor(UtilityKind kind) =>
+      kind == UtilityKind.elec ? _rotateElec : _rotateOther;
 
   /// Co nguoi cham / bam: dung tu chuyen, chay lai sau khoang nay.
   static const Duration _resumeAfter = Duration(seconds: 60);
 
   late final AnimationController _rotation =
-      AnimationController(vsync: this, duration: _rotateEvery)
+      AnimationController(vsync: this, duration: _rotateFor(_utility))
         ..addStatusListener((status) {
           if (status == AnimationStatus.completed) _rotateNext();
         });
@@ -167,7 +172,11 @@ class _UtilityDashboardOverviewState extends State<UtilityDashboardOverview>
   /// Chay khi tab MAIN dang hien va khong bi tam dung.
   void _syncRotation() {
     if (widget.isActive && !_autoPaused) {
-      if (!_rotation.isAnimating) _rotation.forward(from: 0);
+      if (!_rotation.isAnimating) {
+        _rotation
+          ..duration = _rotateFor(_utility)
+          ..forward(from: 0);
+      }
     } else {
       _rotation.stop();
     }
@@ -177,7 +186,9 @@ class _UtilityDashboardOverviewState extends State<UtilityDashboardOverview>
     if (!mounted || !widget.isActive || _autoPaused) return;
     const order = UtilityKind.values;
     _update(() => _utility = order[(order.indexOf(_utility) + 1) % order.length]);
-    _rotation.forward(from: 0);
+    _rotation
+      ..duration = _rotateFor(_utility)
+      ..forward(from: 0);
   }
 
   /// Moi lan cham / bam: dung tu chuyen, [_resumeAfter] sau khong thao tac

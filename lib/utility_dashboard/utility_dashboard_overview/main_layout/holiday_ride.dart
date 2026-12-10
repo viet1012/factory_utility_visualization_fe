@@ -1,6 +1,6 @@
 /// Chuyen bay giao so lieu ngay le tren ban do MAIN.
 ///
-/// Dau moi gio, mascot cuoi "thu cuoi" theo ngay le bay qua tung xuong, tha
+/// Moi 30 phut, mascot cuoi "thu cuoi" theo ngay le bay qua tung xuong, tha
 /// qua xuong mai roi bung ra the kWh + USD:
 ///
 /// | Ngay le                  | Thu cuoi            | Qua            |
@@ -43,9 +43,10 @@ part 'holiday_ride/mount_plane.dart';
 part 'holiday_ride/mount_balloons.dart';
 part 'holiday_ride/mount_rocket.dart';
 
-/// Chu ky (gio) giua 2 chuyen bay:
-/// 1 = moi dau gio (8:00, 9:00...), 2 = chi gio chan (8:00, 10:00...).
-const int kHolidayRideEveryHours = 1;
+/// Chu ky (phut) giua 2 chuyen bay, tinh moc tu 0:00 moi ngay:
+/// 30 = 0:00, 0:30, 1:00, 1:30... 60 = moi dau gio. Nen chon so chia het
+/// 1440 de ngay nao cung cung cac moc.
+const int kHolidayRideEveryMinutes = 30;
 
 /// Xem truoc khong can doi gio: them `?ride=1` vao URL (chay sau 3 s, lap
 /// lai moi ~40 s) hoac build `--dart-define=UCS_RIDE=true`.
@@ -93,7 +94,7 @@ class RideStop {
   final double? usd;
 }
 
-/// Lop tren cung cua ban do MAIN (khi co ngay le): dau moi gio, thu cuoi bay
+/// Lop tren cung cua ban do MAIN (khi co ngay le): moi 30 phut, thu cuoi bay
 /// tu mep tren xuong, lo lung canh mascot; mascot nhun, nhay vong cung len
 /// lung; bay qua tung xuong tha qua -> qua roi xuong mai, no hieu ung va mo
 /// ra the kWh + USD; ve lo lung canh cho cu, mascot nhay xuong, thu cuoi
@@ -227,10 +228,15 @@ class _HolidayRideLayerState extends State<HolidayRideLayer>
       wait = Duration(seconds: _ridesDone == 0 ? 3 : 40);
     } else {
       final now = DateTime.now();
-      var next = DateTime(now.year, now.month, now.day, now.hour + 1);
-      while (next.hour % kHolidayRideEveryHours != 0) {
-        next = next.add(const Duration(hours: 1));
-      }
+      final midnight = DateTime(now.year, now.month, now.day);
+      final slot = now.difference(midnight).inMinutes ~/ kHolidayRideEveryMinutes + 1;
+      final next = DateTime(
+        now.year,
+        now.month,
+        now.day,
+        0,
+        slot * kHolidayRideEveryMinutes,
+      );
       wait = next.difference(now);
     }
     _timer = Timer(wait, _start);
