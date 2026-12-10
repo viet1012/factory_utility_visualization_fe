@@ -47,7 +47,11 @@ class MonitoringMascot extends StatefulWidget {
     this.seated = false,
     this.hanging = false,
     this.cheer = 0,
+    this.angry = false,
   });
+
+  /// Gian du (co canh bao): mat cau, nhay dam chan, gio nam tay rung.
+  final bool angry;
 
   /// Ngoi (vd. cuoi tuan loc): khong bong, khong nhay; 2 chan buong thong
   /// truoc than ngoi, dung dua. Than duoi robot (y = 67% chieu cao) = mat ghe.
@@ -103,6 +107,7 @@ class _MonitoringMascotState extends State<MonitoringMascot>
   /// 0..1: muc do "alert" / "offline" -> blend dong tac va mau, khong giat.
   late final AnimationController _alertCtrl;
   late final AnimationController _offlineCtrl;
+  late final AnimationController _angryCtrl;
   late final Listenable _animation;
 
   @override
@@ -132,21 +137,29 @@ class _MonitoringMascotState extends State<MonitoringMascot>
       value: widget.mood == MascotMood.offline ? 1 : 0,
     );
 
+    _angryCtrl = AnimationController(
+      vsync: this,
+      duration: _moodDuration,
+      value: widget.angry ? 1 : 0,
+    );
+
     _animation = Listenable.merge([
       _lifeCtrl,
       _hoverCtrl,
       _alertCtrl,
       _offlineCtrl,
+      _angryCtrl,
     ]);
   }
 
   @override
   void didUpdateWidget(covariant MonitoringMascot oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.mood == widget.mood) return;
-
     void drive(AnimationController c, bool on) =>
         on ? c.forward() : c.reverse();
+    if (oldWidget.angry != widget.angry) drive(_angryCtrl, widget.angry);
+    if (oldWidget.mood == widget.mood) return;
+
     drive(_alertCtrl, widget.mood == MascotMood.alert);
     drive(_offlineCtrl, widget.mood == MascotMood.offline);
   }
@@ -157,6 +170,7 @@ class _MonitoringMascotState extends State<MonitoringMascot>
     _hoverCtrl.dispose();
     _alertCtrl.dispose();
     _offlineCtrl.dispose();
+    _angryCtrl.dispose();
     super.dispose();
   }
 
@@ -298,8 +312,51 @@ class _MonitoringMascotState extends State<MonitoringMascot>
     // ── stretch: both arms up, eyes squint ──
     final stretch = _window(t, _stretch, 0.7) * lively;
 
-    final raiseR = math.max(math.max(waving, cheer), stretch);
-    final raiseL = math.max(cheer, stretch);
+    // ── gian: chu ky nhay 1.25 s (32 lan / vong 40 s -> lap khong giat) ──
+    //   0.00-0.22 nhun lay da, tay keo xuong
+    //   0.22-0.62 bat len: co 2 chan, 2 nam tay vung len tren dau
+    //   0.62-1.00 tiep dat khuyu goi, dau gat xuong; cuoi chu ky dam 1 chan
+    //             (trai / phai luan phien), nam tay rung
+    final angry =
+        Curves.easeInOut.transform(_angryCtrl.value) * standing * (1 - offline);
+    var angryHop = 0.0, shake = 0.0, angryRaise = 0.0;
+    if (angry > 0) {
+      const period = 1.25;
+      final cycle = (t / period).floor();
+      final x = (t - cycle * period) / period;
+      final (lift, crouch) = _hopAt(x, 0);
+
+      angryHop = lift * 20.0 * u * angry;
+      bob += crouch * 6.5 * u * angry;
+
+      // tren khong: co ca 2 chan (goi len)
+      final tuck = lift * 9.0 * u * angry;
+      // cuoi chu ky: nhac 1 chan roi dam xuong
+      final stomp = x > 0.74
+          ? math.sin((x - 0.74) / 0.26 * math.pi) * 8.0 * u * angry
+          : 0.0;
+      final leftStomps = cycle.isEven;
+      liftL = math.max(liftL, tuck + (leftStomps ? stomp : 0));
+      liftR = math.max(liftR, tuck + (leftStomps ? 0 : stomp));
+
+      // tay: nhun -> keo xuong, bay -> vung len tren dau, dat -> dap xuong
+      angryRaise = (0.30 + 0.70 * lift - 0.25 * crouch).clamp(0.0, 1.0) * angry;
+      // nam tay rung khi dung tren dat
+      shake = math.sin(t * 2 * math.pi * 6) * angry * (1 - lift);
+
+      bodyTilt += shake * 0.03;
+      headTilt += (-0.05 + 0.10 * crouch) * angry + shake * 0.025;
+      antenna += (math.sin(t * 2 * math.pi * 4) * 2.0 - lift * 4.0) * u * angry;
+      hair += (crouch * 2.0 - lift * 3.0) * u * angry;
+      eyeX *= 1 - angry;
+      eyeY = eyeY * (1 - angry) + 1.0 * u * angry; // nhin gam xuong
+    }
+
+    final raiseR = math.max(
+      math.max(math.max(waving * (1 - angry), cheer), stretch),
+      angryRaise,
+    );
+    final raiseL = math.max(math.max(cheer, stretch), angryRaise);
 
     // ── walk layer (already scaled by walk strength) ──
     var armWalkL = 0.0, armWalkR = 0.0, foreWalk = 0.0;
@@ -364,10 +421,11 @@ class _MonitoringMascotState extends State<MonitoringMascot>
       isWalking: widget.isWalking,
       raiseLeft: raiseL * idle,
       raiseRight: raiseR * idle,
-      waveWiggle: wiggle * idle,
+      waveWiggle: (wiggle * (1 - angry) + shake * 0.45) * idle,
       headTilt: headTilt * idle,
       bodyTilt: bodyTilt * idle,
-      hop: hopLift * 14.0 * u * idle,
+      hop: (hopLift * 14.0 * u + angryHop) * idle,
+      angry: angry,
     );
 
     return (
